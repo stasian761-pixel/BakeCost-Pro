@@ -1,0 +1,432 @@
+import { updateBakerySettings } from '@/core/repositories/settings-repository';
+import {
+  selectBakeryName,
+  selectBakerySettings,
+  selectDefaultPackagingCost,
+  selectDefaultTaxRatePercent,
+  selectHourlyRate,
+  selectKitchenOverheadPercent,
+  useBakerySettingsStore,
+} from '@/core/store/settings-store';
+import { KitchenButton, KitchenScreen } from '@/ui';
+import { NBSP, withNonBreakingRuble } from '@/utils/currency';
+import * as Haptics from 'expo-haptics';
+import {
+  Calculator,
+  Check,
+  ChevronRight,
+  CircleDollarSign,
+  Cloud,
+  CreditCard,
+  Download,
+  Mic,
+  Package,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react-native';
+import type React from 'react';
+import { useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+
+interface SettingsRowProps {
+  icon: React.ReactNode;
+  name: string;
+  value?: string;
+  onPress?: () => void;
+  isLast?: boolean;
+}
+
+function SettingsRow({ icon, name, value, onPress, isLast = false }: SettingsRowProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className={`flex-row items-center p-3.5 ${
+        !isLast ? 'border-b border-[rgba(88,80,72,0.08)]' : ''
+      } active:bg-black/5`}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${value ?? ''}`}
+    >
+      <View className="mr-3">{icon}</View>
+      <Text className="flex-1 text-sm font-semibold text-[#34302B]">{name}</Text>
+      {value && <Text className="text-xs text-[#7F776E] font-medium mr-2">{value}</Text>}
+      <ChevronRight size={16} color="#7F776E" />
+    </Pressable>
+  );
+}
+
+type EditModalType = 'hourlyRate' | 'taxRate' | 'overhead' | 'packaging' | null;
+
+export default function SettingsScreen() {
+  const hourlyRate = useBakerySettingsStore(selectHourlyRate);
+  const taxRate = useBakerySettingsStore(selectDefaultTaxRatePercent);
+  const overhead = useBakerySettingsStore(selectKitchenOverheadPercent);
+  const packagingCost = useBakerySettingsStore(selectDefaultPackagingCost);
+  const bakeryName = useBakerySettingsStore(selectBakeryName);
+
+  const [activeModal, setActiveModal] = useState<EditModalType>(null);
+  const [inputValue, setInputValue] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  const showToast = (message: string) => {
+    setSuccessToast(message);
+    setTimeout(() => {
+      setSuccessToast(null);
+    }, 3500);
+  };
+
+  const openModal = (type: EditModalType) => {
+    setActiveModal(type);
+    if (type === 'hourlyRate') setInputValue(String(hourlyRate));
+    else if (type === 'taxRate') setInputValue(String(taxRate));
+    else if (type === 'overhead') setInputValue(String(overhead));
+    else if (type === 'packaging') setInputValue(String(packagingCost));
+  };
+
+  const closeModal = () => {
+    setActiveModal(null);
+    setInputValue('');
+  };
+
+  const handleSave = async () => {
+    const num = Number.parseFloat(inputValue.replace(',', '.'));
+    if (Number.isNaN(num) || num < 0) {
+      Alert.alert('Ошибка ввода', 'Пожалуйста, введите положительное число.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      if (activeModal === 'hourlyRate') {
+        await updateBakerySettings({ laborHourlyRateRub: num });
+        showToast(`Стоимость часа сохранена: ${num}${NBSP}₽/ч`);
+      } else if (activeModal === 'taxRate') {
+        await updateBakerySettings({ defaultTaxRatePercent: num });
+        showToast(`Ставка налога сохранена: ${num}%`);
+      } else if (activeModal === 'overhead') {
+        await updateBakerySettings({ kitchenOverheadPercent: num });
+        showToast(`Накладные расходы сохранены: ${num}%`);
+      } else if (activeModal === 'packaging') {
+        await updateBakerySettings({ defaultPackagingCostRub: num });
+        showToast(`Стоимость упаковки сохранена: ${num}${NBSP}₽`);
+      }
+
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      closeModal();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Неизвестная ошибка';
+      Alert.alert('Ошибка сохранения', msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleInfo = (title: string, msg: string) => {
+    Alert.alert(title, msg);
+  };
+
+  return (
+    <KitchenScreen>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 96 }}
+      >
+        {/* App Header */}
+        <View className="pt-2 pb-3">
+          <Text className="text-xs font-semibold text-[#4E8657]">Кондитерская</Text>
+          <Text className="font-display text-2xl font-semibold text-[#34302B]">Настройки</Text>
+        </View>
+
+        {/* Success Banner */}
+        {successToast && (
+          <View
+            testID="settings-success-toast"
+            className="mb-4 px-3.5 py-2.5 rounded-2xl bg-[#EAF5EC] border border-[#4E8657]/30 flex-row items-center gap-2.5 shadow-sm"
+          >
+            <View className="w-6 h-6 rounded-full bg-[#4E8657] items-center justify-center">
+              <Check size={14} color="#FFFFFF" strokeWidth={2.5} />
+            </View>
+            <Text className="text-xs font-semibold text-[#2A5932] font-sans flex-1">
+              {successToast}
+            </Text>
+            <Pressable
+              onPress={() => setSuccessToast(null)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Закрыть уведомление"
+              className="w-6 h-6 items-center justify-center rounded-full active:bg-[#4E8657]/15"
+            >
+              <X size={14} color="#2A5932" />
+            </Pressable>
+          </View>
+        )}
+
+        {/* Profile Card */}
+        <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-4 flex-row items-center shadow-sm">
+          <View className="w-12 h-12 rounded-full bg-[#E8CBB5] items-center justify-center mr-3">
+            <Text className="font-display text-lg font-bold text-[#C4552D]">АВ</Text>
+          </View>
+          <View className="flex-1">
+            <Text className="font-display font-semibold text-base text-[#34302B]">
+              Анна Воронцова
+            </Text>
+            <Text className="text-xs text-[#7F776E] mt-0.5">{bakeryName} · Free</Text>
+          </View>
+          <Pressable
+            onPress={() => handleInfo('BakeCost PRO', 'Тариф Лайт PRO: 290 ₽/мес')}
+            className="px-3 py-1.5 rounded-lg bg-[#E8CBB5] active:scale-95"
+          >
+            <Text className="text-xs font-bold text-[#6E331A]">PRO</Text>
+          </Pressable>
+        </View>
+
+        {/* Finance Group */}
+        <View className="mt-5">
+          <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
+            Финансы
+          </Text>
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
+            <SettingsRow
+              icon={<CircleDollarSign size={20} color="#C4552D" />}
+              name="Стоимость часа"
+              value={withNonBreakingRuble(`${hourlyRate} ₽`)}
+              onPress={() => openModal('hourlyRate')}
+            />
+            <SettingsRow
+              icon={<CreditCard size={20} color="#C4552D" />}
+              name="Налог НПД"
+              value={`${taxRate}%`}
+              onPress={() => openModal('taxRate')}
+            />
+            <SettingsRow
+              icon={<Calculator size={20} color="#C4552D" />}
+              name="Накладные расходы"
+              value={`${overhead}%`}
+              isLast
+              onPress={() => openModal('overhead')}
+            />
+          </View>
+        </View>
+
+        {/* Production Group */}
+        <View className="mt-5">
+          <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
+            Производство
+          </Text>
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
+            <SettingsRow
+              icon={<Package size={20} color="#C4552D" />}
+              name="Пакеты упаковки"
+              value={withNonBreakingRuble(`${packagingCost} ₽`)}
+              onPress={() => openModal('packaging')}
+            />
+            <SettingsRow
+              icon={<Mic size={20} color="#C4552D" />}
+              name="Режим кухни"
+              value="Голос Алёна"
+              isLast
+              onPress={() => handleInfo('Режим кухни', 'Голосовой ассистент «Алёна»')}
+            />
+          </View>
+        </View>
+
+        {/* Data Group */}
+        <View className="mt-5">
+          <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
+            Данные
+          </Text>
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
+            <SettingsRow
+              icon={<Cloud size={20} color="#4E8657" />}
+              name="Резервное копирование"
+              value="100% Офлайн"
+              onPress={() =>
+                handleInfo(
+                  'Резервное копирование',
+                  'Все ваши расчеты, рецепты и сметы хранятся локально на вашем устройстве в изолированной песочнице. Сервер не требуется.',
+                )
+              }
+            />
+            <SettingsRow
+              icon={<Download size={20} color="#4E8657" />}
+              name="Экспорт в Excel"
+              onPress={() => handleInfo('Экспорт', 'Экспорт каталога и смет')}
+            />
+            <SettingsRow
+              icon={<Users size={20} color="#4E8657" />}
+              name="Мои клиенты"
+              isLast
+              onPress={() => handleInfo('Мои клиенты', 'В базе сохраняются постоянные клиенты')}
+            />
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Модальное окно редактирования параметра */}
+      <Modal
+        visible={activeModal !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeModal}
+      >
+        <Pressable
+          className="flex-1 bg-black/40 justify-center items-center p-4"
+          onPress={closeModal}
+        >
+          <Pressable
+            className="w-full max-w-sm rounded-2xl bg-[#FAF7F2] p-5 shadow-xl border border-[rgba(88,80,72,0.15)]"
+            onPress={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <View className="flex-row items-center justify-between pb-3 border-b border-[rgba(88,80,72,0.1)]">
+              <View className="flex-1 mr-2">
+                <Text className="font-display text-base font-bold text-[#34302B]">
+                  {activeModal === 'hourlyRate' && 'Стоимость часа работы'}
+                  {activeModal === 'taxRate' && 'Ставка налога НПД'}
+                  {activeModal === 'overhead' && 'Накладные расходы цеха'}
+                  {activeModal === 'packaging' && 'Пакет упаковки'}
+                </Text>
+                <Text className="text-xs text-[#7F776E] mt-0.5">
+                  Базовые параметры расчета себестоимости
+                </Text>
+              </View>
+              <Pressable
+                onPress={closeModal}
+                className="w-8 h-8 rounded-full bg-black/5 items-center justify-center active:scale-95"
+              >
+                <X size={18} color="#7F776E" />
+              </Pressable>
+            </View>
+
+            {/* Input Form */}
+            <View className="my-4">
+              <Text className="text-xs font-semibold text-[#7F776E] mb-1.5">
+                {activeModal === 'hourlyRate' && 'Ставка кондитера (₽/час):'}
+                {activeModal === 'taxRate' && 'Ставка налога (%):'}
+                {activeModal === 'overhead' && 'Коммуналка и амортизация (%):'}
+                {activeModal === 'packaging' && 'Стоимость комплекта тары (₽):'}
+              </Text>
+              <TextInput
+                value={inputValue}
+                onChangeText={setInputValue}
+                keyboardType="numeric"
+                className="w-full h-12 rounded-xl bg-white border border-[rgba(88,80,72,0.2)] px-4 font-display text-lg font-bold text-[#34302B]"
+                autoFocus
+                selectTextOnFocus
+              />
+
+              {/* Quick Presets */}
+              <View className="flex-row flex-wrap gap-2 mt-3">
+                {activeModal === 'hourlyRate' &&
+                  [350, 400, 450, 500, 600].map((val) => (
+                    <Pressable
+                      key={val}
+                      onPress={() => setInputValue(String(val))}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        inputValue === String(val)
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.15)]'
+                      } active:scale-95`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                        }`}
+                      >
+                        {val} ₽
+                      </Text>
+                    </Pressable>
+                  ))}
+
+                {activeModal === 'taxRate' &&
+                  [4, 6].map((val) => (
+                    <Pressable
+                      key={val}
+                      onPress={() => setInputValue(String(val))}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        inputValue === String(val)
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.15)]'
+                      } active:scale-95`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                        }`}
+                      >
+                        {val}% {val === 4 ? '(Физлица)' : '(Юрлица)'}
+                      </Text>
+                    </Pressable>
+                  ))}
+
+                {activeModal === 'overhead' &&
+                  [5, 8, 10].map((val) => (
+                    <Pressable
+                      key={val}
+                      onPress={() => setInputValue(String(val))}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        inputValue === String(val)
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.15)]'
+                      } active:scale-95`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                        }`}
+                      >
+                        {val}%
+                      </Text>
+                    </Pressable>
+                  ))}
+
+                {activeModal === 'packaging' &&
+                  [180, 280, 450].map((val) => (
+                    <Pressable
+                      key={val}
+                      onPress={() => setInputValue(String(val))}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        inputValue === String(val)
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.15)]'
+                      } active:scale-95`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                        }`}
+                      >
+                        {val} ₽ {val === 280 ? '(Стандарт)' : ''}
+                      </Text>
+                    </Pressable>
+                  ))}
+              </View>
+            </View>
+
+            {/* Actions */}
+            <View className="flex-row gap-3 pt-2">
+              <View className="flex-1">
+                <KitchenButton
+                  title="Отмена"
+                  variant="secondary"
+                  size="base"
+                  onPress={closeModal}
+                />
+              </View>
+              <View className="flex-1">
+                <KitchenButton
+                  title={isSaving ? 'Запись...' : 'Сохранить'}
+                  variant="primary"
+                  size="base"
+                  onPress={handleSave}
+                  disabled={isSaving}
+                />
+              </View>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </KitchenScreen>
+  );
+}

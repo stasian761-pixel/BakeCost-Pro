@@ -1,0 +1,1366 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "36d84744-13c3-45e9-afde-0f7acc5ba13e",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "bakery_settings": {
+      "name": "bakery_settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'default'"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "bakery_name": {
+          "name": "bakery_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Моя Кондитерская'"
+        },
+        "labor_hourly_rate_rub": {
+          "name": "labor_hourly_rate_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 400
+        },
+        "kitchen_overhead_percent": {
+          "name": "kitchen_overhead_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 5
+        },
+        "default_tax_rate_percent": {
+          "name": "default_tax_rate_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 4
+        },
+        "default_margin_percent": {
+          "name": "default_margin_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 50
+        },
+        "default_packaging_cost_rub": {
+          "name": "default_packaging_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 280
+        },
+        "sbp_phone": {
+          "name": "sbp_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sbp_bank_name": {
+          "name": "sbp_bank_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sbp_recipient_name": {
+          "name": "sbp_recipient_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bank_account": {
+          "name": "bank_account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bank_bic": {
+          "name": "bank_bic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'RUB'"
+        },
+        "enable_keep_awake": {
+          "name": "enable_keep_awake",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "dessert_components": {
+      "name": "dessert_components",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "dessert_id": {
+          "name": "dessert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "component_type": {
+          "name": "component_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'sub_recipe'"
+        },
+        "sub_recipe_id": {
+          "name": "sub_recipe_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ingredient_id": {
+          "name": "ingredient_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "layer_order": {
+          "name": "layer_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "quantity_g_or_units": {
+          "name": "quantity_g_or_units",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "computed_cost_rub": {
+          "name": "computed_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "idx_v1_dessert_components_order_unique": {
+          "name": "idx_v1_dessert_components_order_unique",
+          "columns": [
+            "dessert_id",
+            "layer_order"
+          ],
+          "isUnique": true
+        },
+        "idx_v1_dessert_components_sub_recipe": {
+          "name": "idx_v1_dessert_components_sub_recipe",
+          "columns": [
+            "sub_recipe_id"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_dessert_components_ingredient": {
+          "name": "idx_v1_dessert_components_ingredient",
+          "columns": [
+            "ingredient_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dessert_components_dessert_id_desserts_id_fk": {
+          "name": "dessert_components_dessert_id_desserts_id_fk",
+          "tableFrom": "dessert_components",
+          "tableTo": "desserts",
+          "columnsFrom": [
+            "dessert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dessert_components_sub_recipe_id_sub_recipes_id_fk": {
+          "name": "dessert_components_sub_recipe_id_sub_recipes_id_fk",
+          "tableFrom": "dessert_components",
+          "tableTo": "sub_recipes",
+          "columnsFrom": [
+            "sub_recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "dessert_components_ingredient_id_ingredients_id_fk": {
+          "name": "dessert_components_ingredient_id_ingredients_id_fk",
+          "tableFrom": "dessert_components",
+          "tableTo": "ingredients",
+          "columnsFrom": [
+            "ingredient_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_dessert_component_qty": {
+          "name": "check_v1_dessert_component_qty",
+          "value": "\"dessert_components\".\"quantity_g_or_units\" > 0"
+        },
+        "check_v1_dessert_comp_cost": {
+          "name": "check_v1_dessert_comp_cost",
+          "value": "\"dessert_components\".\"computed_cost_rub\" >= 0"
+        },
+        "check_v1_dessert_component_ref": {
+          "name": "check_v1_dessert_component_ref",
+          "value": "(\"dessert_components\".\"component_type\" = 'sub_recipe' AND \"dessert_components\".\"sub_recipe_id\" IS NOT NULL AND \"dessert_components\".\"ingredient_id\" IS NULL) OR\n          (\"dessert_components\".\"component_type\" = 'ingredient' AND \"dessert_components\".\"ingredient_id\" IS NOT NULL AND \"dessert_components\".\"sub_recipe_id\" IS NULL)"
+        }
+      }
+    },
+    "desserts": {
+      "name": "desserts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'cake'"
+        },
+        "shape_type": {
+          "name": "shape_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'round'"
+        },
+        "base_diameter_cm": {
+          "name": "base_diameter_cm",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": 18
+        },
+        "base_width_cm": {
+          "name": "base_width_cm",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "base_length_cm": {
+          "name": "base_length_cm",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "base_weight_kg": {
+          "name": "base_weight_kg",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 2
+        },
+        "weight_buffer_g": {
+          "name": "weight_buffer_g",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 150
+        },
+        "packaging_preset_code": {
+          "name": "packaging_preset_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'standard_cake_d24'"
+        },
+        "packaging_cost_rub": {
+          "name": "packaging_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 280
+        },
+        "custom_decor_cost_rub": {
+          "name": "custom_decor_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "labor_hours": {
+          "name": "labor_hours",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 3.5
+        },
+        "labor_cost_rub": {
+          "name": "labor_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1400
+        },
+        "overhead_cost_rub": {
+          "name": "overhead_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 150
+        },
+        "target_margin_percent": {
+          "name": "target_margin_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 50
+        },
+        "tax_rate_percent": {
+          "name": "tax_rate_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 4
+        },
+        "previous_cost_price_rub": {
+          "name": "previous_cost_price_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "calculated_cost_price_rub": {
+          "name": "calculated_cost_price_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recommended_selling_price_rub": {
+          "name": "recommended_selling_price_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "selling_price_per_kg_rub": {
+          "name": "selling_price_per_kg_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "net_profit_rub": {
+          "name": "net_profit_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pocket_income_rub": {
+          "name": "pocket_income_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "photo_uri": {
+          "name": "photo_uri",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "flavor_description": {
+          "name": "flavor_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_archived": {
+          "name": "is_archived",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "last_repriced_at": {
+          "name": "last_repriced_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_v1_desserts_is_archived": {
+          "name": "idx_v1_desserts_is_archived",
+          "columns": [
+            "is_archived"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_desserts_user_cat": {
+          "name": "idx_v1_desserts_user_cat",
+          "columns": [
+            "user_id",
+            "category",
+            "is_archived"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_dessert_geometry": {
+          "name": "check_v1_dessert_geometry",
+          "value": "(\"desserts\".\"shape_type\" = 'round' AND coalesce(\"desserts\".\"base_diameter_cm\", 0) > 0) OR\n          (\"desserts\".\"shape_type\" = 'square' AND coalesce(\"desserts\".\"base_width_cm\", 0) > 0) OR\n          (\"desserts\".\"shape_type\" = 'rectangle' AND coalesce(\"desserts\".\"base_width_cm\", 0) > 0 AND coalesce(\"desserts\".\"base_length_cm\", 0) > 0)"
+        },
+        "check_v1_dessert_weight": {
+          "name": "check_v1_dessert_weight",
+          "value": "\"desserts\".\"base_weight_kg\" > 0"
+        },
+        "check_v1_dessert_margin_tax": {
+          "name": "check_v1_dessert_margin_tax",
+          "value": "\"desserts\".\"target_margin_percent\" >= 0 AND \"desserts\".\"tax_rate_percent\" >= 0 AND (\"desserts\".\"target_margin_percent\" + \"desserts\".\"tax_rate_percent\") < 100"
+        },
+        "check_v1_dessert_cost_price": {
+          "name": "check_v1_dessert_cost_price",
+          "value": "\"desserts\".\"calculated_cost_price_rub\" >= 0"
+        },
+        "check_v1_dessert_selling_price": {
+          "name": "check_v1_dessert_selling_price",
+          "value": "\"desserts\".\"recommended_selling_price_rub\" >= 0"
+        }
+      }
+    },
+    "ingredients": {
+      "name": "ingredients",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "package_weight_or_quantity": {
+          "name": "package_weight_or_quantity",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "package_price_rub": {
+          "name": "package_price_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_per_unit": {
+          "name": "cost_per_unit",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unit_type": {
+          "name": "unit_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'g'"
+        },
+        "piece_weight_g": {
+          "name": "piece_weight_g",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'other'"
+        },
+        "is_custom": {
+          "name": "is_custom",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "is_archived": {
+          "name": "is_archived",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_v1_ingredients_name": {
+          "name": "idx_v1_ingredients_name",
+          "columns": [
+            "user_id",
+            "name"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_ingredients_category": {
+          "name": "idx_v1_ingredients_category",
+          "columns": [
+            "category",
+            "is_archived"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_ingredients_is_archived": {
+          "name": "idx_v1_ingredients_is_archived",
+          "columns": [
+            "is_archived"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_ingredient_qty": {
+          "name": "check_v1_ingredient_qty",
+          "value": "\"ingredients\".\"package_weight_or_quantity\" > 0"
+        },
+        "check_v1_ingredient_price": {
+          "name": "check_v1_ingredient_price",
+          "value": "\"ingredients\".\"package_price_rub\" >= 0"
+        },
+        "check_v1_ingredient_piece_weight": {
+          "name": "check_v1_ingredient_piece_weight",
+          "value": "\"ingredients\".\"piece_weight_g\" IS NULL OR \"ingredients\".\"piece_weight_g\" > 0"
+        }
+      }
+    },
+    "orders": {
+      "name": "orders",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "order_number": {
+          "name": "order_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "client_name": {
+          "name": "client_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "client_phone": {
+          "name": "client_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dessert_id": {
+          "name": "dessert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dessert_title_snapshot": {
+          "name": "dessert_title_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cake_weight_kg": {
+          "name": "cake_weight_kg",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agreed_price_rub": {
+          "name": "agreed_price_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_price_snapshot_rub": {
+          "name": "cost_price_snapshot_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deposit_required_rub": {
+          "name": "deposit_required_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deposit_paid_rub": {
+          "name": "deposit_paid_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "is_deposit_paid": {
+          "name": "is_deposit_paid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "deposit_paid_at": {
+          "name": "deposit_paid_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "final_payment_rub": {
+          "name": "final_payment_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "is_fully_paid": {
+          "name": "is_fully_paid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'inquiry'"
+        },
+        "cancellation_reason": {
+          "name": "cancellation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decor_notes": {
+          "name": "decor_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_v1_orders_user_order_number": {
+          "name": "idx_v1_orders_user_order_number",
+          "columns": [
+            "user_id",
+            "order_number"
+          ],
+          "isUnique": true,
+          "where": "deleted_at IS NULL"
+        },
+        "idx_v1_orders_due_date": {
+          "name": "idx_v1_orders_due_date",
+          "columns": [
+            "due_date"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_orders_status": {
+          "name": "idx_v1_orders_status",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_orders_dessert_id": {
+          "name": "idx_v1_orders_dessert_id",
+          "columns": [
+            "dessert_id"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_orders_client_phone": {
+          "name": "idx_v1_orders_client_phone",
+          "columns": [
+            "client_phone"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "orders_dessert_id_desserts_id_fk": {
+          "name": "orders_dessert_id_desserts_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "desserts",
+          "columnsFrom": [
+            "dessert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_orders_agreed_price": {
+          "name": "check_v1_orders_agreed_price",
+          "value": "\"orders\".\"agreed_price_rub\" >= 0"
+        },
+        "check_v1_orders_cost_price": {
+          "name": "check_v1_orders_cost_price",
+          "value": "\"orders\".\"cost_price_snapshot_rub\" >= 0"
+        },
+        "check_v1_orders_deposit_required": {
+          "name": "check_v1_orders_deposit_required",
+          "value": "\"orders\".\"deposit_required_rub\" >= 0"
+        },
+        "check_v1_orders_deposit_paid": {
+          "name": "check_v1_orders_deposit_paid",
+          "value": "\"orders\".\"deposit_paid_rub\" >= 0"
+        },
+        "check_v1_orders_final_payment": {
+          "name": "check_v1_orders_final_payment",
+          "value": "\"orders\".\"final_payment_rub\" >= 0"
+        },
+        "check_v1_orders_cake_weight": {
+          "name": "check_v1_orders_cake_weight",
+          "value": "\"orders\".\"cake_weight_kg\" IS NULL OR \"orders\".\"cake_weight_kg\" > 0"
+        }
+      }
+    },
+    "sub_recipe_items": {
+      "name": "sub_recipe_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "sub_recipe_id": {
+          "name": "sub_recipe_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ingredient_id": {
+          "name": "ingredient_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_order": {
+          "name": "item_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "gross_weight_g": {
+          "name": "gross_weight_g",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "computed_cost_rub": {
+          "name": "computed_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "idx_v1_sub_recipe_items_recipe_order": {
+          "name": "idx_v1_sub_recipe_items_recipe_order",
+          "columns": [
+            "sub_recipe_id",
+            "item_order"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_sub_recipe_items_ing": {
+          "name": "idx_v1_sub_recipe_items_ing",
+          "columns": [
+            "ingredient_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sub_recipe_items_sub_recipe_id_sub_recipes_id_fk": {
+          "name": "sub_recipe_items_sub_recipe_id_sub_recipes_id_fk",
+          "tableFrom": "sub_recipe_items",
+          "tableTo": "sub_recipes",
+          "columnsFrom": [
+            "sub_recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sub_recipe_items_ingredient_id_ingredients_id_fk": {
+          "name": "sub_recipe_items_ingredient_id_ingredients_id_fk",
+          "tableFrom": "sub_recipe_items",
+          "tableTo": "ingredients",
+          "columnsFrom": [
+            "ingredient_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_sub_recipe_item_weight": {
+          "name": "check_v1_sub_recipe_item_weight",
+          "value": "\"sub_recipe_items\".\"gross_weight_g\" > 0"
+        },
+        "check_v1_sub_recipe_item_cost": {
+          "name": "check_v1_sub_recipe_item_cost",
+          "value": "\"sub_recipe_items\".\"computed_cost_rub\" >= 0"
+        }
+      }
+    },
+    "sub_recipes": {
+      "name": "sub_recipes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'other'"
+        },
+        "bake_loss_pct": {
+          "name": "bake_loss_pct",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "trim_loss_pct": {
+          "name": "trim_loss_pct",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "output_net_weight_g": {
+          "name": "output_net_weight_g",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "computed_cost_rub": {
+          "name": "computed_cost_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_per_100g_rub": {
+          "name": "cost_per_100g_rub",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_archived": {
+          "name": "is_archived",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_v1_sub_recipes_category": {
+          "name": "idx_v1_sub_recipes_category",
+          "columns": [
+            "category",
+            "is_archived"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_sub_recipes_is_archived": {
+          "name": "idx_v1_sub_recipes_is_archived",
+          "columns": [
+            "is_archived"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "check_v1_sub_recipe_output": {
+          "name": "check_v1_sub_recipe_output",
+          "value": "\"sub_recipes\".\"output_net_weight_g\" > 0"
+        },
+        "check_v1_sub_recipe_loss": {
+          "name": "check_v1_sub_recipe_loss",
+          "value": "\"sub_recipes\".\"bake_loss_pct\" >= 0 AND \"sub_recipes\".\"bake_loss_pct\" < 100 AND \"sub_recipes\".\"trim_loss_pct\" >= 0 AND \"sub_recipes\".\"trim_loss_pct\" < 100"
+        },
+        "check_v1_sub_recipe_cost": {
+          "name": "check_v1_sub_recipe_cost",
+          "value": "\"sub_recipes\".\"computed_cost_rub\" >= 0"
+        },
+        "check_v1_sub_recipe_cost_per_100g": {
+          "name": "check_v1_sub_recipe_cost_per_100g",
+          "value": "\"sub_recipes\".\"cost_per_100g_rub\" >= 0"
+        }
+      }
+    },
+    "usage_events": {
+      "name": "usage_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local_user'"
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "metadata_json": {
+          "name": "metadata_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "idx_v1_usage_events_type_date": {
+          "name": "idx_v1_usage_events_type_date",
+          "columns": [
+            "user_id",
+            "event_type",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "idx_v1_usage_events_resource": {
+          "name": "idx_v1_usage_events_resource",
+          "columns": [
+            "resource_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

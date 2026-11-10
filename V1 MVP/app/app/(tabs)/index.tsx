@@ -1,0 +1,203 @@
+import { BetaAppreciationCard, BetaWarningBanner, KitchenScreen } from '@/ui';
+import { withNonBreakingRuble } from '@/utils/currency';
+import { useRouter } from 'expo-router';
+import {
+  Bell,
+  ChevronRight,
+  CookingPot,
+  Maximize2,
+  Mic,
+  Phone,
+  Plus,
+  Receipt,
+} from 'lucide-react-native';
+import React from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+
+export default function DashboardScreen() {
+  const router = useRouter();
+
+  return (
+    <KitchenScreen>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 96 }}
+      >
+        {/* AppHeader Area: Eyebrow + Title + Hands-Free Mic Button */}
+        <View className="flex-row justify-between items-start pt-1 pb-3">
+          <View>
+            <Text className="text-xs font-semibold text-[#526D4E]">Среда, 23 сентября</Text>
+            <Text className="text-[26px] font-bold text-[#34302B] font-display mt-0.5">
+              Добрый день, Анна
+            </Text>
+          </View>
+          <Pressable
+            className="w-11 h-11 rounded-full border border-[rgba(88,80,72,0.12)] bg-white/70 items-center justify-center shadow-sm active:scale-95"
+            accessibilityRole="button"
+            accessibilityLabel="Голосовой помощник"
+          >
+            <Mic size={20} color="#C4552D" />
+          </Pressable>
+        </View>
+
+        {/* Ненавязчивый баннер срока бета-теста (за 5 дней до окончания) */}
+        <BetaWarningBanner />
+
+        {/* Weekly Summary Card */}
+        <View className="rounded-2xl border border-[rgba(88,80,72,0.1)] bg-white/80 p-5 shadow-sm backdrop-blur-xl mb-4">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-xs font-medium text-[#7F776E]">Сводка недели</Text>
+            <View className="flex-row items-center gap-1">
+              <View className="w-2 h-2 rounded-full bg-[#4E8657]" />
+              <Text className="text-xs font-semibold text-[#4E8657]">+12%</Text>
+            </View>
+          </View>
+          <Text className="text-[38px] font-bold text-[#34302B] font-display leading-none my-3">
+            {withNonBreakingRuble('84 300 ₽')}
+          </Text>
+          <View className="flex-row gap-3">
+            <View className="flex-1 rounded-xl border border-[rgba(88,80,72,0.08)] bg-white/60 p-3">
+              <Text className="text-xs font-medium text-[#7F776E]">Заказов</Text>
+              <Text className="text-sm font-bold text-[#34302B] font-display mt-1">
+                {withNonBreakingRuble('8 • 61 200 ₽')}
+              </Text>
+            </View>
+            <View className="flex-1 rounded-xl border border-[rgba(88,80,72,0.08)] bg-white/60 p-3">
+              <Text className="text-xs font-medium text-[#7F776E]">Чистая прибыль</Text>
+              <Text className="text-sm font-bold text-[#34302B] font-display mt-1">
+                {withNonBreakingRuble('23 100 ₽')}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Urgent Orders Section */}
+        <View className="flex-row gap-3 mb-5">
+          {/* Today Card */}
+          <View className="flex-1 rounded-2xl border border-[rgba(88,80,72,0.1)] bg-white/80 p-4 shadow-sm backdrop-blur-xl">
+            <View className="flex-row items-center mb-1.5">
+              <View className="w-1.5 h-1.5 rounded-full bg-[#C4552D] mr-1.5" />
+              <Text className="text-[11px] font-bold text-[#C4552D] tracking-wider uppercase">
+                СЕГОДНЯ
+              </Text>
+            </View>
+            <Text className="text-base font-bold text-[#34302B] font-display leading-tight">
+              Торт «Малиновый»
+            </Text>
+            <Text className="text-xs text-[#7F776E] mt-1 mb-2.5">Марина • 18:30</Text>
+            <Text className="text-2xl font-bold text-[#C4552D] font-display mb-3">00:24:10</Text>
+            <View className="flex-row gap-2">
+              <Pressable
+                className="flex-1 h-10 bg-[#C4552D] rounded-xl items-center justify-center active:scale-[0.98]"
+                accessibilityRole="button"
+                accessibilityLabel="Готов"
+              >
+                <Text className="text-white font-bold text-sm">Готов</Text>
+              </Pressable>
+              <Pressable
+                className="w-10 h-10 rounded-xl border border-[rgba(88,80,72,0.15)] bg-white/80 items-center justify-center active:scale-[0.98]"
+                accessibilityRole="button"
+                accessibilityLabel="Позвонить клиенту"
+              >
+                <Phone size={18} color="#34302B" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Tomorrow Card */}
+          <View className="flex-1 rounded-2xl border border-[rgba(88,80,72,0.1)] bg-white/80 p-4 shadow-sm backdrop-blur-xl">
+            <View className="flex-row items-center mb-1.5">
+              <View className="w-1.5 h-1.5 rounded-full bg-[#4E8657] mr-1.5" />
+              <Text className="text-[11px] font-bold text-[#4E8657] tracking-wider uppercase">
+                ЗАВТРА
+              </Text>
+            </View>
+            <Text className="text-base font-bold text-[#34302B] font-display leading-tight">
+              Медовик, 3 кг
+            </Text>
+            <Text className="text-xs text-[#7F776E] mt-1 mb-2.5">cafe Lume • 14:00</Text>
+            <Text className="text-2xl font-bold text-[#4E8657] font-display mb-3">14:00</Text>
+            <Pressable
+              onPress={() => router.push('/(tabs)/orders')}
+              className="w-full h-10 bg-[#4E8657] rounded-xl items-center justify-center active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Открыть заказ"
+            >
+              <Text className="text-white font-bold text-sm">Открыть</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Quick Actions Section */}
+        <View className="mb-5">
+          <Text className="text-base font-bold text-[#34302B] font-display mb-3">
+            Быстрые действия
+          </Text>
+          <View className="flex-row gap-2.5">
+            <Pressable
+              onPress={() => router.push('/(tabs)/orders')}
+              className="flex-1 h-20 rounded-xl border border-[rgba(88,80,72,0.1)] bg-white/80 items-center justify-center p-2 shadow-sm active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Заказ"
+            >
+              <Plus size={20} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#34302B] mt-1.5 font-sans">Заказ</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/(tabs)/desserts')}
+              className="flex-1 h-20 rounded-xl border border-[rgba(88,80,72,0.1)] bg-white/80 items-center justify-center p-2 shadow-sm active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Десерт"
+            >
+              <CookingPot size={20} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#34302B] mt-1.5 font-sans">Десерт</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/quote/order-1')}
+              className="flex-1 h-20 rounded-xl border border-[rgba(88,80,72,0.1)] bg-white/80 items-center justify-center p-2 shadow-sm active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Чек"
+            >
+              <Receipt size={20} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#34302B] mt-1.5 font-sans">Чек</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/pan-scaler')}
+              className="flex-1 h-20 rounded-xl border border-[rgba(88,80,72,0.1)] bg-white/80 items-center justify-center p-2 shadow-sm active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Форма"
+            >
+              <Maximize2 size={20} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#34302B] mt-1.5 font-sans">Форма</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Inflation Alert Banner */}
+        <Pressable
+          onPress={() => router.push('/(tabs)/pantry')}
+          className="rounded-2xl border border-[#E8CBB5] bg-[#F9EFE7] p-3.5 flex-row items-center shadow-sm active:scale-[0.99]"
+          accessibilityRole="button"
+          accessibilityLabel="Предупреждение о росте цен на ингредиенты"
+        >
+          <View className="w-11 h-11 rounded-xl bg-[#F0D5C3] items-center justify-center mr-3">
+            <Bell size={20} color="#C4552D" />
+          </View>
+          <View className="flex-1">
+            <Text className="font-bold text-sm text-[#34302B]">Подорожало 3 ингредиента</Text>
+            <Text className="text-xs text-[#7F776E] mt-0.5">
+              Сливки, масло и шоколад требуют внимания
+            </Text>
+          </View>
+          <ChevronRight size={18} color="#7F776E" />
+        </Pressable>
+
+        {/* Напоминание и благодарность за участие в закрытом бета-тесте (35 дней) */}
+        <BetaAppreciationCard />
+      </ScrollView>
+    </KitchenScreen>
+  );
+}
