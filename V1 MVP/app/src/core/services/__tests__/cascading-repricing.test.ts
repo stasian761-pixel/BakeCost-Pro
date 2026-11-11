@@ -1,11 +1,20 @@
 import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createInMemorySqliteAppDb } from '../../../test/sqlite-test-helper';
 import { DDL_STATEMENTS } from '../../database/migrator';
-import { desserts, ingredients } from '../../database/schema';
+import {
+  dessertComponents,
+  desserts,
+  ingredients,
+  orders,
+  subRecipeItems,
+  subRecipes,
+} from '../../database/schema';
 import {
   calculateOrderInflationImpact,
   calculateRecommendedSellingPrice,
+  getIngredientCascadeImpact,
   updateIngredientPriceAndCascade,
 } from '../cascading-repricing';
 
@@ -393,6 +402,267 @@ describe('VF-003: Cascading Repricing Engine & Order Snapshot Guard', () => {
           -50.0,
         ),
       ).rejects.toThrow('Цена пачки не может быть отрицательной');
+    });
+  });
+
+  describe('Реальный SQLite интеграционный движок: 50 десертов < 35 мс и Edge Cases (EC-1..EC-3)', () => {
+    it('AC-4: каскадно пересчитывает 50 десертов за <= 35 мс и сохраняет Order Price Protection Guard', async () => {
+      const { db } = createInMemorySqliteAppDb();
+
+      db.insert(ingredients)
+        .values([
+          {
+            id: 'ing_butter',
+            userId: 'local_user',
+            name: 'Масло сливочное 82.5%',
+            packageWeightOrQuantity: 180,
+            packagePriceRub: 245,
+            costPerUnit: 1.3611,
+            unitType: 'g',
+            category: 'dairy',
+            isCustom: false,
+            isArchived: false,
+          },
+          {
+            id: 'ing_unused',
+            userId: 'local_user',
+            name: 'Неиспользуемая лента',
+            packageWeightOrQuantity: 23,
+            packagePriceRub: 180,
+            costPerUnit: 7.8261,
+            unitType: 'm',
+            category: 'packaging',
+            isCustom: false,
+            isArchived: false,
+          },
+        ])
+        .run();
+
+      db.insert(subRecipes)
+        .values({
+          id: 'sub_cream',
+          userId: 'local_user',
+          name: 'Крем масляный',
+          category: 'cream',
+          outputNetWeightG: 500,
+          computedCostRub: 272.22,
+          costPer100gRub: 54.44,
+        })
+        .run();
+
+      db.insert(subRecipeItems)
+        .values({
+          id: 'sri_butter_1',
+          userId: 'local_user',
+          subRecipeId: 'sub_cream',
+          ingredientId: 'ing_butter',
+          itemOrder: 1,
+          grossWeightG: 200,
+          computedCostRub: 272.22,
+        })
+        .run();
+
+      const dessertRows = Array.from({ length: 50 }, (_, idx) => ({
+        id: `d_${idx + 1}`,
+        userId: 'local_user',
+        name: `Торт №${idx + 1}`,
+        category: 'cake' as const,
+        shapeType: 'round' as const,
+        baseDiameterCm: 18,
+        baseWeightKg: 2.0,
+        weightBufferG: 150,
+        packagingPresetCode: 'standard_cake_d24',
+        packagingCostRub: 280,
+        customDecorCostRub: 0,
+        laborHours: 3,
+        laborCostRub: 1350,
+        overheadCostRub: 120,
+        targetMarginPercent: 45,
+        taxRatePercent: 4,
+        previousCostPriceRub: null,
+        calculatedCostPriceRub: 1967.76,
+        recommendedSellingPriceRub: 3900,
+        sellingPricePerKgRub: 1950,
+        netProfitRub: 1776.24,
+        pocketIncomeRub: 3126.24,
+        isArchived: false,
+      }));
+      db.insert(desserts).values(dessertRows).run();
+
+      const componentRows = Array.from({ length: 50 }, (_, idx) => ({
+        id: `dc_${idx + 1}`,
+        userId: 'local_user',
+        dessertId: `d_${idx + 1}`,
+        componentType: 'sub_recipe' as const,
+        subRecipeId: 'sub_cream',
+        ingredientId: null,
+        layerOrder: 1,
+        quantityGOrUnits: 400,
+        computedCostRub: 217.76,
+      }));
+      db.insert(dessertComponents).values(componentRows).run();
+
+      db.insert(orders)
+        .values({
+          id: 'ord_fixed_1',
+          userId: 'local_user',
+          orderNumber: '#2001',
+          clientName: 'Ксения',
+          dessertId: 'd_1',
+          dueDate: '2026-11-20T14:00:00.000Z',
+          agreedPriceRub: 3900,
+          costPriceSnapshotRub: 1967.76,
+          depositRequiredRub: 1950,
+        })
+        .run();
+
+      const impactPreview = getIngredientCascadeImpact(db, 'ing_butter');
+      expect(impactPreview).toEqual({ subRecipesCount: 1, dessertsCount: 50 });
+
+      const summary = await updateIngredientPriceAndCascade(db, 'ing_butter', 310);
+
+      expect(summary.updatedSubRecipesCount).toBe(1);
+      expect(summary.updatedDessertsCount).toBe(50);
+      expect(summary.signedMaxDeltaRub).toBeGreaterThan(0);
+      expect(summary.executionTimeMs).toBeLessThanOrEqual(35);
+
+      const impact = calculateOrderInflationImpact(db, 'ord_fixed_1');
+      expect(impact?.agreedPriceRub).toBe(3900);
+      expect(impact?.costPriceSnapshotRub).toBe(1967.76);
+      expect(impact?.inflationDeltaRub).toBeGreaterThan(0);
+    });
+
+    it('EC-1 & EC-2 & EC-3: снижение цены (отрицательная дельта), неиспользуемый ингредиент и двойная связь без дублей', async () => {
+      const { db } = createInMemorySqliteAppDb();
+
+      db.insert(ingredients)
+        .values([
+          {
+            id: 'ing_butter',
+            userId: 'local_user',
+            name: 'Масло 82.5%',
+            packageWeightOrQuantity: 180,
+            packagePriceRub: 270,
+            costPerUnit: 1.5,
+            unitType: 'g',
+            category: 'dairy',
+            isCustom: false,
+            isArchived: false,
+          },
+          {
+            id: 'ing_unused',
+            userId: 'local_user',
+            name: 'Декор неиспользуемый',
+            packageWeightOrQuantity: 100,
+            packagePriceRub: 200,
+            costPerUnit: 2.0,
+            unitType: 'g',
+            category: 'decor',
+            isCustom: false,
+            isArchived: false,
+          },
+        ])
+        .run();
+
+      db.insert(subRecipes)
+        .values({
+          id: 'sub_sponge',
+          userId: 'local_user',
+          name: 'Бисквит масляный',
+          category: 'sponge',
+          outputNetWeightG: 500,
+          computedCostRub: 150,
+          costPer100gRub: 30,
+        })
+        .run();
+
+      db.insert(subRecipeItems)
+        .values({
+          id: 'sri_1',
+          userId: 'local_user',
+          subRecipeId: 'sub_sponge',
+          ingredientId: 'ing_butter',
+          itemOrder: 1,
+          grossWeightG: 100,
+          computedCostRub: 150,
+        })
+        .run();
+
+      // Десерт использует масло И через полуфабрикат sub_sponge, И напрямую (EC-3)
+      db.insert(desserts)
+        .values({
+          id: 'd_double',
+          userId: 'local_user',
+          name: 'Двойное масло',
+          category: 'cake',
+          shapeType: 'round',
+          baseDiameterCm: 18,
+          baseWeightKg: 1.5,
+          weightBufferG: 100,
+          packagingPresetCode: 'standard_cake_d24',
+          packagingCostRub: 280,
+          customDecorCostRub: 0,
+          laborHours: 2,
+          laborCostRub: 900,
+          overheadCostRub: 100,
+          targetMarginPercent: 45,
+          taxRatePercent: 4,
+          previousCostPriceRub: null,
+          calculatedCostPriceRub: 1505,
+          recommendedSellingPriceRub: 2950,
+          sellingPricePerKgRub: 1966.67,
+          netProfitRub: 1327,
+          pocketIncomeRub: 2227,
+          isArchived: false,
+        })
+        .run();
+
+      db.insert(dessertComponents)
+        .values([
+          {
+            id: 'dc_sub',
+            userId: 'local_user',
+            dessertId: 'd_double',
+            componentType: 'sub_recipe',
+            subRecipeId: 'sub_sponge',
+            ingredientId: null,
+            layerOrder: 1,
+            quantityGOrUnits: 500,
+            computedCostRub: 150,
+          },
+          {
+            id: 'dc_direct',
+            userId: 'local_user',
+            dessertId: 'd_double',
+            componentType: 'ingredient',
+            subRecipeId: null,
+            ingredientId: 'ing_butter',
+            layerOrder: 2,
+            quantityGOrUnits: 50,
+            computedCostRub: 75,
+          },
+        ])
+        .run();
+
+      // EC-3: предпросмотр и обновление не дублируют десерт
+      expect(getIngredientCascadeImpact(db, 'ing_butter')).toEqual({
+        subRecipesCount: 1,
+        dessertsCount: 1,
+      });
+
+      // EC-2: неиспользуемый ингредиент
+      const unusedSummary = await updateIngredientPriceAndCascade(db, 'ing_unused', 260);
+      expect(unusedSummary.updatedSubRecipesCount).toBe(0);
+      expect(unusedSummary.updatedDessertsCount).toBe(0);
+      expect(unusedSummary.maxDeltaRub).toBe(0);
+      expect(unusedSummary.signedMaxDeltaRub).toBe(0);
+
+      // EC-1 + EC-3: снижение цены масла с 270 до 180 (1.5 -> 1.0 ₽/г)
+      const dropSummary = await updateIngredientPriceAndCascade(db, 'ing_butter', 180);
+      expect(dropSummary.updatedSubRecipesCount).toBe(1);
+      expect(dropSummary.updatedDessertsCount).toBe(1);
+      expect(dropSummary.signedMaxDeltaRub).toBe(-75);
+      expect(dropSummary.maxDeltaRub).toBe(75);
     });
   });
 });

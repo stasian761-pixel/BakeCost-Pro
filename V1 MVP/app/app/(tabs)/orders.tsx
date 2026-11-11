@@ -1,47 +1,121 @@
+import {
+  type OrderRecord,
+  type OrderWithInflationView,
+  getOrdersWithInflation,
+} from '@/core/repositories/orders-repository';
 import { KitchenScreen } from '@/ui';
-import { withNonBreakingRuble } from '@/utils/currency';
-import { useRouter } from 'expo-router';
-import { CalendarDays, Phone, Plus, Share2 } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { formatCurrency } from '@/utils/currency';
+import dayjs from 'dayjs';
+import 'dayjs/locale/ru';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { AlertTriangle, Lock, Phone, Plus, Share2, TrendingDown } from 'lucide-react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
-const ordersData = [
-  {
-    id: 'ord-1',
-    date: 'Сегодня · 18:30',
-    name: 'Малиновый шёлк',
-    client: 'Марина Волкова',
-    sum: withNonBreakingRuble('3 500 ₽'),
-    balance: withNonBreakingRuble('1 750 ₽'),
-    status: 'В работе',
-  },
-  {
-    id: 'ord-2',
-    date: 'Завтра · 14:00',
-    name: 'Медовик с грушей',
-    client: 'cafe Lume',
-    sum: withNonBreakingRuble('4 900 ₽'),
-    balance: withNonBreakingRuble('2 450 ₽'),
-    status: 'Новый',
-  },
-  {
-    id: 'ord-3',
-    date: '26 сентября · 12:00',
-    name: 'Бенто «Фисташка»',
-    client: 'Елена Смирнова',
-    sum: withNonBreakingRuble('1 450 ₽'),
-    balance: withNonBreakingRuble('0 ₽'),
-    status: 'Оплачен',
-  },
-];
+dayjs.locale('ru');
+
+const ORDER_STATUS_LABELS: Record<OrderRecord['status'], string> = {
+  inquiry: 'Запрос',
+  confirmed: 'Подтвержден',
+  baking: 'В работе',
+  stabilization: 'Стабилизация',
+  decorating: 'Декор',
+  ready: 'Готов',
+  delivered: 'Выдан',
+  cancelled: 'Отменен',
+};
+
+function formatDueDateLabel(dueDateIso: string): string {
+  const target = dayjs(dueDateIso);
+  if (!target.isValid()) return 'Дата не указана';
+
+  const now = dayjs();
+  const timePart = target.format('HH:mm');
+
+  if (target.isSame(now, 'day')) {
+    return `Сегодня · ${timePart}`;
+  }
+  if (target.isSame(now.add(1, 'day'), 'day')) {
+    return `Завтра · ${timePart}`;
+  }
+  return `${target.format('D MMMM')} · ${timePart}`;
+}
 
 export default function OrdersScreen() {
   const router = useRouter();
   const [view, setView] = useState<'list' | 'calendar'>('list');
+  const [ordersList, setOrdersList] = useState<OrderWithInflationView[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handleCall = (client: string) => {
-    Alert.alert('Звонок клиенту', `Выполняется вызов: ${client}`);
+  const loadOrders = useCallback(async () => {
+    try {
+      const data = await getOrdersWithInflation();
+      setOrdersList(data);
+    } catch (error) {
+      console.error('[OrdersScreen] Ошибка загрузки заказов:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadOrders();
+    }, [loadOrders]),
+  );
+
+  const currentMonthTitle = useMemo(() => {
+    const raw = dayjs().format('MMMM YYYY');
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  }, []);
+
+  const orderDaysSet = useMemo(() => {
+    const days = new Set<number>();
+    const currentMonth = dayjs();
+    for (const item of ordersList) {
+      const d = dayjs(item.order.dueDate);
+      if (d.isValid() && d.isSame(currentMonth, 'month')) {
+        days.add(d.date());
+      }
+    }
+    return days;
+  }, [ordersList]);
+
+  const calendarCells = useMemo(() => {
+    const startOfMonth = dayjs().startOf('month');
+    const daysInMonth = startOfMonth.daysInMonth();
+    const mondayOffset = (startOfMonth.day() + 6) % 7;
+    const totalSlots = Math.ceil((mondayOffset + daysInMonth) / 7) * 7;
+
+    return Array.from({ length: totalSlots }, (_, index) => {
+      const dayNumber = index - mondayOffset + 1;
+      if (dayNumber < 1 || dayNumber > daysInMonth) {
+        return { key: `empty-${index}`, dayNumber: null };
+      }
+      return { key: `day-${dayNumber}`, dayNumber };
+    });
+  }, []);
+
+  const handleCall = async (clientName: string, clientPhone: string | null) => {
+    if (!clientPhone) {
+      Alert.alert('Телефон не указан', `У клиента «${clientName}» не сохранен номер телефона.`);
+      return;
+    }
+    const cleanPhone = clientPhone.replace(/[^\d+]/g, '');
+    const telUrl = `tel:${cleanPhone}`;
+    try {
+      const canOpen = await Linking.canOpenURL(telUrl);
+      if (canOpen) {
+        await Linking.openURL(telUrl);
+      } else {
+        Alert.alert('Звонок клиенту', `${clientName}: ${clientPhone}`);
+      }
+    } catch {
+      Alert.alert('Звонок клиенту', `${clientName}: ${clientPhone}`);
+    }
   };
+
+  const todayDate = dayjs().date();
 
   return (
     <KitchenScreen>
@@ -52,14 +126,14 @@ export default function OrdersScreen() {
         {/* App Header */}
         <View className="flex-row items-center justify-between pt-2 pb-3">
           <View>
-            <Text className="text-xs font-semibold text-[#4E8657]">Сентябрь 2026</Text>
+            <Text className="text-xs font-semibold text-[#4E8657]">{currentMonthTitle}</Text>
             <Text className="font-display text-2xl font-semibold text-[#34302B]">
               Журнал заказов
             </Text>
           </View>
           <Pressable
             onPress={() => router.push('/(tabs)/calendar')}
-            className="w-10 h-10 rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
+            className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
             accessibilityRole="button"
             accessibilityLabel="Новый заказ"
           >
@@ -67,13 +141,15 @@ export default function OrdersScreen() {
           </Pressable>
         </View>
 
-        {/* Segment Switcher */}
-        <View className="flex-row rounded-lg bg-[#EEEAE3] p-1 mt-2 mb-4">
+        {/* Segment Switcher (>= 48 dp) */}
+        <View className="flex-row rounded-xl bg-[#EEEAE3] p-1 mt-2 mb-4">
           <Pressable
             onPress={() => setView('list')}
-            className={`flex-1 py-2 rounded-md items-center justify-center ${
+            className={`flex-1 min-h-[48px] rounded-lg items-center justify-center ${
               view === 'list' ? 'bg-white shadow-sm' : ''
             }`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === 'list' }}
           >
             <Text
               className={`text-xs font-semibold ${
@@ -85,9 +161,11 @@ export default function OrdersScreen() {
           </Pressable>
           <Pressable
             onPress={() => setView('calendar')}
-            className={`flex-1 py-2 rounded-md items-center justify-center ${
+            className={`flex-1 min-h-[48px] rounded-lg items-center justify-center ${
               view === 'calendar' ? 'bg-white shadow-sm' : ''
             }`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === 'calendar' }}
           >
             <Text
               className={`text-xs font-semibold ${
@@ -99,9 +177,13 @@ export default function OrdersScreen() {
           </Pressable>
         </View>
 
-        {view === 'calendar' ? (
+        {isLoading ? (
+          <View className="py-16 items-center justify-center">
+            <ActivityIndicator size="large" color="#C4552D" />
+          </View>
+        ) : view === 'calendar' ? (
           /* Calendar Grid */
-          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-4 shadow-sm">
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm">
             <View className="flex-row justify-between pb-2 border-b border-[rgba(88,80,72,0.08)]">
               {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
                 <Text key={day} className="w-10 text-center text-xs font-semibold text-[#7F776E]">
@@ -110,14 +192,12 @@ export default function OrdersScreen() {
               ))}
             </View>
             <View className="flex-row flex-wrap justify-between mt-2 gap-y-2">
-              {Array.from({ length: 35 }, (_, index) => {
-                const dayNum = index < 2 ? '' : `${index - 1}`;
-                const isToday = index === 22;
-                const hasOrder = index === 23 || index === 25;
-                const cellId = `cell-slot-${index}`;
+              {calendarCells.map((cell) => {
+                const isToday = cell.dayNumber === todayDate;
+                const hasOrder = cell.dayNumber !== null && orderDaysSet.has(cell.dayNumber);
                 return (
                   <View
-                    key={cellId}
+                    key={cell.key}
                     className={`w-10 h-10 rounded-lg items-center justify-center ${
                       isToday ? 'bg-[#C4552D]' : hasOrder ? 'bg-[#CAE6CF]' : ''
                     }`}
@@ -127,74 +207,147 @@ export default function OrdersScreen() {
                         isToday ? 'text-[#FCFBF9]' : hasOrder ? 'text-[#4E8657]' : 'text-[#34302B]'
                       }`}
                     >
-                      {dayNum}
+                      {cell.dayNumber ?? ''}
                     </Text>
                   </View>
                 );
               })}
             </View>
           </View>
+        ) : ordersList.length === 0 ? (
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-6 items-center">
+            <Text className="font-display font-semibold text-base text-[#34302B] text-center">
+              Пока нет запланированных заказов
+            </Text>
+            <Text className="text-xs text-[#7F776E] text-center mt-1">
+              Добавьте первый заказ, чтобы отслеживать предоплату и защиту маржи
+            </Text>
+          </View>
         ) : (
           /* Orders List */
           <View className="gap-3">
-            {ordersData.map((order) => (
-              <View
-                key={order.id}
-                className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-4 shadow-sm"
-              >
-                <Pressable
-                  onPress={() => router.push('/(tabs)/calendar')}
-                  className="active:opacity-90"
+            {ordersList.map((item) => {
+              const { order, dessertName, balanceDueRub, inflationImpact } = item;
+              const statusLabel = ORDER_STATUS_LABELS[order.status] ?? 'В работе';
+              const hasInflationShift = Math.abs(inflationImpact.inflationDeltaRub) >= 0.01;
+              const isCostIncrease = inflationImpact.inflationDeltaRub > 0;
+
+              return (
+                <View
+                  key={order.id}
+                  testID={`order-card-${order.orderNumber}`}
+                  className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm"
                 >
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-xs font-bold text-[#C4552D]">{order.date}</Text>
-                    <Text className="text-[10px] font-bold text-[#4E8657]">{order.status}</Text>
-                  </View>
-                  <Text className="mt-2 font-display text-base font-semibold text-[#34302B]">
-                    {order.name}
-                  </Text>
-                  <Text className="text-xs text-[#7F776E] mt-0.5">{order.client}</Text>
+                  <Pressable
+                    onPress={() =>
+                      router.push(
+                        order.dessertId ? `/dessert/${order.dessertId}` : '/(tabs)/desserts',
+                      )
+                    }
+                    className="active:opacity-90"
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="text-xs font-bold text-[#C4552D]">
+                        {order.orderNumber} · {formatDueDateLabel(order.dueDate)}
+                      </Text>
+                      <Text className="text-[11px] font-bold text-[#4E8657]">{statusLabel}</Text>
+                    </View>
+                    <Text className="mt-2 font-display text-base font-semibold text-[#34302B]">
+                      {dessertName}
+                    </Text>
+                    <Text className="text-xs text-[#7F776E] mt-0.5">{order.clientName}</Text>
 
-                  <View className="mt-3 pt-3 border-t border-[rgba(88,80,72,0.08)] flex-row justify-between items-end gap-2">
-                    <View className="flex-1 mr-2">
-                      <Text className="text-[10px] text-[#7F776E]">Итого</Text>
+                    {/* Order Price Protection Guard */}
+                    <View
+                      testID={`order-price-guard-${order.orderNumber}`}
+                      className="mt-2.5 self-start rounded-lg bg-[#EEF6F0] border border-[#CAE6CF] px-2.5 py-1.5 flex-row items-center gap-1.5"
+                    >
+                      <Lock size={13} color="#4E8657" />
                       <Text
-                        className="text-sm font-bold text-[#34302B] shrink-0"
+                        className="text-xs font-semibold text-[#35633D]"
                         style={{ flexShrink: 0 }}
                       >
-                        {order.sum}
+                        Цена: {formatCurrency(order.agreedPriceRub, { decimals: 0 })}{' '}
+                        (зафиксирована)
                       </Text>
                     </View>
-                    <View className="items-end shrink-0" style={{ flexShrink: 0 }}>
-                      <Text className="text-[10px] text-[#7F776E]">Остаток</Text>
-                      <Text
-                        className="text-sm font-bold text-[#34302B] shrink-0"
-                        style={{ flexShrink: 0 }}
-                      >
-                        {order.balance}
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
 
-                <View className="mt-3 flex-row gap-2 pt-2">
-                  <Pressable
-                    onPress={() => handleCall(order.client)}
-                    className="flex-1 h-9 rounded-md border border-[rgba(88,80,72,0.14)] bg-white/60 flex-row items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <Phone size={14} color="#34302B" />
-                    <Text className="text-xs font-semibold text-[#34302B]">Звонок</Text>
+                    {/* Индикация инфляции / удешевления сырья */}
+                    {hasInflationShift && (
+                      <View
+                        testID={`order-inflation-alert-${order.orderNumber}`}
+                        className={`mt-2.5 rounded-xl px-3 py-2.5 border flex-row items-start gap-2 ${
+                          isCostIncrease
+                            ? 'bg-[#FFF5EC] border-[#E8CBB5]'
+                            : 'bg-[#EEF6F0] border-[#8AC095]'
+                        }`}
+                      >
+                        {isCostIncrease ? (
+                          <AlertTriangle size={16} color="#C4552D" />
+                        ) : (
+                          <TrendingDown size={16} color="#4E8657" />
+                        )}
+                        <Text
+                          className={`text-xs font-semibold flex-1 ${
+                            isCostIncrease ? 'text-[#9A3F1F]' : 'text-[#35633D]'
+                          }`}
+                        >
+                          {`${
+                            isCostIncrease
+                              ? `Сырье подорожало на +${formatCurrency(inflationImpact.inflationDeltaRub, { decimals: 'auto' })}`
+                              : `Сырье подешевело на ${formatCurrency(inflationImpact.inflationDeltaRub, { decimals: 'auto' })}`
+                          } · Чистая прибыль: ${formatCurrency(inflationImpact.adjustedNetProfitRub, { decimals: 'auto' })} вместо ${formatCurrency(inflationImpact.originalNetProfitRub, { decimals: 'auto' })}`}
+                        </Text>
+                      </View>
+                    )}
+
+                    <View className="mt-3 pt-3 border-t border-[rgba(88,80,72,0.08)] flex-row justify-between items-end gap-2">
+                      <View className="flex-1 mr-2">
+                        <Text className="text-[11px] text-[#7F776E]">Предоплата</Text>
+                        <Text
+                          className="text-sm font-bold text-[#34302B] shrink-0"
+                          style={{ flexShrink: 0 }}
+                        >
+                          {formatCurrency(order.depositPaidRub, { decimals: 0 })}
+                        </Text>
+                      </View>
+                      <View className="items-end shrink-0" style={{ flexShrink: 0 }}>
+                        <Text className="text-[11px] text-[#7F776E]">Остаток</Text>
+                        <Text
+                          className="text-sm font-bold text-[#34302B] shrink-0"
+                          style={{ flexShrink: 0 }}
+                        >
+                          {balanceDueRub === 0
+                            ? 'Оплачен 100%'
+                            : formatCurrency(balanceDueRub, { decimals: 0 })}
+                        </Text>
+                      </View>
+                    </View>
                   </Pressable>
-                  <Pressable
-                    onPress={() => router.push('/(tabs)/calendar')}
-                    className="flex-1 h-9 rounded-md bg-[#E8CBB5] flex-row items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <Share2 size={14} color="#6E331A" />
-                    <Text className="text-xs font-semibold text-[#6E331A]">Смета</Text>
-                  </Pressable>
+
+                  <View className="mt-3 flex-row gap-2.5 pt-2">
+                    <Pressable
+                      onPress={() => void handleCall(order.clientName, order.clientPhone)}
+                      className="flex-1 min-h-[48px] rounded-xl border border-[rgba(88,80,72,0.14)] bg-white/75 flex-row items-center justify-center gap-1.5 active:scale-95"
+                      accessibilityRole="button"
+                      accessibilityLabel={`Позвонить ${order.clientName}`}
+                    >
+                      <Phone size={15} color="#34302B" />
+                      <Text className="text-xs font-semibold text-[#34302B]">Звонок</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.push(`/quote/${order.id}`)}
+                      className="flex-1 min-h-[48px] rounded-xl bg-[#E8CBB5] flex-row items-center justify-center gap-1.5 active:scale-95"
+                      accessibilityRole="button"
+                      accessibilityLabel={`Открыть смету заказа ${order.orderNumber}`}
+                    >
+                      <Share2 size={15} color="#6E331A" />
+                      <Text className="text-xs font-semibold text-[#6E331A]">Смета</Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         )}
       </ScrollView>

@@ -1,10 +1,16 @@
 import { db } from '@/core/database/client';
 import { ingredients } from '@/core/database/schema';
-import { SEED_INGREDIENTS } from '@/core/database/seed-pantry';
+import { getWebIngredients, persistWebIngredients } from '@/core/database/web-catalog-storage';
 import {
+  type IngredientCascadeImpact,
   type RepriceSummary,
+  getIngredientCascadeImpact,
   updateIngredientPriceAndCascade,
 } from '@/core/services/cascading-repricing';
+import {
+  getWebIngredientCascadeImpact,
+  updateWebIngredientPriceAndCascade,
+} from '@/core/services/web-cascading-repricing';
 import dayjs from 'dayjs';
 import { type InferSelectModel, and, desc, eq, like, sql } from 'drizzle-orm';
 import { Platform } from 'react-native';
@@ -34,58 +40,6 @@ export interface CreateCustomIngredientDto {
   packagePriceRub: number;
   unitType?: IngredientUnitType;
   pieceWeightG?: number | null;
-}
-
-// In-memory и localStorage состояние для веб-браузера (где C-движок SQLite недоступен)
-let webIngredientsState: IngredientRecord[] | null = null;
-
-function persistWebIngredients(list: IngredientRecord[]): void {
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem('bakecost_web_ingredients', JSON.stringify(list));
-    } catch (err) {
-      console.warn('Не удалось сохранить ингредиенты в localStorage:', err);
-    }
-  }
-}
-
-function getWebIngredients(): IngredientRecord[] {
-  if (!webIngredientsState) {
-    let saved: IngredientRecord[] | null = null;
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const raw = window.localStorage.getItem('bakecost_web_ingredients');
-        if (raw) {
-          saved = JSON.parse(raw);
-        }
-      } catch (err) {
-        console.warn('Не удалось прочитать ингредиенты из localStorage:', err);
-      }
-    }
-
-    if (saved && Array.isArray(saved) && saved.length > 0) {
-      webIngredientsState = saved;
-    } else {
-      webIngredientsState = SEED_INGREDIENTS.map((item) => ({
-        id: item.id,
-        userId: 'local_user',
-        name: item.name,
-        packageWeightOrQuantity: item.packageWeightOrQuantity,
-        packagePriceRub: item.packagePriceRub,
-        costPerUnit: Number((item.packagePriceRub / item.packageWeightOrQuantity).toFixed(4)),
-        unitType: item.unitType,
-        pieceWeightG: item.pieceWeightG ?? null,
-        category: item.category,
-        isCustom: false,
-        isArchived: false,
-        createdAt: '2026-10-01T00:00:00.000Z',
-        updatedAt: '2026-10-01T00:00:00.000Z',
-        deletedAt: null,
-      }));
-      persistWebIngredients(webIngredientsState);
-    }
-  }
-  return webIngredientsState;
 }
 
 /**
@@ -144,6 +98,23 @@ export async function updateIngredientPackagePrice(
 }
 
 /**
+ * Предпросмотр влияния изменения цены сырья на полуфабрикаты и готовые десерты (VF-003).
+ */
+export async function getIngredientImpactPreview(
+  ingredientId: string,
+): Promise<IngredientCascadeImpact> {
+  if (Platform.OS === 'web') {
+    return getWebIngredientCascadeImpact(ingredientId);
+  }
+
+  try {
+    return getIngredientCascadeImpact(db, ingredientId);
+  } catch {
+    return { subRecipesCount: 0, dessertsCount: 0 };
+  }
+}
+
+/**
  * Обновление цены пачки с возвратом сводного отчета каскадного пересчета (VF-003).
  */
 export async function updateIngredientPackagePriceWithCascade(
@@ -155,16 +126,7 @@ export async function updateIngredientPackagePriceWithCascade(
   }
 
   if (Platform.OS === 'web') {
-    const list = getWebIngredients();
-    const item = list.find((i) => i.id === id);
-    if (!item) {
-      throw new Error(`Ингредиент с id "${id}" не найден в базе данных`);
-    }
-    item.packagePriceRub = newPriceRub;
-    item.costPerUnit = Number((newPriceRub / item.packageWeightOrQuantity).toFixed(4));
-    item.updatedAt = dayjs().toISOString();
-    persistWebIngredients(list);
-    return { ingredient: { ...item } };
+    return updateWebIngredientPriceAndCascade(id, newPriceRub);
   }
 
   const summary = await updateIngredientPriceAndCascade(db, id, newPriceRub);
