@@ -13,6 +13,7 @@ export interface PackagingBundleItem {
   priceRub: number;
   isRequiredByDefault: boolean;
   ingredientId?: string; // Связь с Кладовой
+  quantityInBundle?: number; // Сколько единиц (м/шт) входит в комплект по умолчанию (1 по умолчанию)
 }
 
 export interface PackagingBundlePreset {
@@ -47,6 +48,7 @@ export const PACKAGING_PRESETS: Record<string, PackagingBundlePreset> = {
       {
         id: 'p_ribbon',
         ingredientId: 'ing_ribbon_25mm',
+        quantityInBundle: 2,
         name: 'Атласная лента (2 м)',
         priceRub: 16.0,
         isRequiredByDefault: true,
@@ -114,6 +116,7 @@ export const PACKAGING_PRESETS: Record<string, PackagingBundlePreset> = {
       {
         id: 'p_capsules_6',
         ingredientId: 'ing_capsules_cupcakes',
+        quantityInBundle: 6,
         name: 'Капсулы усиленные (6 шт)',
         priceRub: 12.0,
         isRequiredByDefault: true,
@@ -141,11 +144,24 @@ export const PACKAGING_PRESETS: Record<string, PackagingBundlePreset> = {
   },
 };
 
+const PACKAGING_PRESET_ALIASES: Record<string, string> = {
+  bento_box: 'bento_cake',
+  cupcakes_6: 'cupcakes_6x',
+};
+
+/**
+ * Нормализует синонимы кодов пресетов упаковки (например, bento_box -> bento_cake).
+ */
+export function normalizePackagingPresetId(presetId: string): string {
+  return PACKAGING_PRESET_ALIASES[presetId] ?? presetId;
+}
+
 /**
  * Получить пресет упаковки по его идентификатору (с дефолтным возвратом торта 280 ₽).
  */
 export function getPackagingPreset(presetId: string): PackagingBundlePreset {
-  return PACKAGING_PRESETS[presetId] ?? PACKAGING_PRESETS.standard_cake_d24;
+  const normalizedId = normalizePackagingPresetId(presetId);
+  return PACKAGING_PRESETS[normalizedId] ?? PACKAGING_PRESETS.standard_cake_d24;
 }
 
 /**

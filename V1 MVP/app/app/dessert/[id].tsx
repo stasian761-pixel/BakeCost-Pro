@@ -6,7 +6,7 @@ import { roundCurrency } from '@/core/services/pricing-math';
 import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Cake, Layers, TrendingDown, TrendingUp } from 'lucide-react-native';
+import { ArrowLeft, Cake, Calculator, Layers, TrendingDown, TrendingUp } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
@@ -187,13 +187,28 @@ export default function DessertDetailScreen() {
           </View>
         </KitchenCard>
 
-        <KitchenButton
-          title="Вернуться назад"
-          variant="secondary"
-          size="large"
-          icon={<ArrowLeft color="#34302B" size={20} />}
-          onPress={() => router.back()}
-        />
+        <View className="gap-3">
+          <KitchenButton
+            testID="dessert-edit-in-calculator-btn"
+            title="Редактировать в калькуляторе"
+            variant="primary"
+            size="large"
+            icon={<Calculator color="#FCFBF9" size={20} />}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/calculator',
+                params: { dessertId: dessert.id },
+              })
+            }
+          />
+          <KitchenButton
+            title="Вернуться назад"
+            variant="secondary"
+            size="large"
+            icon={<ArrowLeft color="#34302B" size={20} />}
+            onPress={() => router.back()}
+          />
+        </View>
       </ScrollView>
     </KitchenScreen>
   );

@@ -321,7 +321,13 @@ export default function DessertsScreen() {
               subRecipesList.map((sub) => (
                 <Pressable
                   key={sub.id}
-                  onPress={() => router.push('/(tabs)/calculator')}
+                  testID={`sub-recipe-card-${sub.id}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(tabs)/calculator',
+                      params: { subRecipeId: sub.id },
+                    })
+                  }
                   className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm active:scale-[0.99]"
                 >
                   <View className="flex-row items-center justify-between gap-2">

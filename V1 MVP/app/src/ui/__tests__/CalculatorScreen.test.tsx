@@ -1,10 +1,16 @@
 import CalculatorScreen from '@/../app/(tabs)/calculator';
+import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import { NBSP } from '@/utils/currency';
+import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('CalculatorScreen (Экран калькулятора десерта, Этап 3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useLocalSearchParams).mockReturnValue({});
+  });
   it('рендерит заголовок и карточку десерта', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
 
@@ -154,5 +160,179 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
     const updatedTextNodes = root.findAll((node) => typeof node.props.children === 'string');
     const updatedTexts = updatedTextNodes.map((n) => n.props.children as string);
     expect(updatedTexts).toContain('Расчет десерта успешно сохранен!');
+  });
+
+  it('загружает реальный десерт по параметру dessertId и сохраняет его через saveDessertCalculation', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ dessertId: 'seed_dessert_velvet_cloud' });
+
+    const mockDessert = {
+      id: 'seed_dessert_velvet_cloud',
+      userId: 'local_user',
+      name: 'Шоколадный шифон с малиной',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 150,
+      laborHours: 3.0,
+      laborCostRub: 1350,
+      overheadCostRub: 120,
+      targetMarginPercent: 45,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2450,
+      recommendedSellingPriceRub: 4800,
+      sellingPricePerKgRub: 2400,
+      netProfitRub: 2158,
+      pocketIncomeRub: 3508,
+      photoUri: null,
+      flavorDescription: 'Шоколадный бисквит и крем-чиз',
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-10-15T10:00:00.000Z',
+      updatedAt: '2026-10-15T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getDessertDetailsById').mockResolvedValue({
+      dessert: mockDessert,
+      components: [
+        {
+          id: 'c_sponge',
+          componentType: 'sub_recipe',
+          subRecipeId: 'seed_sub_sponge_choc',
+          ingredientId: null,
+          title: 'Шоколадный шифоновый бисквит',
+          quantityGOrUnits: 700,
+          unitLabel: 'г',
+          computedCostRub: 550,
+          layerOrder: 1,
+        },
+      ],
+      rawIngredientsCostRub: 550,
+      primarySubRecipe: {
+        id: 'seed_sub_sponge_choc',
+        userId: 'local_user',
+        name: 'Шоколадный шифоновый бисквит',
+        category: 'sponge',
+        bakeLossPct: 10,
+        trimLossPct: 12,
+        outputNetWeightG: 800,
+        computedCostRub: 350,
+        costPer100gRub: 43.75,
+        isArchived: false,
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-10-15T10:00:00.000Z',
+        deletedAt: null,
+      },
+    });
+
+    const saveSpy = vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockResolvedValue(mockDessert);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    const allTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+
+    expect(allTexts).toContain('Шоколадный шифон с малиной');
+    expect(allTexts).toContain(`550.00${NBSP}₽`);
+
+    const stickySaveBtn = root.find((node) => node.props.testID === 'sticky-footer-save-btn');
+    await act(async () => {
+      stickySaveBtn.props.onPress();
+    });
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dessertId: 'seed_dessert_velvet_cloud',
+        name: 'Шоколадный шифон с малиной',
+        targetMarginPercent: 45,
+        subRecipeLossUpdate: expect.objectContaining({
+          subRecipeId: 'seed_sub_sponge_choc',
+          bakeLossPct: 10,
+          trimLossPct: 12,
+        }),
+      }),
+    );
+
+    const afterSaveTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(afterSaveTexts).toContain('Сохранено ✓');
+    expect(afterSaveTexts).toContain('Расчет десерта успешно сохранен!');
+    expect(root.find((node) => node.props.testID === 'calculator-save-toast')).toBeDefined();
+  });
+
+  it('отображает сообщение об ошибке, если saveDessertCalculation завершился сбоем', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ dessertId: 'seed_dessert_velvet_cloud' });
+
+    const mockDessert = {
+      id: 'seed_dessert_velvet_cloud',
+      userId: 'local_user',
+      name: 'Шоколадный шифон с малиной',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 150,
+      laborHours: 3.0,
+      laborCostRub: 1350,
+      overheadCostRub: 120,
+      targetMarginPercent: 45,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2450,
+      recommendedSellingPriceRub: 4800,
+      sellingPricePerKgRub: 2400,
+      netProfitRub: 2158,
+      pocketIncomeRub: 3508,
+      photoUri: null,
+      flavorDescription: 'Шоколадный бисквит и крем-чиз',
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-10-15T10:00:00.000Z',
+      updatedAt: '2026-10-15T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getDessertDetailsById').mockResolvedValue({
+      dessert: mockDessert,
+      components: [],
+      rawIngredientsCostRub: 550,
+      primarySubRecipe: null,
+    });
+    vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockRejectedValue(new Error('Ошибка БД'));
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const stickySaveBtn = renderer.root.find(
+      (node) => node.props.testID === 'sticky-footer-save-btn',
+    );
+    await act(async () => {
+      stickySaveBtn.props.onPress();
+    });
+
+    const texts = renderer.root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(texts).toContain('Не удалось сохранить расчёт: Ошибка БД');
   });
 });

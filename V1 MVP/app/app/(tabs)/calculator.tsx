@@ -1,57 +1,131 @@
 import {
+  type DessertDetailsView,
+  type DessertRecord,
+  getCatalogDesserts,
+  getDessertDetailsById,
+  getSubRecipeById,
+  saveDessertCalculation,
+  updateSubRecipeLossesAndCascade,
+} from '@/core/repositories/desserts-repository';
+import {
   DEFAULT_BISCUIT_LOSS_CONFIG,
+  type SubRecipeCategory,
   computeCulinaryLosses,
+  inferRawBatchWeightFromNetOutput,
 } from '@/core/services/culinary-loss-engine';
 import {
-  PACKAGING_PRESETS,
+  type PackagingBundleItem,
+  type PackagingBundlePreset,
   calculatePackagingCost,
+  createCustomPackagingItem,
   getAllPackagingPresets,
   getPackagingPreset,
+  normalizePackagingPresetId,
 } from '@/core/services/packaging-bundles';
+import { resolveDynamicPackagingPresets } from '@/core/services/packaging-sync';
+import { roundCurrency } from '@/core/services/pricing-math';
 import { simulateProfit } from '@/core/services/profit-simulator';
 import { useBakerySettingsStore } from '@/core/store/settings-store';
-import { BetaWarningBanner, KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
+import {
+  BetaWarningBanner,
+  KitchenButton,
+  KitchenCard,
+  KitchenLossSliders,
+  KitchenScreen,
+  PackagingBundleSelector,
+  StickyProfitFooter,
+} from '@/ui';
 import { NBSP, formatCurrency, withNonBreakingRuble } from '@/utils/currency';
 import Slider from '@react-native-community/slider';
+import dayjs from 'dayjs';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Cake,
   Check,
   ChevronDown,
   ChevronUp,
   Clock,
-  Coins,
-  FileText,
-  Flame,
   Minus,
-  Package,
   Plus,
   Save,
-  Scissors,
-  Sparkles,
   TrendingUp,
-  Wallet,
 } from 'lucide-react-native';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+
+const DEFAULT_TEMPLATE_DESSERT = {
+  name: `Торт Сникерс (2.0${NBSP}кг, d=18${NBSP}см)`,
+  subtitle: 'Арахисовый бисквит, соленая карамель, крем-чиз',
+  baseRawIngredientsCost: 780.5,
+  baseRawWeightG: 700,
+  baseWeightKg: 2.0,
+  baseDiameterCm: 18.0,
+};
+
+function resolveTaxMode(ratePercent: number): 'b2c' | 'b2b' | 'none' {
+  if (ratePercent >= 6.0) return 'b2b';
+  if (ratePercent <= 0.0) return 'none';
+  return 'b2c';
+}
+
+function taxRateFromMode(mode: 'b2c' | 'b2b' | 'none'): number {
+  if (mode === 'b2b') return 6.0;
+  if (mode === 'none') return 0.0;
+  return 4.0;
+}
 
 export default function CalculatorScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ dessertId?: string; subRecipeId?: string }>();
+  const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
+  const routeSubRecipeId = typeof params.subRecipeId === 'string' ? params.subRecipeId : undefined;
 
   // Настройки пекарни из SQLite/Zustand
   const settings = useBakerySettingsStore((state) => state.settings);
   const hourlyRate = settings?.laborHourlyRateRub ?? 450.0;
   const defaultNpdRate = settings?.defaultTaxRatePercent ?? 4.0;
 
-  // 1. Состояние потерь выпечки (VF-004)
+  // 0. Метаданные загруженного десерта или шаблона (VF-006 / Task 08)
+  const [activeDessertId, setActiveDessertId] = useState<string | null>(null);
+  const [dessertName, setDessertName] = useState<string>(DEFAULT_TEMPLATE_DESSERT.name);
+  const [dessertSubtitle, setDessertSubtitle] = useState<string>(DEFAULT_TEMPLATE_DESSERT.subtitle);
+  const [dessertCategory, setDessertCategory] = useState<DessertRecord['category']>('cake');
+  const [baseWeightKg, setBaseWeightKg] = useState<number>(DEFAULT_TEMPLATE_DESSERT.baseWeightKg);
+  const [baseDiameterCm, setBaseDiameterCm] = useState<number>(
+    DEFAULT_TEMPLATE_DESSERT.baseDiameterCm,
+  );
+  const [loadedRawIngredientsCost, setLoadedRawIngredientsCost] = useState<number>(
+    DEFAULT_TEMPLATE_DESSERT.baseRawIngredientsCost,
+  );
+  const [customDecorCostRub, setCustomDecorCostRub] = useState<number>(0);
+  const [overheadCostRub, setOverheadCostRub] = useState<number>(0);
+
+  // Каталог рецептов для быстрого переключения прямо в калькуляторе
+  const [isCatalogPickerOpen, setIsCatalogPickerOpen] = useState<boolean>(false);
+  const [catalogDesserts, setCatalogDesserts] = useState<DessertRecord[]>([]);
+
+  // 1. Состояние потерь выпечки и привязанного полуфабриката (VF-004)
+  const [activeSubRecipeId, setActiveSubRecipeId] = useState<string | null>(null);
+  const [subRecipeCategory, setSubRecipeCategory] = useState<SubRecipeCategory>('sponge');
   const [bakeLossPct, setBakeLossPct] = useState<number>(DEFAULT_BISCUIT_LOSS_CONFIG.bakeLossPct);
   const [trimLossPct, setTrimLossPct] = useState<number>(DEFAULT_BISCUIT_LOSS_CONFIG.trimLossPct);
-  const baseRawIngredientsCost = 780.5; // Базовая себестоимость сырья Сникерса
-  const baseRawWeightG = 700; // Вес сырого замеса бисквита
+  const [initialSubLoss, setInitialSubLoss] = useState<{
+    bake: number;
+    trim: number;
+    batchCostRub: number;
+    rawBatchWeightG: number;
+    qtyUsedInDessertG: number;
+    loadedContributionRub: number;
+  } | null>(null);
 
   // 2. Состояние упаковки (VF-005)
+  const [packagingPresets, setPackagingPresets] = useState<PackagingBundlePreset[]>(() =>
+    getAllPackagingPresets(),
+  );
   const [selectedPresetId, setSelectedPresetId] = useState<string>('standard_cake_d24');
   const [activePackagingItemIds, setActivePackagingItemIds] = useState<string[]>([
     'p_box_d24',
@@ -60,16 +134,183 @@ export default function CalculatorScreen() {
     'p_bag',
     'p_sticker',
   ]);
-  const [isPackagingAccordionOpen, setIsPackagingAccordionOpen] = useState<boolean>(false);
+  const [customPackagingItems, setCustomPackagingItems] = useState<PackagingBundleItem[]>([]);
 
   // 3. Состояние трудозатрат
   const [laborHours, setLaborHours] = useState<number>(3.5);
 
   // 4. Состояние симулятора маржи и налогов (VF-006)
   const [targetMarginPct, setTargetMarginPct] = useState<number>(50.0);
-  const [taxMode, setTaxMode] = useState<'b2c' | 'b2b' | 'none'>(
-    defaultNpdRate === 6.0 ? 'b2b' : defaultNpdRate === 0.0 ? 'none' : 'b2c',
+  const [taxMode, setTaxMode] = useState<'b2c' | 'b2b' | 'none'>(resolveTaxMode(defaultNpdRate));
+
+  const applyDessertDetails = useCallback(
+    (details: DessertDetailsView, presetsList: readonly PackagingBundlePreset[]) => {
+      const { dessert, components, rawIngredientsCostRub, primarySubRecipe } = details;
+      setActiveDessertId(dessert.id);
+      setDessertName(dessert.name);
+      setDessertSubtitle(dessert.flavorDescription ?? 'Рецепт из каталога');
+      setDessertCategory(dessert.category);
+      setBaseWeightKg(dessert.baseWeightKg);
+      setBaseDiameterCm(dessert.baseDiameterCm ?? 18);
+      setLoadedRawIngredientsCost(rawIngredientsCostRub);
+      setCustomDecorCostRub(dessert.customDecorCostRub);
+      setOverheadCostRub(dessert.overheadCostRub);
+      setLaborHours(dessert.laborHours);
+      setTargetMarginPct(dessert.targetMarginPercent);
+      setTaxMode(resolveTaxMode(dessert.taxRatePercent));
+
+      const normalizedPresetId = normalizePackagingPresetId(dessert.packagingPresetCode);
+      setSelectedPresetId(normalizedPresetId);
+      const matchedPreset =
+        presetsList.find((p) => p.id === normalizedPresetId) ??
+        getPackagingPreset(normalizedPresetId);
+      const presetItemIds = matchedPreset.items.map((item) => item.id);
+      const presetTotal = calculatePackagingCost(matchedPreset.items, presetItemIds);
+      const deltaPkg = roundCurrency(dessert.packagingCostRub - presetTotal);
+
+      if (deltaPkg > 0.5) {
+        const extraItem = createCustomPackagingItem('Доп. расходники из рецепта', deltaPkg);
+        setCustomPackagingItems([extraItem]);
+        setActivePackagingItemIds([...presetItemIds, extraItem.id]);
+      } else {
+        setCustomPackagingItems([]);
+        setActivePackagingItemIds(presetItemIds);
+      }
+
+      if (primarySubRecipe) {
+        const rawBatchWeightG = Math.round(
+          inferRawBatchWeightFromNetOutput(
+            primarySubRecipe.outputNetWeightG,
+            primarySubRecipe.bakeLossPct,
+            primarySubRecipe.trimLossPct,
+          ),
+        );
+        const linkedComps = components.filter((c) => c.subRecipeId === primarySubRecipe.id);
+        const qtyUsedInDessertG = linkedComps.reduce((sum, c) => sum + c.quantityGOrUnits, 0);
+        const loadedContributionRub = roundCurrency(
+          linkedComps.reduce((sum, c) => sum + c.computedCostRub, 0),
+        );
+
+        setActiveSubRecipeId(primarySubRecipe.id);
+        setSubRecipeCategory(primarySubRecipe.category);
+        setBakeLossPct(primarySubRecipe.bakeLossPct);
+        setTrimLossPct(primarySubRecipe.trimLossPct);
+        setInitialSubLoss({
+          bake: primarySubRecipe.bakeLossPct,
+          trim: primarySubRecipe.trimLossPct,
+          batchCostRub: primarySubRecipe.computedCostRub,
+          rawBatchWeightG,
+          qtyUsedInDessertG,
+          loadedContributionRub,
+        });
+      } else {
+        setActiveSubRecipeId(null);
+        setInitialSubLoss(null);
+      }
+    },
+    [],
   );
+
+  // Синхронизация цен упаковки с таблицей ingredients Кладовой + загрузка десерта/полуфабриката по route params
+  useEffect(() => {
+    let mounted = true;
+
+    async function hydrateCalculator() {
+      let currentPresets = getAllPackagingPresets();
+      try {
+        const livePresets = await resolveDynamicPackagingPresets();
+        if (mounted && livePresets.length > 0) {
+          currentPresets = livePresets;
+          setPackagingPresets(livePresets);
+        }
+      } catch {
+        // Fallback на статические пресеты
+      }
+
+      if (routeDessertId) {
+        const details = await getDessertDetailsById(routeDessertId);
+        if (mounted && details) {
+          applyDessertDetails(details, currentPresets);
+        }
+        return;
+      }
+
+      if (routeSubRecipeId) {
+        const sub = await getSubRecipeById(routeSubRecipeId);
+        if (mounted && sub) {
+          const rawBatchWeightG = Math.round(
+            inferRawBatchWeightFromNetOutput(
+              sub.outputNetWeightG,
+              sub.bakeLossPct,
+              sub.trimLossPct,
+            ),
+          );
+          setActiveDessertId(null);
+          setActiveSubRecipeId(sub.id);
+          setSubRecipeCategory(sub.category);
+          setBakeLossPct(sub.bakeLossPct);
+          setTrimLossPct(sub.trimLossPct);
+          setDessertName(sub.name);
+          setDessertSubtitle('Режим настройки кулинарных потерь заготовки');
+          setLoadedRawIngredientsCost(sub.computedCostRub);
+          setInitialSubLoss({
+            bake: sub.bakeLossPct,
+            trim: sub.trimLossPct,
+            batchCostRub: sub.computedCostRub,
+            rawBatchWeightG,
+            qtyUsedInDessertG: sub.outputNetWeightG,
+            loadedContributionRub: sub.computedCostRub,
+          });
+        }
+        return;
+      }
+
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const raw = window.localStorage.getItem('bakecost_saved_calculation');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.activeDessertId === 'string' && parsed.activeDessertId) {
+              const restoredDetails = await getDessertDetailsById(parsed.activeDessertId);
+              if (mounted && restoredDetails) {
+                applyDessertDetails(restoredDetails, currentPresets);
+                return;
+              }
+            }
+            if (mounted) {
+              if (
+                typeof parsed.subRecipeCategory === 'string' &&
+                ['sponge', 'cream', 'confit', 'caramel', 'crunch', 'syrup', 'other'].includes(
+                  parsed.subRecipeCategory,
+                )
+              ) {
+                setSubRecipeCategory(parsed.subRecipeCategory as SubRecipeCategory);
+              }
+              if (typeof parsed.bakeLossPct === 'number') setBakeLossPct(parsed.bakeLossPct);
+              if (typeof parsed.trimLossPct === 'number') setTrimLossPct(parsed.trimLossPct);
+              if (parsed.selectedPresetId) setSelectedPresetId(parsed.selectedPresetId);
+              if (Array.isArray(parsed.activePackagingItemIds)) {
+                setActivePackagingItemIds(parsed.activePackagingItemIds);
+              }
+              if (typeof parsed.laborHours === 'number') setLaborHours(parsed.laborHours);
+              if (typeof parsed.targetMarginPct === 'number') {
+                setTargetMarginPct(parsed.targetMarginPct);
+              }
+              if (parsed.taxMode) setTaxMode(parsed.taxMode);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    void hydrateCalculator();
+
+    return () => {
+      mounted = false;
+    };
+  }, [routeDessertId, routeSubRecipeId, applyDessertDetails]);
 
   // Тактильный отклик
   const triggerHaptic = () => {
@@ -78,26 +319,36 @@ export default function CalculatorScreen() {
     }
   };
 
-  // Расчет кулинарных потерь (VF-004)
-  const lossResult = useMemo(() => {
-    return computeCulinaryLosses(baseRawIngredientsCost, baseRawWeightG, {
-      bakeLossPct,
-      trimLossPct,
-    });
-  }, [bakeLossPct, trimLossPct]);
-
   // Расчет стоимости упаковки (VF-005)
-  const currentPreset = useMemo(() => getPackagingPreset(selectedPresetId), [selectedPresetId]);
+  const currentPreset = useMemo(
+    () =>
+      packagingPresets.find((preset) => preset.id === selectedPresetId) ??
+      getPackagingPreset(selectedPresetId),
+    [packagingPresets, selectedPresetId],
+  );
   const packagingCost = useMemo(() => {
-    return calculatePackagingCost(currentPreset.items, activePackagingItemIds);
-  }, [currentPreset, activePackagingItemIds]);
+    return calculatePackagingCost(
+      [...currentPreset.items, ...customPackagingItems],
+      activePackagingItemIds,
+    );
+  }, [currentPreset, customPackagingItems, activePackagingItemIds]);
 
   // Переключение пресета упаковки
   const handleSelectPreset = (presetId: string) => {
     triggerHaptic();
     setSelectedPresetId(presetId);
-    const preset = getPackagingPreset(presetId);
-    setActivePackagingItemIds(preset.items.map((item) => item.id));
+    const preset = packagingPresets.find((p) => p.id === presetId) ?? getPackagingPreset(presetId);
+    setActivePackagingItemIds([
+      ...preset.items.map((item) => item.id),
+      ...customPackagingItems.map((item) => item.id),
+    ]);
+  };
+
+  // Добавление пользовательского расходника упаковки
+  const handleAddCustomPackagingItem = (name: string, priceRub: number) => {
+    const newItem = createCustomPackagingItem(name, priceRub);
+    setCustomPackagingItems((prev) => [...prev, newItem]);
+    setActivePackagingItemIds((prev) => [...prev, newItem.id]);
   };
 
   // Переключение отдельного предмета упаковки в чеклисте
@@ -108,9 +359,37 @@ export default function CalculatorScreen() {
     );
   };
 
+  // Пересчёт стоимости сырья с учётом живого изменения потерь активного полуфабриката
+  const effectiveRawIngredientsCost = useMemo(() => {
+    if (!initialSubLoss) {
+      return loadedRawIngredientsCost;
+    }
+    if (bakeLossPct === initialSubLoss.bake && trimLossPct === initialSubLoss.trim) {
+      return loadedRawIngredientsCost;
+    }
+    const updatedLoss = computeCulinaryLosses(
+      initialSubLoss.batchCostRub,
+      initialSubLoss.rawBatchWeightG,
+      { bakeLossPct, trimLossPct },
+    );
+    const liveContribution = activeDessertId
+      ? roundCurrency((updatedLoss.costPer100gRub / 100) * initialSubLoss.qtyUsedInDessertG)
+      : updatedLoss.netCostRub;
+    const otherLayersCost = roundCurrency(
+      Math.max(0, loadedRawIngredientsCost - initialSubLoss.loadedContributionRub),
+    );
+    return roundCurrency(otherLayersCost + liveContribution);
+  }, [activeDessertId, initialSubLoss, loadedRawIngredientsCost, bakeLossPct, trimLossPct]);
+
+  const slidersRawCostRub = initialSubLoss ? initialSubLoss.batchCostRub : loadedRawIngredientsCost;
+  const slidersRawWeightG = initialSubLoss
+    ? initialSubLoss.rawBatchWeightG
+    : DEFAULT_TEMPLATE_DESSERT.baseRawWeightG;
+
   // Расчет финансовой модели десерта и симулятора прибыли (VF-006)
   const profitResult = useMemo(() => {
-    const costPrimeRub = baseRawIngredientsCost + packagingCost;
+    const costPrimeRub =
+      effectiveRawIngredientsCost + packagingCost + customDecorCostRub + overheadCostRub;
     return simulateProfit(
       {
         costPrimeRub,
@@ -120,64 +399,189 @@ export default function CalculatorScreen() {
         isNpdTaxEnabled: taxMode !== 'none',
         isB2BClient: taxMode === 'b2b',
       },
-      2.0, // Торт 2.0 кг
+      baseWeightKg,
     );
-  }, [packagingCost, laborHours, hourlyRate, targetMarginPct, taxMode]);
+  }, [
+    effectiveRawIngredientsCost,
+    packagingCost,
+    customDecorCostRub,
+    overheadCostRub,
+    laborHours,
+    hourlyRate,
+    targetMarginPct,
+    taxMode,
+    baseWeightKg,
+  ]);
 
   // 5. Состояние сохранения расчета
   const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [saveErrorToast, setSaveErrorToast] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Восстановление ранее сохраненного расчета при старте (для Web)
   useEffect(() => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const raw = window.localStorage.getItem('bakecost_saved_calculation');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (typeof parsed.bakeLossPct === 'number') setBakeLossPct(parsed.bakeLossPct);
-          if (typeof parsed.trimLossPct === 'number') setTrimLossPct(parsed.trimLossPct);
-          if (parsed.selectedPresetId) setSelectedPresetId(parsed.selectedPresetId);
-          if (Array.isArray(parsed.activePackagingItemIds))
-            setActivePackagingItemIds(parsed.activePackagingItemIds);
-          if (typeof parsed.laborHours === 'number') setLaborHours(parsed.laborHours);
-          if (typeof parsed.targetMarginPct === 'number')
-            setTargetMarginPct(parsed.targetMarginPct);
-          if (parsed.taxMode) setTaxMode(parsed.taxMode);
-        }
-      } catch {
-        // ignore
-      }
-    }
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current);
+    };
   }, []);
 
-  const handleSaveCalculation = () => {
-    if (Platform.OS !== 'web') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const handleToggleCatalogPicker = async () => {
+    triggerHaptic();
+    const nextOpen = !isCatalogPickerOpen;
+    setIsCatalogPickerOpen(nextOpen);
+    if (nextOpen && catalogDesserts.length === 0) {
+      const list = await getCatalogDesserts();
+      setCatalogDesserts(list);
     }
-    setSaveToast('Расчет десерта успешно сохранен!');
-    setTimeout(() => {
-      setSaveToast(null);
-    }, 2500);
+  };
 
-    // Сохраняем в localStorage для Web
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const savedCalc = {
+  const handleSelectCatalogDessert = async (dessertId: string) => {
+    triggerHaptic();
+    const details = await getDessertDetailsById(dessertId);
+    if (details) {
+      applyDessertDetails(details, packagingPresets);
+      setIsCatalogPickerOpen(false);
+    }
+  };
+
+  const handleSaveCalculation = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveErrorToast(null);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    if (justSavedTimerRef.current) {
+      clearTimeout(justSavedTimerRef.current);
+      justSavedTimerRef.current = null;
+    }
+
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+
+      if (activeDessertId) {
+        const saved = await saveDessertCalculation({
+          dessertId: activeDessertId,
+          name: dessertName,
+          category: dessertCategory,
+          flavorDescription: dessertSubtitle,
+          baseWeightKg,
+          baseDiameterCm,
+          rawIngredientsCostRub: effectiveRawIngredientsCost,
+          packagingPresetCode: selectedPresetId,
+          packagingCostRub: packagingCost,
+          customDecorCostRub,
+          laborHours,
+          laborCostRub: profitResult.laborCostRub,
+          overheadCostRub,
+          targetMarginPercent: targetMarginPct,
+          taxRatePercent: taxRateFromMode(taxMode),
+          subRecipeLossUpdate: activeSubRecipeId
+            ? {
+                subRecipeId: activeSubRecipeId,
+                bakeLossPct,
+                trimLossPct,
+                category: subRecipeCategory,
+              }
+            : null,
+        });
+        setLoadedRawIngredientsCost(
+          roundCurrency(
+            Math.max(
+              0,
+              saved.calculatedCostPriceRub -
+                saved.packagingCostRub -
+                saved.customDecorCostRub -
+                saved.laborCostRub -
+                saved.overheadCostRub,
+            ),
+          ),
+        );
+        if (initialSubLoss) {
+          const updatedLoss = computeCulinaryLosses(
+            initialSubLoss.batchCostRub,
+            initialSubLoss.rawBatchWeightG,
+            { bakeLossPct, trimLossPct },
+          );
+          setInitialSubLoss({
+            ...initialSubLoss,
+            bake: bakeLossPct,
+            trim: trimLossPct,
+            loadedContributionRub: roundCurrency(
+              (updatedLoss.costPer100gRub / 100) * initialSubLoss.qtyUsedInDessertG,
+            ),
+          });
+        }
+      } else if (activeSubRecipeId) {
+        const updatedResult = await updateSubRecipeLossesAndCascade({
+          subRecipeId: activeSubRecipeId,
           bakeLossPct,
           trimLossPct,
-          selectedPresetId,
-          activePackagingItemIds,
-          laborHours,
-          targetMarginPct,
-          taxMode,
-          recommendedPrice: profitResult.recommendedRetailPriceRub,
-          netPocketIncome: profitResult.netPocketIncomeRub,
-          updatedAt: new Date().toISOString(),
-        };
-        window.localStorage.setItem('bakecost_saved_calculation', JSON.stringify(savedCalc));
-      } catch (err) {
-        console.warn('Не удалось сохранить расчет в localStorage:', err);
+          category: subRecipeCategory,
+        });
+        setLoadedRawIngredientsCost(updatedResult.subRecipe.computedCostRub);
+        setInitialSubLoss((prev) =>
+          prev
+            ? {
+                ...prev,
+                bake: bakeLossPct,
+                trim: trimLossPct,
+                loadedContributionRub: updatedResult.subRecipe.computedCostRub,
+              }
+            : prev,
+        );
       }
+
+      setJustSaved(true);
+      justSavedTimerRef.current = setTimeout(() => {
+        setJustSaved(false);
+        justSavedTimerRef.current = null;
+      }, 2200);
+
+      setSaveToast('Расчет десерта успешно сохранен!');
+      toastTimerRef.current = setTimeout(() => {
+        setSaveToast(null);
+        toastTimerRef.current = null;
+      }, 3000);
+
+      // Сохраняем черновик в localStorage для Web
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const savedCalc = {
+            activeDessertId,
+            subRecipeCategory,
+            bakeLossPct,
+            trimLossPct,
+            selectedPresetId,
+            activePackagingItemIds,
+            laborHours,
+            targetMarginPct,
+            taxMode,
+            recommendedPrice: profitResult.recommendedRetailPriceRub,
+            netPocketIncome: profitResult.netPocketIncomeRub,
+            updatedAt: dayjs().toISOString(),
+          };
+          window.localStorage.setItem('bakecost_saved_calculation', JSON.stringify(savedCalc));
+        } catch (err) {
+          console.warn('Не удалось сохранить расчет в localStorage:', err);
+        }
+      }
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      console.error('[Calculator] Ошибка сохранения расчёта:', error);
+      setSaveErrorToast(`Не удалось сохранить расчёт: ${errorMessage}`);
+      toastTimerRef.current = setTimeout(() => {
+        setSaveErrorToast(null);
+        toastTimerRef.current = null;
+      }, 4500);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -185,7 +589,7 @@ export default function CalculatorScreen() {
     <KitchenScreen>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 196 }}
         className="px-0"
       >
         {/* Навигационная панель калькулятора: Назад + Заголовок + Сохранить */}
@@ -222,19 +626,11 @@ export default function CalculatorScreen() {
             className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#526D4E] flex-row items-center gap-1.5 shadow-sm active:scale-95"
           >
             <Save size={18} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white font-display">Сохранить</Text>
+            <Text className="text-xs font-bold text-white font-display">
+              {justSaved ? 'Сохранено ✓' : 'Сохранить'}
+            </Text>
           </Pressable>
         </View>
-
-        {/* Уведомление об успешном сохранении */}
-        {saveToast && (
-          <View className="mb-3 p-3 rounded-xl bg-[#CAE6CF] border border-[#4E8657]/30 flex-row items-center gap-2 shadow-sm">
-            <Check size={18} color="#2A5932" />
-            <Text className="text-xs font-semibold text-[#2A5932] font-sans flex-1">
-              {saveToast}
-            </Text>
-          </View>
-        )}
 
         {/* Ненавязчивый баннер срока бета-теста (за 5 дней до окончания) */}
         <BetaWarningBanner />
@@ -242,20 +638,87 @@ export default function CalculatorScreen() {
         {/* Сводная карточка десерта */}
         <KitchenCard className="mb-4 bg-white/85 shadow-sm border border-[rgba(88,80,72,0.1)]">
           <View className="flex-row items-center justify-between">
-            <View className="flex-1">
-              <Text className="text-lg font-bold text-[#34302B] font-display">
-                Торт Сникерс (2.0{NBSP}кг, d=18{NBSP}см)
-              </Text>
-              <Text className="text-xs text-[#7F776E] mt-0.5 font-sans">
-                Арахисовый бисквит, соленая карамель, крем-чиз
-              </Text>
+            <View className="flex-1 mr-2">
+              <Text className="text-lg font-bold text-[#34302B] font-display">{dessertName}</Text>
+              <Text className="text-xs text-[#7F776E] mt-0.5 font-sans">{dessertSubtitle}</Text>
             </View>
-            <View className="rounded-full bg-[#FAF7F2] px-2.5 py-1 border border-[rgba(88,80,72,0.12)]">
+            <View
+              className="rounded-full bg-[#FAF7F2] px-2.5 py-1 border border-[rgba(88,80,72,0.12)] shrink-0"
+              style={{ flexShrink: 0 }}
+            >
               <Text className="text-xs font-semibold text-[#526D4E] font-display">
                 {withNonBreakingRuble(`${profitResult.pricePerKgRub} ₽/кг`)}
               </Text>
             </View>
           </View>
+
+          {/* Кнопка быстрого выбора реального рецепта из каталога SQLite/Web */}
+          <Pressable
+            testID="calculator-catalog-picker-toggle"
+            onPress={() => {
+              void handleToggleCatalogPicker();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Выбрать рецепт из каталога"
+            className="min-h-[48px] mt-3 px-3 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.12)] flex-row items-center justify-between"
+          >
+            <View className="flex-row items-center gap-2">
+              <Cake size={16} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#34302B] font-display">
+                {activeDessertId ? 'Загружен рецепт из каталога' : 'Загрузить рецепт из каталога'}
+              </Text>
+            </View>
+            {isCatalogPickerOpen ? (
+              <ChevronUp size={16} color="#7F776E" />
+            ) : (
+              <ChevronDown size={16} color="#7F776E" />
+            )}
+          </Pressable>
+
+          {isCatalogPickerOpen && (
+            <View className="mt-2 gap-1.5">
+              {catalogDesserts.length === 0 ? (
+                <Text className="text-xs text-[#7F776E] px-1 py-2 font-sans">
+                  В каталоге пока нет сохранённых десертов
+                </Text>
+              ) : (
+                catalogDesserts.map((item) => {
+                  const isCurrent = activeDessertId === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      testID={`catalog-pick-${item.id}`}
+                      onPress={() => {
+                        void handleSelectCatalogDessert(item.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Выбрать десерт: ${item.name}`}
+                      className={`min-h-[48px] px-3 py-2 rounded-xl border flex-row items-center justify-between ${
+                        isCurrent
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.12)]'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-bold font-display flex-1 mr-2 ${
+                          isCurrent ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                        }`}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text
+                        className={`text-xs font-semibold font-display ${
+                          isCurrent ? 'text-[#FCFBF9]' : 'text-[#4E8657]'
+                        }`}
+                      >
+                        {formatCurrency(item.recommendedSellingPriceRub, { decimals: 0 })}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
+          )}
 
           <View className="h-[1px] bg-[rgba(88,80,72,0.1)] my-3" />
 
@@ -269,7 +732,7 @@ export default function CalculatorScreen() {
               </Text>
               <View className="shrink-0" style={{ flexShrink: 0 }}>
                 <Text className="text-sm font-semibold text-[#34302B] font-display">
-                  {formatCurrency(baseRawIngredientsCost, { decimals: 2 })}
+                  {formatCurrency(effectiveRawIngredientsCost, { decimals: 2 })}
                 </Text>
               </View>
             </View>
@@ -284,6 +747,19 @@ export default function CalculatorScreen() {
                 </Text>
               </View>
             </View>
+
+            {(customDecorCostRub > 0 || overheadCostRub > 0) && (
+              <View className="flex-row justify-between items-baseline py-1 gap-2">
+                <Text className="text-sm text-[#7F776E] flex-1 mr-2 font-sans">
+                  Декор и{NBSP}накладные:
+                </Text>
+                <View className="shrink-0" style={{ flexShrink: 0 }}>
+                  <Text className="text-sm font-semibold text-[#34302B] font-display">
+                    {formatCurrency(customDecorCostRub + overheadCostRub, { decimals: 2 })}
+                  </Text>
+                </View>
+              </View>
+            )}
 
             <View className="flex-row justify-between items-baseline py-1 gap-2">
               <Text className="text-sm text-[#7F776E] flex-1 mr-2 font-sans">
@@ -340,201 +816,31 @@ export default function CalculatorScreen() {
         </KitchenCard>
 
         {/* БЛОК 1: Кулинарные потери выпечки (VF-004) */}
-        <KitchenCard className="mb-4 bg-white/80 border border-[rgba(88,80,72,0.1)]">
-          <View className="flex-row items-center justify-between mb-3">
-            <View className="flex-row items-center gap-2">
-              <View className="w-8 h-8 rounded-lg bg-[#C4552D]/10 items-center justify-center">
-                <Flame size={18} color="#C4552D" />
-              </View>
-              <Text className="text-base font-bold text-[#34302B] font-display">
-                Кулинарные потери выпечки
-              </Text>
-            </View>
-            <View className="rounded-full bg-[#FAF7F2] px-2 py-0.5 border border-[rgba(88,80,72,0.1)]">
-              <Text className="text-xs font-semibold text-[#C4552D] font-display">
-                -{lossResult.totalLossPercentage}% массы
-              </Text>
-            </View>
-          </View>
-
-          {/* Слайдер 1: Упёк в печи */}
-          <View className="mb-4">
-            <View className="flex-row justify-between items-center mb-1">
-              <Text className="text-xs font-medium text-[#7F776E] font-sans">
-                Упёк в печи (влагопотери)
-              </Text>
-              <Text className="text-sm font-bold text-[#34302B] font-display">{bakeLossPct}%</Text>
-            </View>
-            <Slider
-              minimumValue={0}
-              maximumValue={30}
-              step={1}
-              value={bakeLossPct}
-              onValueChange={(val) => {
-                setBakeLossPct(val);
-                triggerHaptic();
-              }}
-              minimumTrackTintColor="#C4552D"
-              maximumTrackTintColor="rgba(88,80,72,0.15)"
-              thumbTintColor="#C4552D"
-              accessibilityLabel="Слайдер упёка в печи"
-              accessibilityRole="adjustable"
-            />
-          </View>
-
-          {/* Слайдер 2: Срезка купола */}
-          <View className="mb-3">
-            <View className="flex-row justify-between items-center mb-1">
-              <Text className="text-xs font-medium text-[#7F776E] font-sans">
-                Срезка купола и боков бисквита
-              </Text>
-              <Text className="text-sm font-bold text-[#34302B] font-display">{trimLossPct}%</Text>
-            </View>
-            <Slider
-              minimumValue={0}
-              maximumValue={30}
-              step={1}
-              value={trimLossPct}
-              onValueChange={(val) => {
-                setTrimLossPct(val);
-                triggerHaptic();
-              }}
-              minimumTrackTintColor="#526D4E"
-              maximumTrackTintColor="rgba(88,80,72,0.15)"
-              thumbTintColor="#526D4E"
-              accessibilityLabel="Слайдер срезки купола"
-              accessibilityRole="adjustable"
-            />
-          </View>
-
-          {/* Информационная плашка полезного выхода */}
-          <View className="rounded-xl bg-[#FAF7F2] p-3 border border-[rgba(88,80,72,0.08)] flex-row justify-between items-center">
-            <View>
-              <Text className="text-xs text-[#7F776E] font-sans">Полезный бисквит:</Text>
-              <Text className="text-sm font-bold text-[#34302B] font-display mt-0.5">
-                {lossResult.netOutputWeightGrams}
-                {NBSP}г из {lossResult.rawBatchWeightGrams}
-                {NBSP}г
-              </Text>
-            </View>
-            <View className="items-end">
-              <Text className="text-xs text-[#7F776E] font-sans">Скрытое удорожание:</Text>
-              <Text className="text-sm font-bold text-[#C4552D] font-display mt-0.5">
-                +{withNonBreakingRuble(`${lossResult.deltaRub} ₽`)} (+
-                {Math.round((lossResult.lossMultiplier - 1) * 100)}%)
-              </Text>
-            </View>
-          </View>
-        </KitchenCard>
+        <KitchenLossSliders
+          bakeLossPct={bakeLossPct}
+          trimLossPct={trimLossPct}
+          rawCostRub={slidersRawCostRub}
+          rawBatchWeightGrams={slidersRawWeightG}
+          category={subRecipeCategory}
+          onBakeLossChange={setBakeLossPct}
+          onTrimLossChange={setTrimLossPct}
+          onSelectCategoryPreset={(cat, config) => {
+            setSubRecipeCategory(cat);
+            setBakeLossPct(config.bakeLossPct);
+            setTrimLossPct(config.trimLossPct);
+          }}
+        />
 
         {/* БЛОК 2: Пресеты упаковки и тары (VF-005) */}
-        <KitchenCard className="mb-4 bg-white/80 border border-[rgba(88,80,72,0.1)]">
-          <View className="flex-row items-center justify-between mb-3">
-            <View className="flex-row items-center gap-2">
-              <View className="w-8 h-8 rounded-lg bg-[#526D4E]/10 items-center justify-center">
-                <Package size={18} color="#526D4E" />
-              </View>
-              <Text className="text-base font-bold text-[#34302B] font-display">
-                Упаковка и тара
-              </Text>
-            </View>
-            <Text className="text-sm font-bold text-[#526D4E] font-display">
-              {formatCurrency(packagingCost, { decimals: 0 })}
-            </Text>
-          </View>
-
-          {/* Чипы быстрого выбора пресетов упаковки */}
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            {getAllPackagingPresets().map((preset) => {
-              const isSelected = selectedPresetId === preset.id;
-              return (
-                <Pressable
-                  key={preset.id}
-                  onPress={() => handleSelectPreset(preset.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Пресет упаковки: ${preset.title}`}
-                  className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border flex-row items-center justify-center active:scale-95 transition-all ${
-                    isSelected
-                      ? 'bg-[#C4552D] border-[#C4552D]'
-                      : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.15)]'
-                  }`}
-                >
-                  <Text
-                    className={`text-xs font-bold font-display ${
-                      isSelected ? 'text-white' : 'text-[#34302B]'
-                    }`}
-                  >
-                    {preset.title} ({formatCurrency(preset.defaultTotalRub, { decimals: 0 })})
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Аккордеон состава выбранного комплекта */}
-          {currentPreset.items.length > 0 && (
-            <View className="rounded-xl border border-[rgba(88,80,72,0.1)] bg-[#FAF7F2]/60 overflow-hidden">
-              <Pressable
-                onPress={() => {
-                  triggerHaptic();
-                  setIsPackagingAccordionOpen(!isPackagingAccordionOpen);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Состав комплекта упаковки"
-                className="min-h-[48px] p-3 flex-row items-center justify-between"
-              >
-                <Text className="text-xs font-semibold text-[#7F776E] font-sans">
-                  Состав комплекта ({activePackagingItemIds.length} из {currentPreset.items.length})
-                </Text>
-                {isPackagingAccordionOpen ? (
-                  <ChevronUp size={16} color="#7F776E" />
-                ) : (
-                  <ChevronDown size={16} color="#7F776E" />
-                )}
-              </Pressable>
-
-              {isPackagingAccordionOpen && (
-                <View className="p-3 pt-0 border-t border-[rgba(88,80,72,0.06)] space-y-2">
-                  {currentPreset.items.map((item) => {
-                    const isChecked = activePackagingItemIds.includes(item.id);
-                    return (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => handleTogglePackagingItem(item.id)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: isChecked }}
-                        accessibilityLabel={`Расходник: ${item.name}`}
-                        className="min-h-[48px] flex-row items-center justify-between py-1"
-                      >
-                        <View className="flex-row items-center gap-2 flex-1">
-                          <View
-                            className={`w-5 h-5 rounded-md border items-center justify-center ${
-                              isChecked
-                                ? 'bg-[#526D4E] border-[#526D4E]'
-                                : 'bg-white border-[rgba(88,80,72,0.3)]'
-                            }`}
-                          >
-                            {isChecked && <Check size={14} color="#FFFFFF" />}
-                          </View>
-                          <Text
-                            className={`text-xs font-sans ${
-                              isChecked ? 'text-[#34302B]' : 'text-[#7F776E] line-through'
-                            }`}
-                          >
-                            {item.name}
-                          </Text>
-                        </View>
-                        <Text className="text-xs font-semibold text-[#34302B] font-display ml-2">
-                          {formatCurrency(item.priceRub, { decimals: 0 })}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-          )}
-        </KitchenCard>
+        <PackagingBundleSelector
+          presets={packagingPresets}
+          selectedPresetId={selectedPresetId}
+          activeItemIds={activePackagingItemIds}
+          customItems={customPackagingItems}
+          onSelectPreset={handleSelectPreset}
+          onToggleItem={handleTogglePackagingItem}
+          onAddCustomItem={handleAddCustomPackagingItem}
+        />
 
         {/* БЛОК 3: Трудозатраты кондитера */}
         <KitchenCard className="mb-4 bg-white/80 border border-[rgba(88,80,72,0.1)]">
@@ -719,58 +1025,50 @@ export default function CalculatorScreen() {
             variant="secondary"
             size="large"
             icon={<ArrowRight color="#34302B" size={20} />}
-            onPress={() => router.push('/dessert/snickers-2kg')}
+            onPress={() => router.push(`/dessert/${activeDessertId ?? 'snickers-2kg'}`)}
           />
         </View>
       </ScrollView>
 
+      {/* Плавающее уведомление о сохранении / ошибке (всегда видно поверх скролла над футером) */}
+      {(saveToast || saveErrorToast) && (
+        <View
+          testID="calculator-save-toast"
+          accessibilityLiveRegion="polite"
+          className={`absolute left-0 right-0 z-40 rounded-xl p-3 border flex-row items-center gap-2 shadow-lg ${
+            saveErrorToast ? 'bg-[#FFF5EC] border-[#C4552D]/40' : 'bg-[#CAE6CF] border-[#4E8657]/40'
+          }`}
+          style={{ bottom: 184, zIndex: 40 }}
+        >
+          {saveErrorToast ? (
+            <AlertTriangle size={18} color="#9A3F1F" />
+          ) : (
+            <Check size={18} color="#2A5932" />
+          )}
+          <Text
+            className={`text-xs font-semibold font-sans flex-1 ${
+              saveErrorToast ? 'text-[#9A3F1F]' : 'text-[#2A5932]'
+            }`}
+          >
+            {saveErrorToast ?? saveToast}
+          </Text>
+        </View>
+      )}
+
       {/* ЗАКРЕПЛЕННЫЙ НИЖНИЙ БЛОК (Sticky Footer, VF-006) */}
-      <View className="absolute bottom-0 left-0 right-0 border-t border-[rgba(88,80,72,0.12)] bg-white/95 px-4 pt-3 pb-6 shadow-lg backdrop-blur-xl">
-        <View className="flex-row items-center justify-between mb-2.5">
-          <View>
-            <View className="flex-row items-center gap-1.5">
-              <Wallet size={16} color="#4E8657" />
-              <Text className="text-xs font-bold text-[#4E8657] uppercase tracking-wider font-display">
-                В карман (чистая прибыль):
-              </Text>
-            </View>
-            <Text className="text-[26px] font-black text-[#4E8657] font-display mt-0.5 leading-none">
-              {formatCurrency(profitResult.netPocketIncomeRub, { decimals: 2 })}
-            </Text>
-          </View>
-
-          <View className="items-end">
-            <Text className="text-xs text-[#7F776E] font-sans">Итого заказчику:</Text>
-            <Text className="text-xl font-bold text-[#34302B] font-display mt-0.5 leading-none">
-              {formatCurrency(profitResult.recommendedRetailPriceRub, { decimals: 0 })}
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row gap-2.5">
-          <View className="flex-1">
-            <KitchenButton
-              title="Сохранить"
-              variant="secondary"
-              size="large"
-              icon={<Save color="#34302B" size={18} />}
-              onPress={handleSaveCalculation}
-            />
-          </View>
-          <View className="flex-[2]">
-            <KitchenButton
-              title="Смета клиенту (Max / WA)"
-              variant="primary"
-              size="large"
-              icon={<FileText color="#FFFFFF" size={18} />}
-              onPress={() => {
-                triggerHaptic();
-                router.push('/quote/order-snickers-01');
-              }}
-            />
-          </View>
-        </View>
-      </View>
+      <StickyProfitFooter
+        netPocketIncomeRub={profitResult.netPocketIncomeRub}
+        recommendedRetailPriceRub={profitResult.recommendedRetailPriceRub}
+        isSaving={isSaving}
+        saveLabel={justSaved ? 'Сохранено ✓' : 'Сохранить'}
+        onSave={() => {
+          void handleSaveCalculation();
+        }}
+        onCreateQuote={() => {
+          triggerHaptic();
+          router.push('/quote/order-snickers-01');
+        }}
+      />
     </KitchenScreen>
   );
 }

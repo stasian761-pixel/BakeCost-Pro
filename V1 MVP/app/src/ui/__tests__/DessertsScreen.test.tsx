@@ -189,5 +189,13 @@ describe('DessertsScreen (Screen 3: Каталог десертов и заго�
     expect(text).toContain('1 заготовка');
     expect(text).toContain('Крем-чиз на сливках 33%');
     expect(text).toContain('Используется в 3 десертах');
+    const subCard = root.findByProps({ testID: 'sub-recipe-card-sub_1' });
+    await act(async () => {
+      subCard.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/calculator',
+      params: { subRecipeId: 'sub_1' },
+    });
   });
 });
