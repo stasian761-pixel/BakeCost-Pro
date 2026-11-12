@@ -9,6 +9,15 @@
  * полезного бисквита на +26.3% (K_loss = 1.2626).
  */
 
+export type SubRecipeCategory =
+  | 'sponge'
+  | 'cream'
+  | 'confit'
+  | 'caramel'
+  | 'crunch'
+  | 'syrup'
+  | 'other';
+
 export interface CulinaryLossConfig {
   bakeLossPct: number; // 0..30% (потери влаги при выпечке)
   trimLossPct: number; // 0..30% (срезка купола и подпеченных боков)
@@ -41,6 +50,53 @@ export const ZERO_LOSS_CONFIG: CulinaryLossConfig = {
   bakeLossPct: 0.0,
   trimLossPct: 0.0,
 };
+
+export const SUB_RECIPE_CATEGORY_LOSS_PRESETS: Record<SubRecipeCategory, CulinaryLossConfig> = {
+  sponge: DEFAULT_BISCUIT_LOSS_CONFIG,
+  cream: ZERO_LOSS_CONFIG,
+  confit: ZERO_LOSS_CONFIG,
+  caramel: ZERO_LOSS_CONFIG,
+  crunch: ZERO_LOSS_CONFIG,
+  syrup: ZERO_LOSS_CONFIG,
+  other: ZERO_LOSS_CONFIG,
+};
+
+export const SUB_RECIPE_CATEGORY_LABELS: Record<SubRecipeCategory, string> = {
+  sponge: 'Бисквит',
+  cream: 'Крем',
+  confit: 'Конфи / Кули',
+  caramel: 'Карамель / Пралине',
+  crunch: 'Хрустящий слой',
+  syrup: 'Пропитка / Сироп',
+  other: 'Другое',
+};
+
+/**
+ * Возвращает дефолтную конфигурацию кулинарных потерь для категории полуфабриката (VF-004).
+ * Для бисквита ('sponge') это +10% упёк и +12% срезка; для кремов и начинок — 0% / 0%.
+ */
+export function getDefaultLossConfigForCategory(category: SubRecipeCategory): CulinaryLossConfig {
+  const preset = SUB_RECIPE_CATEGORY_LOSS_PRESETS[category] ?? ZERO_LOSS_CONFIG;
+  return {
+    bakeLossPct: preset.bakeLossPct,
+    trimLossPct: preset.trimLossPct,
+  };
+}
+
+/**
+ * Восстанавливает сырой вес замеса по текущему полезному выходу и прошлым процентам потерь.
+ */
+export function inferRawBatchWeightFromNetOutput(
+  outputNetWeightG: number,
+  bakeLossPct: number,
+  trimLossPct: number,
+): number {
+  const safeNetWeight = Math.max(1, outputNetWeightG);
+  const bakeClamped = Math.min(30, Math.max(0, bakeLossPct));
+  const trimClamped = Math.min(30, Math.max(0, trimLossPct));
+  const yieldFactor = (1 - bakeClamped / 100) * (1 - trimClamped / 100);
+  return Math.max(1, safeNetWeight / Math.max(0.01, yieldFactor));
+}
 
 /**
  * Расчет суммарного сырого веса замеса с учетом веса штучных ингредиентов (например, яиц С1 = 55 г).

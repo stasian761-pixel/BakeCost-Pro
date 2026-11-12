@@ -72,4 +72,9 @@ describe('PackagingBundlesEngine (VF-005: Пресеты упаковки и т�
     expect(custom.isRequiredByDefault).toBe(true);
     expect(custom.id).toContain('custom_pkg_');
   });
+
+  it('разрешает исторические алиасы сидов bento_box и cupcakes_6 в канонические пресеты', () => {
+    expect(getPackagingPreset('bento_box').id).toBe('bento_cake');
+    expect(getPackagingPreset('cupcakes_6').id).toBe('cupcakes_6x');
+  });
 });

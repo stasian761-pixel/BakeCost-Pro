@@ -98,6 +98,15 @@ describe('DessertDetailScreen (/dessert/[id])', () => {
       backBtn.props.onPress();
     });
     expect(router.back).toHaveBeenCalled();
+
+    const editBtn = renderer.root.findByProps({ testID: 'dessert-edit-in-calculator-btn' });
+    await act(async () => {
+      editBtn.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/calculator',
+      params: { dessertId: 'seed_dessert_velvet_cloud' },
+    });
   });
 
   it('показывает понятный fallback, если рецепт не найден', async () => {

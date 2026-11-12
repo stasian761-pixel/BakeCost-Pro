@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_BISCUIT_LOSS_CONFIG,
+  SUB_RECIPE_CATEGORY_LOSS_PRESETS,
+  type SubRecipeCategory,
   ZERO_LOSS_CONFIG,
   calculateRawBatchWeight,
   computeCulinaryLosses,
+  getDefaultLossConfigForCategory,
+  inferRawBatchWeightFromNetOutput,
 } from '../culinary-loss-engine';
 
 describe('CulinaryLossEngine (VF-004: Упёк и срезка бисквита)', () => {
@@ -68,5 +72,45 @@ describe('CulinaryLossEngine (VF-004: Упёк и срезка бисквита)
     ]);
 
     expect(total).toBe(165);
+  });
+
+  it('возвращает пресеты потерь по категории полуфабриката: бисквит 10/12, кремы и начинки 0/0', () => {
+    expect(getDefaultLossConfigForCategory('sponge')).toEqual({
+      bakeLossPct: 10,
+      trimLossPct: 12,
+    });
+
+    const zeroCategories: SubRecipeCategory[] = [
+      'cream',
+      'confit',
+      'caramel',
+      'crunch',
+      'syrup',
+      'other',
+    ];
+    for (const cat of zeroCategories) {
+      expect(getDefaultLossConfigForCategory(cat)).toEqual({
+        bakeLossPct: 0,
+        trimLossPct: 0,
+      });
+      expect(SUB_RECIPE_CATEGORY_LOSS_PRESETS[cat]).toEqual(ZERO_LOSS_CONFIG);
+    }
+
+    // Возвращает свежий объект, не мутирующий константы
+    const mutable = getDefaultLossConfigForCategory('sponge');
+    mutable.bakeLossPct = 25;
+    expect(DEFAULT_BISCUIT_LOSS_CONFIG.bakeLossPct).toBe(10);
+  });
+
+  it('inferRawBatchWeightFromNetOutput идемпотентно восстанавливает исходный сырой замес', () => {
+    const rawWeight = inferRawBatchWeightFromNetOutput(800, 10, 12);
+    const recomputed = computeCulinaryLosses(300, rawWeight, { bakeLossPct: 10, trimLossPct: 12 });
+    expect(recomputed.netOutputWeightGrams).toBe(800);
+
+    const zeroLossRecalc = computeCulinaryLosses(300, rawWeight, {
+      bakeLossPct: 0,
+      trimLossPct: 0,
+    });
+    expect(zeroLossRecalc.netOutputWeightGrams).toBe(1010);
   });
 });
