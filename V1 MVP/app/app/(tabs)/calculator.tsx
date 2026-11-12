@@ -41,6 +41,7 @@ import dayjs from 'dayjs';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Cake,
@@ -53,7 +54,7 @@ import {
   Save,
   TrendingUp,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 const DEFAULT_TEMPLATE_DESSERT = {
@@ -261,6 +262,46 @@ export default function CalculatorScreen() {
             loadedContributionRub: sub.computedCostRub,
           });
         }
+        return;
+      }
+
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const raw = window.localStorage.getItem('bakecost_saved_calculation');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.activeDessertId === 'string' && parsed.activeDessertId) {
+              const restoredDetails = await getDessertDetailsById(parsed.activeDessertId);
+              if (mounted && restoredDetails) {
+                applyDessertDetails(restoredDetails, currentPresets);
+                return;
+              }
+            }
+            if (mounted) {
+              if (
+                typeof parsed.subRecipeCategory === 'string' &&
+                ['sponge', 'cream', 'confit', 'caramel', 'crunch', 'syrup', 'other'].includes(
+                  parsed.subRecipeCategory,
+                )
+              ) {
+                setSubRecipeCategory(parsed.subRecipeCategory as SubRecipeCategory);
+              }
+              if (typeof parsed.bakeLossPct === 'number') setBakeLossPct(parsed.bakeLossPct);
+              if (typeof parsed.trimLossPct === 'number') setTrimLossPct(parsed.trimLossPct);
+              if (parsed.selectedPresetId) setSelectedPresetId(parsed.selectedPresetId);
+              if (Array.isArray(parsed.activePackagingItemIds)) {
+                setActivePackagingItemIds(parsed.activePackagingItemIds);
+              }
+              if (typeof parsed.laborHours === 'number') setLaborHours(parsed.laborHours);
+              if (typeof parsed.targetMarginPct === 'number') {
+                setTargetMarginPct(parsed.targetMarginPct);
+              }
+              if (parsed.taxMode) setTaxMode(parsed.taxMode);
+            }
+          }
+        } catch {
+          // ignore
+        }
       }
     }
 
@@ -374,44 +415,18 @@ export default function CalculatorScreen() {
 
   // 5. Состояние сохранения расчета
   const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [saveErrorToast, setSaveErrorToast] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Восстановление ранее сохраненного шаблонного расчета при старте (для Web без query params)
   useEffect(() => {
-    if (
-      !routeDessertId &&
-      !routeSubRecipeId &&
-      Platform.OS === 'web' &&
-      typeof window !== 'undefined' &&
-      window.localStorage
-    ) {
-      try {
-        const raw = window.localStorage.getItem('bakecost_saved_calculation');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (
-            typeof parsed.subRecipeCategory === 'string' &&
-            ['sponge', 'cream', 'confit', 'caramel', 'crunch', 'syrup', 'other'].includes(
-              parsed.subRecipeCategory,
-            )
-          ) {
-            setSubRecipeCategory(parsed.subRecipeCategory as SubRecipeCategory);
-          }
-          if (typeof parsed.bakeLossPct === 'number') setBakeLossPct(parsed.bakeLossPct);
-          if (typeof parsed.trimLossPct === 'number') setTrimLossPct(parsed.trimLossPct);
-          if (parsed.selectedPresetId) setSelectedPresetId(parsed.selectedPresetId);
-          if (Array.isArray(parsed.activePackagingItemIds))
-            setActivePackagingItemIds(parsed.activePackagingItemIds);
-          if (typeof parsed.laborHours === 'number') setLaborHours(parsed.laborHours);
-          if (typeof parsed.targetMarginPct === 'number')
-            setTargetMarginPct(parsed.targetMarginPct);
-          if (parsed.taxMode) setTaxMode(parsed.taxMode);
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }, [routeDessertId, routeSubRecipeId]);
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current);
+    };
+  }, []);
 
   const handleToggleCatalogPicker = async () => {
     triggerHaptic();
@@ -435,6 +450,16 @@ export default function CalculatorScreen() {
   const handleSaveCalculation = async () => {
     if (isSaving) return;
     setIsSaving(true);
+    setSaveErrorToast(null);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    if (justSavedTimerRef.current) {
+      clearTimeout(justSavedTimerRef.current);
+      justSavedTimerRef.current = null;
+    }
+
     try {
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -478,24 +503,58 @@ export default function CalculatorScreen() {
             ),
           ),
         );
+        if (initialSubLoss) {
+          const updatedLoss = computeCulinaryLosses(
+            initialSubLoss.batchCostRub,
+            initialSubLoss.rawBatchWeightG,
+            { bakeLossPct, trimLossPct },
+          );
+          setInitialSubLoss({
+            ...initialSubLoss,
+            bake: bakeLossPct,
+            trim: trimLossPct,
+            loadedContributionRub: roundCurrency(
+              (updatedLoss.costPer100gRub / 100) * initialSubLoss.qtyUsedInDessertG,
+            ),
+          });
+        }
       } else if (activeSubRecipeId) {
-        await updateSubRecipeLossesAndCascade({
+        const updatedResult = await updateSubRecipeLossesAndCascade({
           subRecipeId: activeSubRecipeId,
           bakeLossPct,
           trimLossPct,
           category: subRecipeCategory,
         });
+        setLoadedRawIngredientsCost(updatedResult.subRecipe.computedCostRub);
+        setInitialSubLoss((prev) =>
+          prev
+            ? {
+                ...prev,
+                bake: bakeLossPct,
+                trim: trimLossPct,
+                loadedContributionRub: updatedResult.subRecipe.computedCostRub,
+              }
+            : prev,
+        );
       }
 
+      setJustSaved(true);
+      justSavedTimerRef.current = setTimeout(() => {
+        setJustSaved(false);
+        justSavedTimerRef.current = null;
+      }, 2200);
+
       setSaveToast('Расчет десерта успешно сохранен!');
-      setTimeout(() => {
+      toastTimerRef.current = setTimeout(() => {
         setSaveToast(null);
-      }, 2500);
+        toastTimerRef.current = null;
+      }, 3000);
 
       // Сохраняем черновик в localStorage для Web
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
         try {
           const savedCalc = {
+            activeDessertId,
             subRecipeCategory,
             bakeLossPct,
             trimLossPct,
@@ -513,6 +572,14 @@ export default function CalculatorScreen() {
           console.warn('Не удалось сохранить расчет в localStorage:', err);
         }
       }
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
+      console.error('[Calculator] Ошибка сохранения расчёта:', error);
+      setSaveErrorToast(`Не удалось сохранить расчёт: ${errorMessage}`);
+      toastTimerRef.current = setTimeout(() => {
+        setSaveErrorToast(null);
+        toastTimerRef.current = null;
+      }, 4500);
     } finally {
       setIsSaving(false);
     }
@@ -522,7 +589,7 @@ export default function CalculatorScreen() {
     <KitchenScreen>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 196 }}
         className="px-0"
       >
         {/* Навигационная панель калькулятора: Назад + Заголовок + Сохранить */}
@@ -559,19 +626,11 @@ export default function CalculatorScreen() {
             className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#526D4E] flex-row items-center gap-1.5 shadow-sm active:scale-95"
           >
             <Save size={18} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white font-display">Сохранить</Text>
+            <Text className="text-xs font-bold text-white font-display">
+              {justSaved ? 'Сохранено ✓' : 'Сохранить'}
+            </Text>
           </Pressable>
         </View>
-
-        {/* Уведомление об успешном сохранении */}
-        {saveToast && (
-          <View className="mb-3 p-3 rounded-xl bg-[#CAE6CF] border border-[#4E8657]/30 flex-row items-center gap-2 shadow-sm">
-            <Check size={18} color="#2A5932" />
-            <Text className="text-xs font-semibold text-[#2A5932] font-sans flex-1">
-              {saveToast}
-            </Text>
-          </View>
-        )}
 
         {/* Ненавязчивый баннер срока бета-теста (за 5 дней до окончания) */}
         <BetaWarningBanner />
@@ -971,11 +1030,37 @@ export default function CalculatorScreen() {
         </View>
       </ScrollView>
 
+      {/* Плавающее уведомление о сохранении / ошибке (всегда видно поверх скролла над футером) */}
+      {(saveToast || saveErrorToast) && (
+        <View
+          testID="calculator-save-toast"
+          accessibilityLiveRegion="polite"
+          className={`absolute left-0 right-0 z-40 rounded-xl p-3 border flex-row items-center gap-2 shadow-lg ${
+            saveErrorToast ? 'bg-[#FFF5EC] border-[#C4552D]/40' : 'bg-[#CAE6CF] border-[#4E8657]/40'
+          }`}
+          style={{ bottom: 184, zIndex: 40 }}
+        >
+          {saveErrorToast ? (
+            <AlertTriangle size={18} color="#9A3F1F" />
+          ) : (
+            <Check size={18} color="#2A5932" />
+          )}
+          <Text
+            className={`text-xs font-semibold font-sans flex-1 ${
+              saveErrorToast ? 'text-[#9A3F1F]' : 'text-[#2A5932]'
+            }`}
+          >
+            {saveErrorToast ?? saveToast}
+          </Text>
+        </View>
+      )}
+
       {/* ЗАКРЕПЛЕННЫЙ НИЖНИЙ БЛОК (Sticky Footer, VF-006) */}
       <StickyProfitFooter
         netPocketIncomeRub={profitResult.netPocketIncomeRub}
         recommendedRetailPriceRub={profitResult.recommendedRetailPriceRub}
         isSaving={isSaving}
+        saveLabel={justSaved ? 'Сохранено ✓' : 'Сохранить'}
         onSave={() => {
           void handleSaveCalculation();
         }}

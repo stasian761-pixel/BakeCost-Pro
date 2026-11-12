@@ -28,7 +28,8 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
   return (
     <View
       testID={testID}
-      className="absolute bottom-0 left-0 right-0 border-t border-[rgba(88,80,72,0.12)] bg-white/95 px-4 pt-3 pb-6 shadow-lg backdrop-blur-xl"
+      className="absolute bottom-0 left-0 right-0 z-30 border-t border-[rgba(88,80,72,0.12)] bg-white/95 px-4 pt-3 pb-6 shadow-lg backdrop-blur-xl"
+      style={{ zIndex: 30 }}
     >
       <View className="flex-row items-center justify-between mb-2.5 gap-2">
         <View className="flex-1 mr-2">

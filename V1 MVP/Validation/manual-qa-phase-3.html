@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BakeCost Pro — Интерактивный чек-лист ручных тестов (Этап 3)</title>
+  <style>
+    :root {
+      --bg: #FAF7F2;
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-soft: #F4EFE6;
+      --text: #34302B;
+      --muted: #7F776E;
+      --border: rgba(88, 80, 72, 0.14);
+      --primary: #C4552D;
+      --primary-soft: #FFF5EC;
+      --primary-border: #E8CBB5;
+      --success: #4E8657;
+      --success-soft: #EEF6F0;
+      --success-border: #8AC095;
+      --danger-text: #9A3F1F;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 64px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 247, 242, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+    }
+
+    .topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .stat-pass {
+      color: var(--success);
+      font-weight: 700;
+    }
+
+    .stat-fail {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FCFBF9;
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #FCFBF9;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 20px auto 0;
+      padding: 0 20px;
+    }
+
+    .note-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .note-banner strong {
+      color: var(--text);
+    }
+
+    .block-title {
+      margin: 26px 0 12px;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .test-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(52, 48, 43, 0.04);
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .test-card.is-pass {
+      border-color: var(--success-border);
+      background: rgba(238, 246, 240, 0.45);
+    }
+
+    .test-card.is-fail {
+      border-color: var(--primary);
+      background: rgba(255, 245, 236, 0.65);
+    }
+
+    .test-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .test-name {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .badge {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+
+    .badge.pass {
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid var(--success-border);
+    }
+
+    .badge.fail {
+      background: var(--primary-soft);
+      color: var(--danger-text);
+      border: 1px solid var(--primary-border);
+    }
+
+    .test-desc {
+      font-size: 13.5px;
+      color: var(--text);
+      margin: 6px 0;
+    }
+
+    .test-expected {
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin: 8px 0 12px;
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .check-option {
+      flex: 1 1 200px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    .check-option:hover {
+      border-color: rgba(88, 80, 72, 0.35);
+    }
+
+    .check-option input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--success);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .check-option.fail-opt input[type="checkbox"] {
+      accent-color: var(--primary);
+    }
+
+    .check-option.active-pass {
+      background: var(--success-soft);
+      border-color: var(--success);
+      color: #2A5932;
+    }
+
+    .check-option.active-fail {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--danger-text);
+    }
+
+    .comment-wrap label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .comment-required-hint {
+      color: var(--primary);
+      font-weight: 700;
+      display: none;
+    }
+
+    .test-card.is-fail .comment-wrap label {
+      color: var(--danger-text);
+    }
+
+    .test-card.is-fail.needs-comment .comment-required-hint {
+      display: inline;
+    }
+
+    .comment-wrap textarea {
+      width: 100%;
+      min-height: 54px;
+      resize: vertical;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .comment-wrap textarea:focus {
+      border-color: var(--primary);
+    }
+
+    .test-card.is-fail.needs-comment textarea {
+      border-color: var(--primary);
+      background: #FFFDFB;
+    }
+
+    .report-preview {
+      margin-top: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+
+    .report-preview h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+
+    .report-preview textarea {
+      width: 100%;
+      min-height: 200px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FAF7F2;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: #FCFBF9;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 20px rgba(52, 48, 43, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-wrap">
+        <h1>BakeCost Pro — Чек-лист ручных тестов (Этап 3)</h1>
+        <div class="stats" id="statsBar">
+          <span>Проверено: <strong id="checkedCount">0</strong> из <strong id="totalCount">15</strong></span>
+          <span class="stat-pass">Успешно: <span id="passCount">0</span></span>
+          <span class="stat-fail">Не успешно: <span id="failCount">0</span></span>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="http://localhost:8081" target="_blank" rel="noopener">Открыть приложение</a>
+        <button class="btn btn-primary" id="copyReportBtn" type="button">Скопировать отчёт</button>
+        <button class="btn btn-success" id="downloadReportBtn" type="button">Скачать .md</button>
+        <button class="btn" id="resetBtn" type="button">Сбросить</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="note-banner">
+      <strong>Как пользоваться:</strong> кликайте по варианту <strong>«Тест успешен»</strong> или <strong>«Тест не успешен»</strong> — отметки и текст комментариев сохраняются автоматически. Если тест не прошёл, опишите проблему в строке комментария, затем нажмите <strong>«Скопировать отчёт»</strong> и отправьте его в чат.
+      <br /><br />
+      <strong>Заготовки Этапа 4 (Tasks 09–15, пока макеты):</strong> экраны <code>Пересчет форм</code> («Форма» на Главной), <code>Смета заказа</code> («Смета клиенту» / «Чек» / «Смета») и кнопка <code>+</code> в «Заказах» / «Голосовой помощник» будут реализованы дальше.
+    </div>
+
+    <div id="testsRoot"></div>
+
+    <section class="report-preview">
+      <h3>Готовый текст отчёта (автоматически обновляется)</h3>
+      <textarea id="reportOutput" readonly></textarea>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">Скопировано в буфер обмена</div>
+
+  <script>
+    const STORAGE_KEY = 'bakecost_manual_qa_phase3_v1';
+
+    const TEST_BLOCKS = [
+      {
+        blockTitle: 'Блок 1. Запуск, доступ и навигация',
+        items: [
+          {
+            id: '1.1',
+            title: '1.1. Бета-доступ (BetaAccessGate)',
+            steps: 'При первом открытии (если показалось окно «Закрытый клуб шефов») введите случайный неверный ключ -> проверьте ошибку. Затем введите CHEF-2026-01 (или BAKE-CHEF-PRO), активируйте и перезагрузите страницу (F5).',
+            expected: 'Неверный ключ не пускает; валидный ключ открывает приложение без SMS и логина, после F5 ключ больше не спрашивается.'
+          },
+          {
+            id: '1.2',
+            title: '1.2. Нижнее меню и Главный экран («Главная»)',
+            steps: 'Осмотрите нижнюю панель вкладок. На экране «Главная» нажмите «Открыть» в карточке ЗАВТРА, затем вернитесь на «Главная» и нажмите на баннер «Подорожало 3 ингредиента».',
+            expected: 'Внизу ровно 5 вкладок (Главная, Десерты, Кладовая, Заказы, Настройки). Кнопка «Открыть» ведёт в «Заказы», баннер — в «Кладовую».'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 2. Кладовая сырья и каскадная инфляция (VF-002, VF-003)',
+        items: [
+          {
+            id: '2.1',
+            title: '2.1. Список сырья, поиск и фильтры категорий',
+            steps: 'Откройте вкладку «Кладовая». Попереключайте категории (Молочка, Шоколад, Бакалея, Пюре, Декор, Упаковка, Все), введите в поиск «масло» или «сливки» и очистите поиск кнопкой X.',
+            expected: 'Список фильтруется корректно, у позиций отображаются бейдж «Базовый», цена пачки и удельная цена (₽/г, ₽/шт, ₽/м).'
+          },
+          {
+            id: '2.2',
+            title: '2.2. Смена цены пачки, предпросмотр каскада и Toast',
+            steps: 'Нажмите на ингредиент (например, Сливки 33% или Масло сливочное 82.5%). Проверьте плашку предпросмотра «Затронет: …», укажите новую цену пачки (напр. 950) и нажмите «Сохранить новую цену». Проверьте также снижение цены.',
+            expected: 'Пересчитывается удельная цена в реальном времени, после сохранения появляется Toast «Обновлено … · макс. +… ₽» (или зелёный при снижении), цена сохраняется после F5.'
+          },
+          {
+            id: '2.3',
+            title: '2.3. Добавление собственного ингредиента',
+            steps: 'Нажмите «Добавить свое сырье». Попробуйте создать пустую форму (проверьте ошибку). Затем заполните название, категорию, вес/кол-во, единицу, цену и нажмите «Создать ингредиент». Обновите страницу (F5).',
+            expected: 'Валидация срабатывает при пустых полях; созданный ингредиент появляется с бейджем «Свой» и сохраняется после F5.'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 3. Каталог десертов, Заготовки и Защита цены заказов (VF-003)',
+        items: [
+          {
+            id: '3.1',
+            title: '3.1. Каталог десертов, фильтры и бейджи «Было ➔ Стало»',
+            steps: 'Откройте вкладку «Десерты» (верхний переключатель «Десерты»). Попереключайте фильтры (Все, Торты, Бенто, Капкейки, Чизкейки) и поиск «Найти рецепт».',
+            expected: 'Поиск и фильтры работают; у десертов, затронутых сменой цены в п. 2.2, видна плашка «Было: … ➔ Стало: …».'
+          },
+          {
+            id: '3.2',
+            title: '3.2. Карточка десерта и переход в калькулятор (?dessertId=)',
+            steps: 'Нажмите на любой торт из каталога. Просмотрите карточку и нажмите основную кнопку «Редактировать в калькуляторе».',
+            expected: 'Открывается калькулятор с данными именно этого десерта (название, себестоимость, упаковка, работа, маржа, налог).'
+          },
+          {
+            id: '3.3',
+            title: '3.3. Раздел «Заготовки» и каскадный пересчёт (?subRecipeId=)',
+            steps: 'Вверху вкладки «Десерты» переключитесь на «Заготовки», нажмите на полуфабрикат. В калькуляторе измените упёк или срезку, нажмите «Сохранить» и вернитесь в «Десерты».',
+            expected: 'Отображается уведомление «Расчет десерта успешно сохранен!», а у связанных тортов в каталоге обновляется себестоимость и появляется дельта «Было ➔ Стало».'
+          },
+          {
+            id: '3.4',
+            title: '3.4. Журнал заказов и Защита цены сделки («Заказы»)',
+            steps: 'Откройте вкладку «Заказы», переключите «Список» и «Календарь». В списке проверьте карточку заказа, чей ингредиент менялся в п. 2.2. Нажмите кнопки «Звонок» и «Смета».',
+            expected: 'В календаре отмечены сегодня и дни заказов. У заказа зелёный замок «Цена: … ₽ (зафиксирована)» не изменился, но показано предупреждение об изменении прибыли от инфляции сырья.'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 4. Калькулятор себестоимости, упаковка и симулятор прибыли (VF-004, VF-005, VF-006)',
+        items: [
+          {
+            id: '4.1',
+            title: '4.1. Быстрый выбор десерта из шапки калькулятора',
+            steps: 'На экране «Калькулятор» нажмите кнопку «Загрузить рецепт из каталога» / «Загружен рецепт из каталога» и выберите другой десерт из выпадающего списка.',
+            expected: 'Список раскрывается и при выборе подгружает параметры, сырьевую себестоимость, декор/накладные, упаковку, часы, маржу и налог этого десерта.'
+          },
+          {
+            id: '4.2',
+            title: '4.2. Слайдеры упёка и срезки (VF-004)',
+            steps: 'Нажимайте пресеты «Бисквит (+10% / +12%)» и «Крем / Начинка (0% / 0%)», подвигайте ползунки «Упёк в печи (влагопотери)» и «Технологическая срезка».',
+            expected: 'Общий процент потери массы и строка «Сырье (с упёком …% и срезкой …%)» в верхней карточке пересчитываются мгновенно.'
+          },
+          {
+            id: '4.3',
+            title: '4.3. Пресеты упаковки и синхронизация с Кладовой (VF-005)',
+            steps: 'Попереключайте пресеты в блоке «Упаковка и тара». Откройте «Состав комплекта», снимите/поставьте галочки, добавьте свой расходник через «Добавить топпер / коробку». Затем измените цену коробки в «Кладовой» (категория Упаковка) и вернитесь в Калькулятор.',
+            expected: 'Чекбоксы и свой расходник меняют сумму упаковки; изменение цены тары в Кладовой автоматически обновляет цену комплекта в калькуляторе.'
+          },
+          {
+            id: '4.4',
+            title: '4.4. Трудозатраты, маржа 30–70%, налог НПД и StickyProfitFooter (VF-006)',
+            steps: 'Понажимайте - / + в «Оплата времени работы», подвигайте «Слайдер маржинальности» (30–70%), переключите налоги: «Физлица 4%», «Юрлица 6%», «Без налога».',
+            expected: 'Итоговая цена (округление кратно 50 ₽), налог и сумма «В карман (чистая прибыль)» в нижней закреплённой панели обновляются плавно и без обрезки текста.'
+          },
+          {
+            id: '4.5',
+            title: '4.5. Сохранение расчёта и проверка после F5',
+            steps: 'На реальном десерте из каталога измените маржу или потери и нажмите «Сохранить» в StickyProfitFooter. Обновите страницу (F5) и проверьте карточку десерта в «Десерты».',
+            expected: 'Появляется зелёное уведомление об успешном сохранении; после F5 новые цена, маржа и история «Было ➔ Стало» сохраняются в базе.'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 5. Настройки пекарни («Настройки»)',
+        items: [
+          {
+            id: '5.1',
+            title: '5.1. Изменение ставки часа, налога НПД и накладных',
+            steps: 'В «Настройки» нажмите «Стоимость часа», поменяйте сумму (напр. с 450 на 600) и сохраните. Проверьте также «Налог НПД», «Накладные расходы» и «Пакеты упаковки». Нажмите F5 и откройте «Калькулятор».',
+            expected: 'Появляется зелёный баннер подтверждения; после F5 значения не сбрасываются, а в Калькуляторе подставляется новая почасовая ставка.'
+          }
+        ]
+      }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveState(state) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    let qaState = loadState();
+
+    function getEntry(id) {
+      if (!qaState[id]) {
+        qaState[id] = { status: null, comment: '' };
+      }
+      return qaState[id];
+    }
+
+    function buildMarkdownReport() {
+      const lines = ['# Отчёт ручного тестирования BakeCost Pro (Этап 3)', ''];
+      let pass = 0;
+      let fail = 0;
+      let total = 0;
+
+      for (const block of TEST_BLOCKS) {
+        lines.push(`## ${block.blockTitle}`, '');
+        for (const item of block.items) {
+          total += 1;
+          const entry = getEntry(item.id);
+          if (entry.status === 'pass') pass += 1;
+          if (entry.status === 'fail') fail += 1;
+
+          const passMark = entry.status === 'pass' ? 'x' : ' ';
+          const failMark = entry.status === 'fail' ? 'x' : ' ';
+          lines.push(`### ${item.title}`);
+          lines.push(`- [${passMark}] Тест успешен`);
+          lines.push(`- [${failMark}] Тест не успешен`);
+          const trimmedComment = (entry.comment || '').trim();
+          lines.push(`- Комментарий: ${trimmedComment || (entry.status === 'fail' ? '(не указан)' : '—')}`);
+          lines.push('');
+        }
+      }
+
+      lines.splice(1, 0, `> Итого: пройдено ${pass + fail} из ${total} · Успешно: ${pass} · Не успешно: ${fail}`, '');
+      return lines.join('\n');
+    }
+
+    function updateSummaryAndReport() {
+      let pass = 0;
+      let fail = 0;
+      let total = 0;
+
+      for (const block of TEST_BLOCKS) {
+        for (const item of block.items) {
+          total += 1;
+          const entry = getEntry(item.id);
+          if (entry.status === 'pass') pass += 1;
+          if (entry.status === 'fail') fail += 1;
+        }
+      }
+
+      document.getElementById('totalCount').textContent = String(total);
+      document.getElementById('checkedCount').textContent = String(pass + fail);
+      document.getElementById('passCount').textContent = String(pass);
+      document.getElementById('failCount').textContent = String(fail);
+      document.getElementById('reportOutput').value = buildMarkdownReport();
+    }
+
+    function applyCardVisuals(card, itemId) {
+      const entry = getEntry(itemId);
+      const passOpt = card.querySelector('[data-role="opt-pass"]');
+      const failOpt = card.querySelector('[data-role="opt-fail"]');
+      const passInput = passOpt.querySelector('input');
+      const failInput = failOpt.querySelector('input');
+      const badge = card.querySelector('[data-role="badge"]');
+
+      card.classList.remove('is-pass', 'is-fail', 'needs-comment');
+      passOpt.classList.remove('active-pass');
+      failOpt.classList.remove('active-fail');
+      badge.className = 'badge';
+
+      passInput.checked = entry.status === 'pass';
+      failInput.checked = entry.status === 'fail';
+
+      if (entry.status === 'pass') {
+        card.classList.add('is-pass');
+        passOpt.classList.add('active-pass');
+        badge.classList.add('pass');
+        badge.textContent = 'Успешен';
+      } else if (entry.status === 'fail') {
+        card.classList.add('is-fail');
+        failOpt.classList.add('active-fail');
+        badge.classList.add('fail');
+        badge.textContent = 'Не успешен';
+        if (!(entry.comment || '').trim()) {
+          card.classList.add('needs-comment');
+        }
+      } else {
+        badge.textContent = 'Не проверен';
+      }
+    }
+
+    function render() {
+      const root = document.getElementById('testsRoot');
+      root.innerHTML = '';
+
+      for (const block of TEST_BLOCKS) {
+        const heading = document.createElement('h2');
+        heading.className = 'block-title';
+        heading.textContent = block.blockTitle;
+        root.appendChild(heading);
+
+        for (const item of block.items) {
+          const entry = getEntry(item.id);
+          const card = document.createElement('article');
+          card.className = 'test-card';
+          card.dataset.id = item.id;
+
+          card.innerHTML = `
+            <div class="test-header">
+              <h3 class="test-name">${item.title}</h3>
+              <span class="badge" data-role="badge">Не проверен</span>
+            </div>
+            <p class="test-desc"><strong>Шаги:</strong> ${item.steps}</p>
+            <div class="test-expected"><strong>Ожидается:</strong> ${item.expected}</div>
+            <div class="check-row">
+              <label class="check-option" data-role="opt-pass">
+                <input type="checkbox" />
+                <span>Тест успешен</span>
+              </label>
+              <label class="check-option fail-opt" data-role="opt-fail">
+                <input type="checkbox" />
+                <span>Тест не успешен</span>
+              </label>
+            </div>
+            <div class="comment-wrap">
+              <label for="comment-${item.id}">
+                <span>Комментарий (если не успешен — что именно пошло не так):</span>
+                <span class="comment-required-hint">Заполните описание ошибки</span>
+              </label>
+              <textarea id="comment-${item.id}" placeholder="Напишите, на каком шаге возникла проблема, что нажали и что увидели..."></textarea>
+            </div>
+          `;
+
+          const passInput = card.querySelector('[data-role="opt-pass"] input');
+          const failInput = card.querySelector('[data-role="opt-fail"] input');
+          const textarea = card.querySelector('textarea');
+          textarea.value = entry.comment || '';
+
+          passInput.addEventListener('change', () => {
+            entry.status = passInput.checked ? 'pass' : null;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+          });
+
+          failInput.addEventListener('change', () => {
+            entry.status = failInput.checked ? 'fail' : null;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+            if (entry.status === 'fail' && !textarea.value.trim()) {
+              textarea.focus();
+            }
+          });
+
+          textarea.addEventListener('input', () => {
+            entry.comment = textarea.value;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+          });
+
+          applyCardVisuals(card, item.id);
+          root.appendChild(card);
+        }
+      }
+
+      updateSummaryAndReport();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    document.getElementById('copyReportBtn').addEventListener('click', async () => {
+      const text = buildMarkdownReport();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Отчёт скопирован — вставьте его в чат');
+      } catch {
+        const out = document.getElementById('reportOutput');
+        out.select();
+        document.execCommand('copy');
+        showToast('Отчёт скопирован в буфер обмена');
+      }
+    });
+
+    document.getElementById('downloadReportBtn').addEventListener('click', () => {
+      const text = buildMarkdownReport();
+      const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bakecost-phase3-qa-report.md';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Файл отчёта сохранён');
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (confirm('Очистить все галочки и комментарии?')) {
+        qaState = {};
+        saveState(qaState);
+        render();
+        showToast('Отметки очищены');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

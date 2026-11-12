@@ -264,5 +264,75 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
         }),
       }),
     );
+
+    const afterSaveTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(afterSaveTexts).toContain('Сохранено ✓');
+    expect(afterSaveTexts).toContain('Расчет десерта успешно сохранен!');
+    expect(root.find((node) => node.props.testID === 'calculator-save-toast')).toBeDefined();
+  });
+
+  it('отображает сообщение об ошибке, если saveDessertCalculation завершился сбоем', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ dessertId: 'seed_dessert_velvet_cloud' });
+
+    const mockDessert = {
+      id: 'seed_dessert_velvet_cloud',
+      userId: 'local_user',
+      name: 'Шоколадный шифон с малиной',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 150,
+      laborHours: 3.0,
+      laborCostRub: 1350,
+      overheadCostRub: 120,
+      targetMarginPercent: 45,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2450,
+      recommendedSellingPriceRub: 4800,
+      sellingPricePerKgRub: 2400,
+      netProfitRub: 2158,
+      pocketIncomeRub: 3508,
+      photoUri: null,
+      flavorDescription: 'Шоколадный бисквит и крем-чиз',
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-10-15T10:00:00.000Z',
+      updatedAt: '2026-10-15T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getDessertDetailsById').mockResolvedValue({
+      dessert: mockDessert,
+      components: [],
+      rawIngredientsCostRub: 550,
+      primarySubRecipe: null,
+    });
+    vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockRejectedValue(new Error('Ошибка БД'));
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const stickySaveBtn = renderer.root.find(
+      (node) => node.props.testID === 'sticky-footer-save-btn',
+    );
+    await act(async () => {
+      stickySaveBtn.props.onPress();
+    });
+
+    const texts = renderer.root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(texts).toContain('Не удалось сохранить расчёт: Ошибка БД');
   });
 });

@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   Text,
+  View,
 } from 'react-native';
 
 export interface KitchenButtonProps {
@@ -84,7 +85,7 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
         />
       ) : (
         <>
-          {icon ? <Text className="mr-2">{icon}</Text> : null}
+          {icon ? <View className="mr-2">{icon}</View> : null}
           <Text
             maxFontSizeMultiplier={1.25}
             className={`font-bold text-center ${
