@@ -1,18 +1,24 @@
+import { ensureStarterCatalogSeeded } from '@/core/database/seed-catalog';
 import {
   type CreateCustomIngredientDto,
   type IngredientCategory,
   type IngredientRecord,
   type IngredientUnitType,
   createCustomIngredient,
+  getIngredientImpactPreview,
   getPantryIngredients,
-  updateIngredientPackagePrice,
+  updateIngredientPackagePriceWithCascade,
 } from '@/core/repositories/ingredients-repository';
+import type { IngredientCascadeImpact, RepriceSummary } from '@/core/services/cascading-repricing';
 import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
 import { NBSP, formatCurrency } from '@/utils/currency';
+import { formatCountRu } from '@/utils/pluralize';
 import * as Haptics from 'expo-haptics';
 import {
+  AlertTriangle,
   Apple,
   Check,
+  CheckCircle2,
   Cookie,
   Layers,
   type LucideIcon,
@@ -20,12 +26,12 @@ import {
   Package,
   Plus,
   Search,
-  SlidersHorizontal,
   Sparkles,
+  TrendingDown,
   Wheat,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -58,16 +64,62 @@ const UNIT_LABELS: Record<string, string> = {
   m: 'м',
 };
 
+interface ToastFeedback {
+  message: string;
+  tone: 'warning' | 'sage' | 'neutral';
+}
+
+function buildCascadeToastMessage(ingredientName: string, summary?: RepriceSummary): ToastFeedback {
+  if (!summary || summary.updatedDessertsCount === 0) {
+    if (summary && summary.updatedSubRecipesCount > 0) {
+      return {
+        message: `Обновлено ${formatCountRu(summary.updatedSubRecipesCount, ['полуфабрикат', 'полуфабриката', 'полуфабрикатов'])}`,
+        tone: 'neutral',
+      };
+    }
+    return {
+      message: `Цена пачки обновлена: ${ingredientName}`,
+      tone: 'neutral',
+    };
+  }
+
+  const dessertsLabel = formatCountRu(summary.updatedDessertsCount, ['торт', 'торта', 'тортов']);
+
+  if (summary.signedMaxDeltaRub > 0) {
+    return {
+      message: `Обновлено ${dessertsLabel} · макс. +${formatCurrency(summary.signedMaxDeltaRub, { decimals: 'auto' })}`,
+      tone: 'warning',
+    };
+  }
+
+  if (summary.signedMaxDeltaRub < 0) {
+    return {
+      message: `Обновлено ${dessertsLabel} · снижение себест. ${formatCurrency(summary.signedMaxDeltaRub, { decimals: 'auto' })}`,
+      tone: 'sage',
+    };
+  }
+
+  return {
+    message: `Обновлено ${dessertsLabel} · себестоимость не изменилась`,
+    tone: 'neutral',
+  };
+}
+
 export default function PantryScreen() {
   const [ingredientsList, setIngredientsList] = useState<IngredientRecord[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Состояние модалки быстрого редактирования цены
+  // Состояние модалки быстрого редактирования цены и каскадного предпросмотра
   const [editingItem, setEditingItem] = useState<IngredientRecord | null>(null);
   const [editPriceInput, setEditPriceInput] = useState<string>('');
+  const [editImpact, setEditImpact] = useState<IngredientCascadeImpact | null>(null);
+  const [isLoadingImpact, setIsLoadingImpact] = useState<boolean>(false);
   const [isUpdatingPrice, setIsUpdatingPrice] = useState<boolean>(false);
+  const [toastFeedback, setToastFeedback] = useState<ToastFeedback | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeEditIdRef = useRef<string | null>(null);
 
   // Состояние модалки добавления кастомного сырья
   const [isAddModalVisible, setIsAddModalVisible] = useState<boolean>(false);
@@ -79,8 +131,28 @@ export default function PantryScreen() {
   const [isCreating, setIsCreating] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((feedback: ToastFeedback) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToastFeedback(feedback);
+    toastTimerRef.current = setTimeout(() => {
+      setToastFeedback(null);
+      toastTimerRef.current = null;
+    }, 4500);
+  }, []);
+
   const loadData = useCallback(async () => {
     try {
+      await ensureStarterCatalogSeeded();
       const data = await getPantryIngredients({
         category: selectedCategory,
         searchQuery,
@@ -103,14 +175,38 @@ export default function PantryScreen() {
     setSelectedCategory(catId);
   };
 
-  // Открытие модалки быстрого редактирования цены
-  const handleOpenEdit = (item: IngredientRecord) => {
+  // Открытие модалки быстрого редактирования цены и предпросмотр каскада
+  const handleOpenEdit = async (item: IngredientRecord) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    activeEditIdRef.current = item.id;
     setEditingItem(item);
     setEditPriceInput(item.packagePriceRub.toString());
+    setEditImpact(null);
+    setIsLoadingImpact(true);
+
+    try {
+      const impact = await getIngredientImpactPreview(item.id);
+      if (activeEditIdRef.current === item.id) {
+        setEditImpact(impact);
+      }
+    } catch {
+      if (activeEditIdRef.current === item.id) {
+        setEditImpact({ subRecipesCount: 0, dessertsCount: 0 });
+      }
+    } finally {
+      if (activeEditIdRef.current === item.id) {
+        setIsLoadingImpact(false);
+      }
+    }
   };
 
-  // Сохранение новой цены
+  const handleCloseEdit = () => {
+    activeEditIdRef.current = null;
+    setEditingItem(null);
+    setEditImpact(null);
+  };
+
+  // Сохранение новой цены с каскадным пересчетом и Snackbar-уведомлением
   const handleSavePrice = async () => {
     if (!editingItem) return;
     const newPrice = Number.parseFloat(editPriceInput.replace(',', '.'));
@@ -120,10 +216,12 @@ export default function PantryScreen() {
 
     setIsUpdatingPrice(true);
     try {
-      await updateIngredientPackagePrice(editingItem.id, newPrice);
+      const targetName = editingItem.name;
+      const { summary } = await updateIngredientPackagePriceWithCascade(editingItem.id, newPrice);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setEditingItem(null);
+      handleCloseEdit();
       await loadData();
+      showToast(buildCascadeToastMessage(targetName, summary));
     } catch (error) {
       console.error('[Pantry] Ошибка обновления цены:', error);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -217,14 +315,16 @@ export default function PantryScreen() {
           <Pressable
             hitSlop={10}
             onPress={() => setSearchQuery('')}
-            className="p-1 items-center justify-center"
+            className="w-12 h-12 -mr-2 items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel="Очистить поиск"
           >
-            <X size={16} color="#6B7280" />
+            <X size={18} color="#6B7280" />
           </Pressable>
         )}
       </View>
 
-      {/* Горизонтальный скролл фильтров категорий (>= 44 dp) */}
+      {/* Горизонтальный скролл фильтров категорий (>= 48 dp) */}
       <View className="mb-3">
         <ScrollView
           horizontal
@@ -237,7 +337,7 @@ export default function PantryScreen() {
               <Pressable
                 key={cat.id}
                 onPress={() => handleSelectCategory(cat.id)}
-                className={`mr-2 px-3.5 py-2.5 rounded-xl border flex-row items-center min-h-[44px] ${
+                className={`mr-2 px-3.5 py-2.5 rounded-xl border flex-row items-center min-h-[48px] ${
                   isSelected
                     ? 'bg-primary border-primary'
                     : 'bg-white/80 border-border active:bg-gray-100'
@@ -330,13 +430,50 @@ export default function PantryScreen() {
         />
       )}
 
+      {/* Toast-уведомление об итогах каскадного пересчета */}
+      {toastFeedback && (
+        <View
+          testID="pantry-cascade-toast"
+          accessibilityLiveRegion="polite"
+          className={`absolute bottom-24 left-4 right-4 rounded-2xl px-4 py-3.5 flex-row items-center shadow-lg border ${
+            toastFeedback.tone === 'warning'
+              ? 'bg-[#FFF5EC] border-[#E0A97B]'
+              : toastFeedback.tone === 'sage'
+                ? 'bg-[#EEF6F0] border-[#8AC095]'
+                : 'bg-[#F8F5F0] border-[rgba(88,80,72,0.16)]'
+          }`}
+        >
+          <View className="mr-3">
+            {toastFeedback.tone === 'sage' ? (
+              <TrendingDown size={20} color="#4E8657" />
+            ) : (
+              <CheckCircle2
+                size={20}
+                color={toastFeedback.tone === 'warning' ? '#C4552D' : '#4E8657'}
+              />
+            )}
+          </View>
+          <Text className="flex-1 text-sm font-semibold text-[#34302B]" style={{ flexShrink: 1 }}>
+            {toastFeedback.message}
+          </Text>
+          <Pressable
+            onPress={() => setToastFeedback(null)}
+            className="w-12 h-12 -my-2 -mr-2 items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel="Скрыть уведомление"
+          >
+            <X size={16} color="#7F776E" />
+          </Pressable>
+        </View>
+      )}
+
       {/* Плавающая кнопка добавления сырья (CTA >= 56 dp) */}
       <View className="absolute bottom-6 left-4 right-4 shadow-lg">
         <KitchenButton
           title="Добавить свое сырье"
           variant="primary"
           size="large"
-          icon={<Plus color="#FFFFFF" size={20} />}
+          icon={<Plus color="#FCFBF9" size={20} />}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
             setFormError(null);
@@ -350,12 +487,9 @@ export default function PantryScreen() {
         visible={!!editingItem}
         transparent
         animationType="fade"
-        onRequestClose={() => setEditingItem(null)}
+        onRequestClose={handleCloseEdit}
       >
-        <Pressable
-          className="flex-1 bg-black/40 justify-center p-4"
-          onPress={() => setEditingItem(null)}
-        >
+        <Pressable className="flex-1 bg-black/40 justify-center p-4" onPress={handleCloseEdit}>
           <Pressable
             className="bg-white rounded-2xl p-5 shadow-2xl"
             onPress={(e) => e.stopPropagation()}
@@ -370,14 +504,16 @@ export default function PantryScreen() {
                 </Text>
               </View>
               <Pressable
-                onPress={() => setEditingItem(null)}
-                className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center"
+                onPress={handleCloseEdit}
+                className="w-12 h-12 rounded-full bg-gray-100 items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно редактирования"
               >
                 <X size={20} color="#4B5563" />
               </Pressable>
             </View>
 
-            <View className="bg-gray-50 p-3 rounded-xl mb-4 border border-gray-100">
+            <View className="bg-gray-50 p-3 rounded-xl mb-3 border border-gray-100">
               <Text className="text-xs text-kitchen-textSecondary">
                 Фасовка пачки: {editingItem?.packageWeightOrQuantity}{' '}
                 {editingItem ? UNIT_LABELS[editingItem.unitType] : ''}
@@ -392,10 +528,30 @@ export default function PantryScreen() {
               </Text>
             </View>
 
+            {/* Предпросмотр каскадного влияния на рецепты и десерты */}
+            <View
+              testID="edit-impact-preview"
+              className="bg-[#FFF7EF] border border-[#E8CBB5] px-3.5 py-2.5 rounded-xl mb-4 flex-row items-center gap-2.5"
+            >
+              <AlertTriangle size={18} color="#C4552D" />
+              <Text className="flex-1 text-xs font-semibold text-[#6E331A]">
+                {isLoadingImpact
+                  ? 'Проверка связей в каталоге...'
+                  : editImpact && (editImpact.subRecipesCount > 0 || editImpact.dessertsCount > 0)
+                    ? `Затронет: ${formatCountRu(editImpact.subRecipesCount, [
+                        'заготовку',
+                        'заготовки',
+                        'заготовок',
+                      ])} и ${formatCountRu(editImpact.dessertsCount, ['торт', 'торта', 'тортов'])}`
+                    : 'Не используется в рецептах — каталог десертов не изменится'}
+              </Text>
+            </View>
+
             <Text className="text-sm font-semibold text-kitchen-textPrimary mb-1.5">
               Цена пачки по чеку (₽):
             </Text>
             <TextInput
+              testID="edit-price-input"
               className="bg-white border-2 border-amber-500 rounded-xl px-4 text-xl font-bold text-kitchen-textPrimary h-14 mb-5"
               keyboardType="decimal-pad"
               value={editPriceInput}
@@ -409,7 +565,7 @@ export default function PantryScreen() {
               variant="primary"
               size="large"
               loading={isUpdatingPrice}
-              icon={<Check color="#FFFFFF" size={20} />}
+              icon={<Check color="#FCFBF9" size={20} />}
               onPress={handleSavePrice}
             />
           </Pressable>
@@ -435,7 +591,9 @@ export default function PantryScreen() {
               <Text className="text-xl font-bold text-kitchen-textPrimary">Новый ингредиент</Text>
               <Pressable
                 onPress={() => setIsAddModalVisible(false)}
-                className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center"
+                className="w-12 h-12 rounded-full bg-gray-100 items-center justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно создания"
               >
                 <X size={20} color="#4B5563" />
               </Pressable>
@@ -465,7 +623,7 @@ export default function PantryScreen() {
                   <Pressable
                     key={cat.id}
                     onPress={() => setAddCategory(cat.id as IngredientCategory)}
-                    className={`px-3 py-2 rounded-lg border flex-row items-center gap-1.5 ${
+                    className={`px-3 py-2 min-h-[48px] rounded-lg border flex-row items-center gap-1.5 ${
                       addCategory === cat.id
                         ? 'bg-primary border-primary'
                         : 'bg-gray-50 border-gray-200'

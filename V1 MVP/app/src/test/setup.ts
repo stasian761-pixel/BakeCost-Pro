@@ -49,6 +49,12 @@ vi.mock('expo-router', () => {
       setParams: vi.fn(),
     }),
     useLocalSearchParams: vi.fn(() => ({})),
+    useFocusEffect: vi.fn((callback: () => void) => {
+      React.useEffect(() => {
+        const cleanup = callback() as unknown;
+        return typeof cleanup === 'function' ? (cleanup as () => void) : undefined;
+      }, [callback]);
+    }),
     useSegments: vi.fn(() => []),
     usePathname: vi.fn(() => '/'),
     Link: 'Link',
@@ -113,6 +119,10 @@ vi.mock('lucide-react-native', () => {
     'Cake',
     'Scale',
     'TrendingUp',
+    'TrendingDown',
+    'ShieldAlert',
+    'AlertCircle',
+    'ArrowRightLeft',
     'Check',
     'Package',
     'Plus',

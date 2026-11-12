@@ -225,4 +225,78 @@ describe('BootstrapService (Cold Boot Lifecycle, VF-001 & VF-002)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('при ошибке чтения PRAGMA user_version трактует запуск как первый (userVersion = 0)', async () => {
+    const sqlite = getExpoSqlite();
+    const drizzleDb = getDb();
+
+    vi.spyOn(sqlite, 'getFirstAsync').mockRejectedValue(new Error('PRAGMA failed'));
+    const bootstrapDbSpy = vi
+      .spyOn(migrator, 'bootstrapDatabase')
+      .mockImplementation(async () => {});
+    const seedSpy = vi.spyOn(seedModule, 'seedPantryAutumn2026').mockImplementation(async () => {});
+    const execSyncSpy = vi.spyOn(sqlite, 'execSync');
+
+    const mockSettings = {
+      id: 'default',
+      userId: 'local_user',
+      bakeryName: 'Моя Кондитерская',
+      laborHourlyRateRub: 400.0,
+      kitchenOverheadPercent: 5.0,
+      defaultTaxRatePercent: 4.0,
+      defaultMarginPercent: 50.0,
+      defaultPackagingCostRub: 280.0,
+      sbpPhone: null,
+      sbpBankName: null,
+      sbpRecipientName: null,
+      bankAccount: null,
+      bankBic: null,
+      currency: 'RUB',
+      enableKeepAwake: true,
+      createdAt: '2026-10-01T10:00:00.000Z',
+      updatedAt: '2026-10-01T10:00:00.000Z',
+    };
+    vi.spyOn(drizzleDb, 'select').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ get: vi.fn().mockReturnValue(mockSettings) }),
+      }),
+    } as unknown as ReturnType<typeof db.select>);
+
+    const result = await bootstrapApplication();
+
+    expect(result.isFirstLaunch).toBe(true);
+    expect(bootstrapDbSpy).toHaveBeenCalledTimes(1);
+    expect(seedSpy).toHaveBeenCalledTimes(1);
+    expect(execSyncSpy).toHaveBeenCalledWith('PRAGMA user_version = 1;');
+  });
+
+  it('на платформе Web при битом JSON в localStorage откатывается к дефолтным настройкам', async () => {
+    const { Platform } = await import('react-native');
+    const originalOs = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const setItemSpy = vi.fn().mockImplementation(() => {
+      throw new Error('QuotaExceeded');
+    });
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: vi.fn().mockReturnValue('{corrupted_json'),
+        setItem: setItemSpy,
+      },
+    });
+
+    try {
+      const result = await bootstrapApplication();
+      expect(result.isFirstLaunch).toBe(true);
+      expect(useBakerySettingsStore.getState().settings?.bakeryName).toBe('Моя Кондитерская');
+      expect(setItemSpy).toHaveBeenCalledWith(
+        'bakecost_bakery_settings',
+        expect.stringContaining('Моя Кондитерская'),
+      );
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
+      vi.unstubAllGlobals();
+    }
+  });
 });

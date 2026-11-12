@@ -1,10 +1,15 @@
+import { getDb } from '@/core/database/client';
+import { usageEvents } from '@/core/database/schema';
 import dayjs from 'dayjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Platform } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BETA_EXPIRATION_DAYS,
   BETA_EXPIRATION_MESSAGE,
+  BETA_STORAGE_KEY,
   activateChefKey,
   getBetaAccessStatus,
+  getStoredBetaRecord,
   setCachedBetaRecord,
   validateChefKey,
 } from '../beta-access-service';
@@ -96,5 +101,104 @@ describe('BetaAccessService (Закрытый бета-тест: Chef Key и т�
     expect(status.status).toBe('expired');
     expect(status.daysRemaining).toBe(0);
     expect(status.warningMessage).toBe(BETA_EXPIRATION_MESSAGE);
+  });
+
+  describe('Персистентность в SQLite (Native) и localStorage (Web)', () => {
+    const originalOs = Platform.OS;
+
+    afterEach(() => {
+      (Platform as { OS: string }).OS = originalOs;
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      setCachedBetaRecord(null);
+    });
+
+    it('в Web-режиме сохраняет и восстанавливает запись из localStorage, а битый JSON игнорирует', async () => {
+      (Platform as { OS: string }).OS = 'web';
+      const storageMap = new Map<string, string>();
+      vi.stubGlobal('window', {
+        localStorage: {
+          getItem: (key: string) => storageMap.get(key) ?? null,
+          setItem: (key: string, val: string) => {
+            storageMap.set(key, val);
+          },
+        },
+      });
+
+      await activateChefKey('CHEF-2026-07');
+      expect(storageMap.get(BETA_STORAGE_KEY)).toBeDefined();
+
+      setCachedBetaRecord(null);
+      const restored = await getStoredBetaRecord();
+      expect(restored?.activatedKey).toBe('CHEF-2026-07');
+
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      setCachedBetaRecord(null);
+      storageMap.set(BETA_STORAGE_KEY, '{broken_json');
+      await expect(getStoredBetaRecord()).resolves.toBeNull();
+    });
+
+    it('в Native-режиме вставляет новую запись в usage_events, обновляет существующую и читает ее при холодном старте', async () => {
+      (Platform as { OS: string }).OS = 'ios';
+      const drizzleDb = getDb();
+
+      // 1. Первая активация: existing = null -> insert
+      const mockGetMissing = vi.fn().mockReturnValue(undefined);
+      vi.spyOn(drizzleDb, 'select').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ get: mockGetMissing }),
+        }),
+      } as never);
+      const mockInsertRun = vi.fn();
+      const mockValues = vi.fn().mockReturnValue({ run: mockInsertRun });
+      const insertSpy = vi
+        .spyOn(drizzleDb, 'insert')
+        .mockReturnValue({ values: mockValues } as never);
+
+      await activateChefKey('CHEF-2026-02');
+      expect(insertSpy).toHaveBeenCalledWith(usageEvents);
+      expect(mockValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'beta_activation',
+          resourceId: 'CHEF-2026-02',
+        }),
+      );
+      expect(mockInsertRun).toHaveBeenCalledTimes(1);
+
+      // 2. Повторная активация: existing найден -> update
+      const mockGetExisting = vi.fn().mockReturnValue({
+        id: 'beta_activation_event',
+        eventType: 'beta_activation',
+        metadataJson: JSON.stringify({
+          isActivated: true,
+          activatedKey: 'CHEF-2026-02',
+          activatedAt: dayjs().toISOString(),
+          expiresAt: dayjs().add(35, 'day').toISOString(),
+        }),
+      });
+      vi.spyOn(drizzleDb, 'select').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ get: mockGetExisting }),
+        }),
+      } as never);
+      const mockUpdateRun = vi.fn();
+      const mockUpdateWhere = vi.fn().mockReturnValue({ run: mockUpdateRun });
+      const mockSet = vi.fn().mockReturnValue({ where: mockUpdateWhere });
+      const updateSpy = vi.spyOn(drizzleDb, 'update').mockReturnValue({ set: mockSet } as never);
+
+      await activateChefKey('BAKE-CHEF-PRO');
+      expect(updateSpy).toHaveBeenCalledWith(usageEvents);
+      expect(mockSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resourceId: 'BAKE-CHEF-PRO',
+        }),
+      );
+      expect(mockUpdateRun).toHaveBeenCalledTimes(1);
+
+      // 3. Чтение из SQLite при пустом кэше
+      setCachedBetaRecord(null);
+      const loaded = await getStoredBetaRecord();
+      expect(loaded?.activatedKey).toBe('CHEF-2026-02');
+    });
   });
 });

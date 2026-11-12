@@ -1,6 +1,9 @@
 import { createRequire } from 'node:module';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { createInMemorySqliteAppDb } from '../../../test/sqlite-test-helper';
 import { DDL_STATEMENTS } from '../migrator';
+import { ingredients } from '../schema';
 import { SEED_INGREDIENTS, seedPantryAutumn2026 } from '../seed-pantry';
 
 const require = createRequire(import.meta.url);
@@ -163,5 +166,39 @@ describe('Seed Pantry Database (Autumn 2026 Raw Materials, VF-002)', () => {
       .get() as { package_price_rub: number; cost_per_unit: number };
     expect(updatedCremette.package_price_rub).toBe(450.0);
     expect(updatedCremette.cost_per_unit).toBe(0.5625);
+  });
+
+  it('seedPantryAutumn2026 засевает все 30 ингредиентов через Drizzle и не затирает измененные цены при повторе', async () => {
+    const { db } = createInMemorySqliteAppDb();
+
+    await seedPantryAutumn2026(db);
+
+    const seededRows = db.select().from(ingredients).all();
+    expect(seededRows).toHaveLength(30);
+
+    const eggRow = db.select().from(ingredients).where(eq(ingredients.id, 'ing_eggs_c0')).get();
+    expect(eggRow).toBeDefined();
+    expect(eggRow?.pieceWeightG).toBe(55);
+    expect(eggRow?.isCustom).toBe(false);
+    expect(eggRow?.isArchived).toBe(false);
+
+    // Имитируем изменение цены кондитером
+    db.update(ingredients)
+      .set({ packagePriceRub: 990.0, costPerUnit: 1.2375 })
+      .where(eq(ingredients.id, 'ing_cremette_800'))
+      .run();
+
+    await seedPantryAutumn2026(db);
+
+    const afterReseed = db.select().from(ingredients).all();
+    expect(afterReseed).toHaveLength(30);
+
+    const cremetteAfterReseed = db
+      .select()
+      .from(ingredients)
+      .where(eq(ingredients.id, 'ing_cremette_800'))
+      .get();
+    expect(cremetteAfterReseed?.packagePriceRub).toBe(990.0);
+    expect(cremetteAfterReseed?.costPerUnit).toBe(1.2375);
   });
 });
