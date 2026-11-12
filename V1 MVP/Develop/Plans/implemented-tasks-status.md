@@ -21,10 +21,10 @@
 
 ### Проверки качества кода (актуальный срез `V1 MVP/app`)
 
-* **Unit + интеграционные + RNTL тесты (`npx vitest run`):** пройдено **30 тестовых файлов / 153 теста** (0 падений, длительность `10.86s`).
+* **Unit + интеграционные + RNTL тесты (`npx vitest run`):** пройдено **37 тестовых файлов / 208 тестов** (0 падений, 0 пропусков, длительность `11.57s`; +7 файлов и +55 новых тестов по задачам `01–05` и дополнительным модулям).
 * **Проверка типов TypeScript (`npx tsc --noEmit`):** **0 ошибок** (код возврата `0`).
-* **Линтер и форматирование (`npx @biomejs/biome check ./src ./app`):** проверено **80 файлов** за `168ms`, замечаний нет.
-* **Expo Lint (`npx expo lint`):** **0 ошибок** (код возврата `0`).
+* **Линтер и форматирование (`npx @biomejs/biome check ./src ./app`):** проверено **87 файлов** за `1665ms`, замечаний нет.
+* **Expo Lint (`npx expo lint`):** **0 ошибок** (код возврата `0`; 14 прежних warning в нетронутых файлах, 0 замечаний в новых и обновлённых тестах).
 
 ---
 
@@ -106,7 +106,7 @@
 
 | Задача | Статус | Что реализовано | Что осталось реализовать |
 |:---|:---:|---|---|
-| **Task 15**<br>E2E-интеграция и релиз APK | ❌ Не реализовано | • Настроена тестовая среда [`vitest.config.ts`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/vitest.config.ts) и моки `expo-sqlite` / `react-native`.<br>• Покрыты 23 тестовыми файлами (130 unit + RNTL тестов) сервисы БД, репозитории, сторы и реализованные UI-компоненты. | • Подключить к SQLite экраны [`index.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/index.tsx) (дашборд), [`desserts.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/desserts.tsx), [`dessert/[id].tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/dessert/[id].tsx), [`orders.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/orders.tsx), `calculator.tsx`, `pan-scaler.tsx`, `quote/[orderId].tsx`.<br>• Добавить Maestro E2E сценарии, нативную папку `android/`, собрать релизный APK ($\le 25$ МБ) и пройти 14-дневный тест на 15 кондитерах. |
+| **Task 15**<br>E2E-интеграция и релиз APK | ❌ Не реализовано | • Настроена тестовая среда [`vitest.config.ts`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/vitest.config.ts) и моки `expo-sqlite` / `react-native`.<br>• Покрыты 37 тестовыми файлами (208 unit, интеграционных и RNTL тестов) сервисы БД, репозитории, мигратор/сиды, web-адаптер, сторы и реализованные экраны/UI-компоненты (`DashboardScreen`, `RootLayout`, `PantryScreen`, `SettingsScreen`, `BetaAccessGate` и др.). | • Подключить к SQLite экраны [`index.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/index.tsx) (дашборд), [`desserts.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/desserts.tsx), [`dessert/[id].tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/dessert/[id].tsx), [`orders.tsx`](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/app/app/(tabs)/orders.tsx), `calculator.tsx`, `pan-scaler.tsx`, `quote/[orderId].tsx`.<br>• Добавить Maestro E2E сценарии, нативную папку `android/`, собрать релизный APK ($\le 25$ МБ) и пройти 14-дневный тест на 15 кондитерах. |
 
 ---
 

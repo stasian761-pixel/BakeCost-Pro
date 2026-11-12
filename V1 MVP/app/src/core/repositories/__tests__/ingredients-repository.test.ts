@@ -1,11 +1,16 @@
 import { type db, getDb } from '@/core/database/client';
 import { ingredients } from '@/core/database/schema';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetStarterCatalogSeedStateForTests } from '@/core/database/seed-catalog';
+import { resetWebCatalogStorageForTests } from '@/core/database/web-catalog-storage';
+import { Platform } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createCustomIngredient,
   deleteIngredient,
+  getIngredientImpactPreview,
   getPantryIngredients,
   updateIngredientPackagePrice,
+  updateIngredientPackagePriceWithCascade,
 } from '../ingredients-repository';
 
 describe('IngredientsRepository (VF-002)', () => {
@@ -262,6 +267,156 @@ describe('IngredientsRepository (VF-002)', () => {
         }),
       );
       expect(mockRun).toHaveBeenCalled();
+    });
+  });
+
+  describe('getIngredientImpactPreview & Web/Error edge cases', () => {
+    const originalOs = Platform.OS;
+
+    afterEach(() => {
+      (Platform as { OS: string }).OS = originalOs;
+      resetStarterCatalogSeedStateForTests();
+      resetWebCatalogStorageForTests();
+    });
+
+    it('getIngredientImpactPreview возвращает { 0, 0 } при ошибке SQLite', async () => {
+      const drizzleDb = getDb();
+      vi.spyOn(drizzleDb, 'all').mockImplementation(() => {
+        throw new Error('SQLite read failure');
+      });
+
+      const impact = await getIngredientImpactPreview('ing_cremette_800');
+      expect(impact).toEqual({ subRecipesCount: 0, dessertsCount: 0 });
+    });
+
+    it('updateIngredientPackagePriceWithCascade выбрасывает ошибку, если запись исчезла после обновления', async () => {
+      const drizzleDb = getDb();
+      vi.spyOn(drizzleDb, 'transaction').mockImplementation((cb: unknown) =>
+        (cb as (tx: unknown) => unknown)(drizzleDb),
+      );
+      vi.spyOn(drizzleDb, 'run').mockReturnValue({ changes: 1, lastInsertRowid: 1 } as never);
+      vi.spyOn(drizzleDb, 'all').mockReturnValue([] as never);
+
+      const existingItem = {
+        id: 'ing_vanished',
+        userId: 'local_user',
+        name: 'Сливки 33%',
+        category: 'dairy',
+        packageWeightOrQuantity: 1000,
+        packagePriceRub: 430,
+        costPerUnit: 0.43,
+        unitType: 'ml',
+        pieceWeightG: null,
+        isCustom: false,
+        isArchived: false,
+        createdAt: '2026-10-01T10:00:00.000Z',
+        updatedAt: '2026-10-01T10:00:00.000Z',
+        deletedAt: null,
+      };
+      const mockGet = vi.fn().mockReturnValueOnce(existingItem).mockReturnValueOnce(undefined);
+      const mockWhere = vi.fn().mockReturnValue({
+        get: mockGet,
+        all: vi.fn().mockReturnValue([]),
+      });
+      const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+      vi.spyOn(drizzleDb, 'select').mockReturnValue({ from: mockFrom } as unknown as ReturnType<
+        typeof db.select
+      >);
+      const mockSet = vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ run: vi.fn() }) });
+      vi.spyOn(drizzleDb, 'update').mockReturnValue({ set: mockSet } as unknown as ReturnType<
+        typeof db.update
+      >);
+
+      await expect(updateIngredientPackagePriceWithCascade('ing_vanished', 500)).rejects.toThrow(
+        'Не удалось получить обновленный ингредиент "ing_vanished"',
+      );
+    });
+
+    it('createCustomIngredient отклоняет отрицательную цену и сохраняет pieceWeightG', async () => {
+      await expect(
+        createCustomIngredient({
+          name: 'Ягоды',
+          category: 'purees',
+          packageWeightOrQuantity: 250,
+          packagePriceRub: -10,
+        }),
+      ).rejects.toThrow('Цена пачки не может быть отрицательной');
+
+      const drizzleDb = getDb();
+      const createdEgg = {
+        id: 'custom_quail',
+        userId: 'local_user',
+        name: 'Яйцо перепелиное',
+        category: 'flours_sugars',
+        packageWeightOrQuantity: 20,
+        packagePriceRub: 180,
+        costPerUnit: 9,
+        unitType: 'pcs',
+        pieceWeightG: 12,
+        isCustom: true,
+        isArchived: false,
+        createdAt: '2026-10-01T10:00:00.000Z',
+        updatedAt: '2026-10-01T10:00:00.000Z',
+        deletedAt: null,
+      };
+      const mockGet = vi.fn().mockReturnValue(createdEgg);
+      const mockWhere = vi.fn().mockReturnValue({ get: mockGet });
+      const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+      vi.spyOn(drizzleDb, 'select').mockReturnValue({ from: mockFrom } as unknown as ReturnType<
+        typeof db.select
+      >);
+      const mockValues = vi.fn().mockReturnValue({ run: vi.fn() });
+      vi.spyOn(drizzleDb, 'insert').mockReturnValue({ values: mockValues } as unknown as ReturnType<
+        typeof db.insert
+      >);
+
+      const result = await createCustomIngredient({
+        name: 'Яйцо перепелиное',
+        category: 'flours_sugars',
+        packageWeightOrQuantity: 20,
+        packagePriceRub: 180,
+        unitType: 'pcs',
+        pieceWeightG: 12,
+      });
+
+      expect(mockValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          unitType: 'pcs',
+          pieceWeightG: 12,
+        }),
+      );
+      expect(result.pieceWeightG).toBe(12);
+    });
+
+    it('поддерживает фильтрацию, добавление и soft-delete на платформе web', async () => {
+      (Platform as { OS: string }).OS = 'web';
+      resetStarterCatalogSeedStateForTests();
+      resetWebCatalogStorageForTests();
+
+      const custom = await createCustomIngredient({
+        name: 'Яблочное пюре домашнее',
+        category: 'purees',
+        packageWeightOrQuantity: 500,
+        packagePriceRub: 250,
+        unitType: 'g',
+      });
+
+      const listAll = await getPantryIngredients();
+      expect(listAll[0].id).toBe(custom.id);
+
+      const filtered = await getPantryIngredients({
+        category: 'purees',
+        searchQuery: 'яблочное',
+      });
+      expect(filtered).toHaveLength(1);
+      expect(filtered[0].id).toBe(custom.id);
+
+      await deleteIngredient(custom.id);
+      const afterDelete = await getPantryIngredients({
+        category: 'purees',
+        searchQuery: 'яблочное',
+      });
+      expect(afterDelete).toHaveLength(0);
     });
   });
 });

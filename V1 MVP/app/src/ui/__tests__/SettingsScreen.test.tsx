@@ -1,8 +1,27 @@
 import SettingsScreen from '@/../app/(tabs)/settings';
+import * as settingsRepo from '@/core/repositories/settings-repository';
 import { useBakerySettingsStore } from '@/core/store/settings-store';
-import React from 'react';
+import * as Haptics from 'expo-haptics';
+import type React from 'react';
+import { Alert } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+function getNodeText(node: ReactTestRenderer.ReactTestInstance): string {
+  const parts: string[] = [];
+  for (const child of node.children) {
+    if (typeof child === 'string' || typeof child === 'number') {
+      parts.push(String(child));
+    } else if (child && typeof child === 'object') {
+      parts.push(getNodeText(child));
+    }
+  }
+  return parts
+    .join('')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 describe('SettingsScreen Component', () => {
   beforeEach(() => {
@@ -84,5 +103,143 @@ describe('SettingsScreen Component', () => {
     expect(allText).toContain('Стоимость часа работы');
     expect(allText).toContain('Базовые параметры расчета себестоимости');
     expect(allText.some((t) => t.includes('bakery_settings'))).toBe(false);
+  });
+
+  it('сохраняет все 4 финансовые настройки, показывает toast и вызывает Haptics.Success без #000000', async () => {
+    vi.useFakeTimers();
+    try {
+      const currentSettings = useBakerySettingsStore.getState().settings;
+      if (!currentSettings) {
+        throw new Error('Ожидались инициализированные настройки');
+      }
+      const updateSpy = vi
+        .spyOn(settingsRepo, 'updateBakerySettings')
+        .mockResolvedValue(currentSettings);
+
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await act(async () => {
+        renderer = ReactTestRenderer.create(<SettingsScreen />);
+      });
+
+      const root = renderer.root;
+      expect(JSON.stringify(renderer.toJSON())).not.toContain('#000000');
+
+      const cases: {
+        rowPrefix: string;
+        presetLabel: string;
+        expectedPatch: Record<string, number>;
+      }[] = [
+        {
+          rowPrefix: 'Стоимость часа',
+          presetLabel: '500 ₽',
+          expectedPatch: { laborHourlyRateRub: 500 },
+        },
+        {
+          rowPrefix: 'Налог НПД',
+          presetLabel: '6% (Юрлица)',
+          expectedPatch: { defaultTaxRatePercent: 6 },
+        },
+        {
+          rowPrefix: 'Накладные расходы',
+          presetLabel: '10%',
+          expectedPatch: { kitchenOverheadPercent: 10 },
+        },
+        {
+          rowPrefix: 'Пакеты упаковки',
+          presetLabel: '450 ₽',
+          expectedPatch: { defaultPackagingCostRub: 450 },
+        },
+      ];
+
+      for (const testCase of cases) {
+        const row = root.find(
+          (node) =>
+            (node.type as unknown) === 'Pressable' &&
+            typeof node.props.accessibilityLabel === 'string' &&
+            node.props.accessibilityLabel.includes(testCase.rowPrefix),
+        );
+        await act(async () => {
+          row.props.onPress();
+        });
+
+        const presetBtn = root.findAll(
+          (node) =>
+            (node.type as unknown) === 'Pressable' && getNodeText(node) === testCase.presetLabel,
+        )[0];
+        expect(presetBtn).toBeDefined();
+        await act(async () => {
+          presetBtn.props.onPress();
+        });
+
+        const saveBtn = root.findByProps({ accessibilityLabel: 'Сохранить' });
+        await act(async () => {
+          await saveBtn.props.onPress();
+        });
+
+        expect(updateSpy).toHaveBeenCalledWith(testCase.expectedPatch);
+        expect(Haptics.notificationAsync).toHaveBeenCalledWith(
+          Haptics.NotificationFeedbackType.Success,
+        );
+      }
+
+      // Проверяем toast и закрытие по кнопке
+      expect(root.findByProps({ testID: 'settings-success-toast' })).toBeDefined();
+      const dismissBtn = root.findByProps({ accessibilityLabel: 'Закрыть уведомление' });
+      await act(async () => {
+        dismissBtn.props.onPress();
+      });
+      expect(root.findAllByProps({ testID: 'settings-success-toast' })).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('показывает Alert при некорректном числе или ошибке сохранения настройки', async () => {
+    const alertSpy = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const updateSpy = vi
+      .spyOn(settingsRepo, 'updateBakerySettings')
+      .mockRejectedValue(new Error('Write blocked'));
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<SettingsScreen />);
+    });
+
+    const root = renderer.root;
+    const row = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.includes('Стоимость часа'),
+    );
+    await act(async () => {
+      row.props.onPress();
+    });
+
+    const input = root.findByType('TextInput' as unknown as React.ComponentType);
+    await act(async () => {
+      input.props.onChangeText('-15');
+    });
+
+    const saveBtn = root.findByProps({ accessibilityLabel: 'Сохранить' });
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Ошибка ввода',
+      'Пожалуйста, введите положительное число.',
+    );
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    // Валидное число, но ошибка репозитория -> Alert('Ошибка сохранения', ...)
+    await act(async () => {
+      input.props.onChangeText('520');
+    });
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith('Ошибка сохранения', 'Write blocked');
   });
 });

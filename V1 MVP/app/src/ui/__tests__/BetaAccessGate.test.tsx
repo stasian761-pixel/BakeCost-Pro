@@ -1,8 +1,9 @@
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
 import { BetaAccessGate, BetaWarningBanner } from '@/ui';
+import * as Haptics from 'expo-haptics';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('BetaAccessGate & BetaWarningBanner (UI компоненты закрытого бета-теста)', () => {
   beforeEach(() => {
@@ -116,6 +117,83 @@ describe('BetaAccessGate & BetaWarningBanner (UI компоненты закры
       renderer = ReactTestRenderer.create(<BetaWarningBanner />);
     });
 
+    expect(renderer.toJSON()).toBeNull();
+  });
+
+  it('BetaAccessGate валидирует пустой ввод, обрабатывает успешную активацию и неверный ключ с Haptics', async () => {
+    const activateMock = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'Неверный ключ доступа' })
+      .mockResolvedValueOnce({ success: true });
+    useBetaAccessStore.setState({ activate: activateMock });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<BetaAccessGate />);
+    });
+
+    const root = renderer.root;
+    const activateBtn = root.findByProps({ accessibilityLabel: 'Активировать доступ' });
+
+    // 1. Пустое поле -> локальная ошибка без вызова activate
+    await act(async () => {
+      await activateBtn.props.onPress();
+    });
+    expect(activateMock).not.toHaveBeenCalled();
+    const emptyErrTexts = root
+      .findAll((n) => typeof n.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(emptyErrTexts).toContain('Пожалуйста, введите ключ шефа');
+
+    // 2. Неверный ключ -> сообщение об ошибке и Error Haptics
+    const input = root.findByProps({ accessibilityLabel: 'Поле ввода ключа шефа' });
+    await act(async () => {
+      input.props.onChangeText('BAD-KEY');
+    });
+    await act(async () => {
+      await activateBtn.props.onPress();
+    });
+
+    expect(activateMock).toHaveBeenCalledWith('BAD-KEY');
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
+
+    // 3. Валидный ключ -> Success Haptics
+    await act(async () => {
+      input.props.onChangeText('CHEF-2026-01');
+    });
+    await act(async () => {
+      await activateBtn.props.onPress();
+    });
+
+    expect(activateMock).toHaveBeenCalledWith('CHEF-2026-01');
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(
+      Haptics.NotificationFeedbackType.Success,
+    );
+  });
+
+  it('кнопка закрытия BetaWarningBanner скрывает баннер через dismissWarning', async () => {
+    useBetaAccessStore.setState({
+      status: 'warning',
+      isActivated: true,
+      daysRemaining: 4,
+      warningMessage: 'Осталось 4 дня',
+      isWarningDismissed: false,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<BetaWarningBanner />);
+    });
+
+    const dismissBtn = renderer.root.findByProps({
+      accessibilityLabel: 'Закрыть уведомление о сроке бета-теста',
+    });
+    await act(async () => {
+      dismissBtn.props.onPress();
+    });
+
+    expect(useBetaAccessStore.getState().isWarningDismissed).toBe(true);
     expect(renderer.toJSON()).toBeNull();
   });
 });

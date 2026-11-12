@@ -1,3 +1,4 @@
+import type { AppDatabase } from '@/core/database/client';
 import {
   resetStarterCatalogSeedStateForTests,
   seedStarterCatalog,
@@ -73,5 +74,33 @@ describe('DessertsRepository (VF-003)', () => {
     expect(updatedDetails?.dessert.calculatedCostPriceRub).toBeGreaterThan(
       updatedDetails?.dessert.previousCostPriceRub ?? 0,
     );
+  });
+
+  it('возвращает null при запросе несуществующего десерта (SQLite и Web) и поддерживает category=all', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await seedStarterCatalog(db);
+
+    const allExplicit = await getCatalogDesserts({ category: 'all' }, db);
+    expect(allExplicit).toHaveLength(4);
+
+    await expect(getDessertDetailsById('missing_dessert_id', db)).resolves.toBeNull();
+
+    (Platform as { OS: string }).OS = 'web';
+    await expect(getDessertDetailsById('missing_dessert_id')).resolves.toBeNull();
+  });
+
+  it('безопасно возвращает пустые списки и null при ошибке SQLite', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await seedStarterCatalog(db);
+
+    const brokenDb = {
+      select: () => {
+        throw new Error('DB unavailable');
+      },
+    } as unknown as AppDatabase;
+
+    await expect(getCatalogDesserts({}, brokenDb)).resolves.toEqual([]);
+    await expect(getCatalogSubRecipes(undefined, brokenDb)).resolves.toEqual([]);
+    await expect(getDessertDetailsById('seed_dessert_velvet_cloud', brokenDb)).resolves.toBeNull();
   });
 });
