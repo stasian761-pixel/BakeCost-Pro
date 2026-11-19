@@ -1,13 +1,40 @@
 import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
 import { NBSP, formatCurrency } from '@/utils/currency';
+import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, QrCode, Share2 } from 'lucide-react-native';
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Share, Text, View } from 'react-native';
 
 export default function QuoteScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const router = useRouter();
+
+  const handleShareQuote = async () => {
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      const quoteText = [
+        `Смета к заказу #${orderId || 'ORD-042'}`,
+        'Торт Сникерс (2.0 кг, буфер ±150 г)',
+        'Согласованная цена: 3 950 ₽',
+        'Задаток (50%): 1 975 ₽ (СБП без комиссии)',
+        'Остаток при получении: 1 975 ₽',
+        '💡 Перевозить строго на ровном полу авто с кондиционером!',
+      ].join('\n');
+
+      await Share.share(
+        {
+          title: `Смета к заказу #${orderId || 'ORD-042'}`,
+          message: quoteText,
+        },
+        {
+          dialogTitle: 'Отправить смету заказа клиенту',
+        }
+      );
+    } catch {
+      Alert.alert('Ошибка отправки', 'Не удалось открыть системное меню отправки');
+    }
+  };
 
   return (
     <KitchenScreen>
@@ -73,12 +100,16 @@ export default function QuoteScreen() {
 
         <View className="gap-3">
           <KitchenButton
-            title="Поделиться сметой (Max / WA)"
+            title="Отправить смету"
             variant="primary"
             size="large"
             icon={<Share2 color="#FFFFFF" size={20} />}
-            onPress={() => {}}
+            onPress={handleShareQuote}
+            testID="send-quote-button"
           />
+          <Text className="text-xs text-kitchen-textSecondary text-center -mt-1">
+            Открывает системную шторку выбора любого мессенджера или Email
+          </Text>
 
           <KitchenButton
             title="Назад"

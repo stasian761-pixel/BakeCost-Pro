@@ -123,6 +123,13 @@ export const Alert = {
   alert: (title: string, message?: string) => {},
 };
 
+export const Share = {
+  share: (content: { title?: string; message: string; url?: string }, options?: { dialogTitle?: string }) =>
+    Promise.resolve({ action: 'sharedAction' }),
+  sharedAction: 'sharedAction' as const,
+  dismissedAction: 'dismissedAction' as const,
+};
+
 export default {
   View,
   Text,
@@ -138,4 +145,5 @@ export default {
   Platform,
   Linking,
   Alert,
+  Share,
 };

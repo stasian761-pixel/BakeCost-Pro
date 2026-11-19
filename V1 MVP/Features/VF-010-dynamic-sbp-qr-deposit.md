@@ -102,6 +102,7 @@ export function generateGostQrString(options: GostQrOptions): string {
 * **One-Time Profile Configuration:** The pastry chef specifies bank name, phone/account number, and BIC once in settings. No repetitive setup is needed.
 * **Automatic 50% Deposit Calculation:** When compiling a 3,850 ₽ estimate, the system embeds exactly **1 925 ₽** into the QR payload.
 * **Card Placement:** QR code is rendered at $220 \times 220$ px with a contrasting white quiet margin, ensuring robust camera detection from 40 cm away even on budget smartphones.
+* **1-Tap Unified Sharing (Messengers & Email):** When the baker taps «Отправить смету» on [quote-preview-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md), the app invokes the smartphone's native OS Share Sheet (`expo-sharing`). The device automatically queries installed applications and presents all available messaging apps (WhatsApp, Telegram, Max, VK, Viber) and email clients (Gmail, Mail.ru, Yandex, Apple Mail), transmitting the graphic quote with the embedded SBP QR deposit in a single tap.
 
 ---
 
@@ -110,6 +111,7 @@ export function generateGostQrString(options: GostQrOptions): string {
 1. **AC-1:** Scanning generated QR codes via «Сбербанк Онлайн» and «Т-Банк» opens the payment transfer screen with exact deposit amount and payment purpose.
 2. **AC-2:** The QR payload sum strictly equals 50% of the total dessert price (rounded to full rubles).
 3. **AC-3:** QR code generation completes offline in $<15$ ms utilizing vector SVG without network roundtrips.
+4. **AC-4:** Tapping «Отправить смету» triggers the smartphone's native OS Share Sheet in $<300$ ms, displaying all installed messaging apps and email clients for instant customer dispatch.
 
 ---
 

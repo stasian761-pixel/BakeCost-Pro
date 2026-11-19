@@ -1,4 +1,4 @@
-# Screen 5.2. Client Estimate Generator for Max and WhatsApp (Quote Preview)
+# Screen 5.2. Client Estimate Generator with Native Share Sheet (Quote Preview)
 
 > **Status:** Approved (V1 MVP Screen Architecture)  
 > **Date:** September 2026  
@@ -19,7 +19,7 @@
 ## 1. Purpose and Screen Value
 
 Screen 5.2 transforms unorganized messenger conversations into a **professional commercial asset**:
-1. Compiles a high-end 4:5 aspect ratio graphic quote card (PNG) for instant sharing with clients across Max messenger, Telegram, or WhatsApp;
+1. Compiles a high-end 4:5 aspect ratio graphic quote card (PNG) for instant 1-tap sharing with clients across any installed messenger (WhatsApp, Telegram, Max, VK, Viber) or email client via the native OS Share Sheet;
 2. Legally shields the pastry chef against disputes: formally certifies acceptable weight variance ($\pm 150$ g) and climate-controlled transport guidelines on vehicle floors;
 3. Embeds an official **dynamic SBP QR code** for zero-fee 50% deposit transfers within 15 seconds inside any Russian banking app.
 
@@ -68,7 +68,7 @@ Screen 5.2 transforms unorganized messenger conversations into a **professional 
 │ └────────────────────────────────────────────────────┘ │
 ├────────────────────────────────────────────────────────┤
 │ ══════════════ ПАНЕЛЬ ОТПРАВКИ (>=56dp) ══════════════ │
-│ [ 💬 ОТПРАВИТЬ В MAX / WHATSAPP ] (Основной CTA)       │
+│ [ 📤 ОТПРАВИТЬ СМЕТУ ] (Основной CTA: вызов шторки ОС)  │
 │ [ 📋 Скопировать текст ]    [ 💾 Сохранить PNG в фото ]│
 └────────────────────────────────────────────────────────┘
 ```
@@ -80,4 +80,5 @@ Screen 5.2 transforms unorganized messenger conversations into a **professional 
 * **AC-1 (Offline PNG Compilation):** The `react-native-view-shot` module compiles the graphic card at $1080 \times 1350$ px resolution in $< 300$ ms with zero internet connection required.
 * **AC-2 (SBP QR Operability):** The generated NSPK standard QR code reliably triggers Russian banking apps (Сбер, Т-Банк, ВТБ, Альфа) with pre-filled phone number and exact 2,000 ₽ deposit sum.
 * **AC-3 (Growth Loop Watermark):** The free tier embeds an aesthetic badge *«⭐ Создано в BakeCost Pro»* at the footer. In the PRO tier, this watermark is replaced with the pastry chef's custom artisanal branding logo.
+* **AC-4 (Native OS Share Sheet in 1 Tap):** Tapping «Отправить смету» directly invokes the smartphone's native OS Share Sheet (`expo-sharing`), querying the device to automatically display all installed messaging apps (WhatsApp, Telegram, Max, VK, Viber) and email clients (Gmail, Mail.ru, Yandex, Apple Mail).
 * **Stack Modules:** Implemented with [`react-native-view-shot`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (PNG capture), [`react-native-qrcode-svg`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) + [`react-native-svg`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (vector SBP QR), [`expo-sharing`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (OS Share Sheet), [`expo-file-system`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (cache management), [`expo-image`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) + [`expo-image-manipulator`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (downsampling & EXIF privacy strip).
