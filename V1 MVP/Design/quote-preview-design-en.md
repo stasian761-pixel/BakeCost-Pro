@@ -1,4 +1,4 @@
-# Screen Design: «Client Estimate Generator for Max & WhatsApp» (Screen 5.2)
+# Screen Design: «Client Estimate Generator with Native Share Sheet» (Screen 5.2)
 
 > **Status:** ✅ Approved Screen Design Specification (V1 MVP)  
 > **Date:** October 2026  
@@ -13,7 +13,7 @@
 
 ## 1. Visual Hierarchy & Art Direction
 
-- **4:5 Graphic Card Layout:** Seamless presentation tailored for mobile messaging apps (Max, WhatsApp, Telegram).
+- **4:5 Graphic Card Layout:** Seamless presentation tailored for mobile messaging apps (Max, WhatsApp, Telegram, VK).
 - **Weight Buffer Safeguard:** Formally states allowable handmade weight variance (`2.0 kg ± 150 g buffer`).
 - **Dynamic SBP QR Engine:** Vector QR graphic allowing clients to scan and transfer 50% deposit directly within banking apps.
-- **Export Trigger:** $56$ dp primary button sharing PNG via `expo-sharing` in under 300 ms.
+- **1-Tap Native Share Trigger:** $56$ dp primary button «Отправить смету» invoking the device's native OS Share Sheet (`expo-sharing`) in $<280$ ms, automatically displaying all installed messengers and email clients.

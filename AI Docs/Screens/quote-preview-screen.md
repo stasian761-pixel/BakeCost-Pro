@@ -77,7 +77,7 @@
 │ └──────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────┤
 │ ══════════════ ПАНЕЛЬ ДЕЙСТВИЙ ═════════════════ │
-│ [ 💬 Отправить клиенту в Max ] (Высокий контраст)│
+│ [ 📤 Отправить смету ] (Нативная шторка ОС)      │
 │ [ 📋 Скопировать текст ]   [ 💾 Сохранить в галерею ]│
 └──────────────────────────────────────────────────┘
 ```
@@ -123,10 +123,10 @@ Exportable 4:5 aspect ratio card container:
    - PRO tier: custom baker logo or social media / Max channel handle.
 
 ### 4.4. Bottom Action Bar
-* **`[ 💬 Отправить клиенту в Max ]` (Primary Action):**
+* **`[ 📤 Отправить смету ]` (Primary Action):**
   - Compiles $1080 \times 1350$ px PNG image;
-  - Launches native `Sharing.shareAsync`;
-  - If **Max Messenger** is installed, it appears at the top of recommended share targets.
+  - Launches native `Sharing.shareAsync` in 1 tap;
+  - The smartphone operating system automatically presents all installed messaging apps (Max, WhatsApp, Telegram, VK, Viber) and email clients (Gmail, Mail.ru, Yandex, Apple Mail).
 * **`[ 📋 Скопировать текст ]`:**
   - Generates structured, emoji-decorated chat text:
     ```text

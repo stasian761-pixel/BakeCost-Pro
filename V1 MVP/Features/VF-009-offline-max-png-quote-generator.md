@@ -111,7 +111,7 @@ export async function exportQuoteImageAndShare(viewRef: React.RefObject<View>): 
   // 3. Clean up stale cached quotes older than 24 hours in the background
   cleanupStaleQuoteCache();
 
-  // 4. Trigger native OS share sheet (WhatsApp, Telegram, Max)
+  // 4. Trigger native OS share sheet (auto-detects all installed messengers & email clients)
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(sanitized.uri, {
       mimeType: 'image/png',
@@ -153,7 +153,7 @@ async function cleanupStaleQuoteCache(): Promise<void> {
 
 ## 5. Kitchen Ergonomics and Integration
 
-* **Large Green Share Action Button:** On the preview screen [quote-preview-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md), button `[ 📤 Отправить смету в WhatsApp / Telegram ]` features a 56 dp touch target height.
+* **Large Primary Share Action Button (≥56 dp):** On the preview screen [quote-preview-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md), button `[ 📤 Отправить смету ]` features a 56 dp touch target height. Tapping it invokes the smartphone's native OS Share Sheet in 1 tap, automatically displaying all installed messaging apps (WhatsApp, Telegram, Max, VK, Viber) and email clients (Gmail, Mail.ru, Yandex, Apple Mail).
 * **Visual Theme Preset Switcher:** Two ready-to-use aesthetic card templates:
   - *«Светлая классика»* (Clean light background optimized for printing or bright messenger themes);
   - *«Тёмная студия»* (Deep slate-chocolate background highlighting vibrant berry textures).
@@ -165,6 +165,7 @@ async function cleanupStaleQuoteCache(): Promise<void> {
 1. **AC-1:** Generated bitmap maintains exact $1080 \times 1350$ px resolution without text or QR blurriness.
 2. **AC-2:** Card rendering and file storage operate flawlessly in offline airplane mode without active internet.
 3. **AC-3:** Embedded QR code reliably scans using any Russian banking app camera from the customer's smartphone screen.
+4. **AC-4:** Tapping «Отправить смету» opens the native system share sheet showing all installed messengers and email clients in $<280$ ms without intermediate menus.
 
 ---
 
