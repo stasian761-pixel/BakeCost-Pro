@@ -403,19 +403,35 @@ export default function QuoteScreen() {
       } catch {}
       void (async () => {
         let opened = false;
-        for (const s of bank.schemes) {
-          const canOpen = await Linking.canOpenURL(s).catch(() => false);
-          if (canOpen) {
+
+        // 1. На Android в первую очередь запускаем приложение через нативный Intent пакета
+        if (Platform.OS === 'android' && bank.androidIntent) {
+          try {
+            await Linking.openURL(bank.androidIntent);
+            opened = true;
+          } catch {
+            // Intent отклонен (приложение не установлено по данному имени пакета)
+          }
+        }
+
+        // 2. Пробуем прямые URL-схемы банка (alfabank://, sberbankonline://, tbank:// и т.д.)
+        if (!opened) {
+          for (const s of bank.schemes) {
             try {
               await Linking.openURL(s);
               opened = true;
               break;
-            } catch {}
+            } catch {
+              // Схема не поддерживается, пробуем следующую
+            }
           }
         }
+
+        // 3. Только если приложение не установлено на устройстве — открываем веб-клиент
         if (!opened) {
           await Linking.openURL(bank.webUrl).catch(() => {});
         }
+
         setTimeout(() => {
           setOpeningBankName(null);
           setIsBankPickerVisible(false);

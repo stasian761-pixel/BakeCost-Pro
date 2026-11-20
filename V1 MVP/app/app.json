@@ -14,10 +14,28 @@
       "backgroundColor": "#F9FAFB"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "alfabank",
+          "sberbankonline",
+          "sberbank",
+          "sbol",
+          "tbank",
+          "tinkoffbank",
+          "rconnect",
+          "raiffeisen",
+          "vtb",
+          "vtb24",
+          "sbpay",
+          "whatsapp",
+          "tg"
+        ]
+      }
     },
     "android": {
       "package": "com.bakecostpro.app",
+      "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F9FAFB"
@@ -32,6 +50,7 @@
       "expo-router",
       "expo-asset",
       "expo-font",
+      "./plugins/withAndroidQueries",
       [
         "expo-build-properties",
         {

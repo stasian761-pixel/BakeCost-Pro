@@ -11,6 +11,7 @@ import {
   getWebIngredientCascadeImpact,
   updateWebIngredientPriceAndCascade,
 } from '@/core/services/web-cascading-repricing';
+import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
 import { type InferSelectModel, and, desc, eq, like, sql } from 'drizzle-orm';
 import { Platform } from 'react-native';
@@ -153,7 +154,7 @@ export async function createCustomIngredient(
     throw new Error('Цена пачки не может быть отрицательной');
   }
 
-  const id = `custom_${crypto.randomUUID()}`;
+  const id = `custom_${generateUUID()}`;
   const costPerUnit = Number((dto.packagePriceRub / dto.packageWeightOrQuantity).toFixed(4));
   const now = dayjs().toISOString();
 

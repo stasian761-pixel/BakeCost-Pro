@@ -24,6 +24,7 @@ import {
 } from '@/core/services/culinary-loss-engine';
 import { normalizePackagingPresetId } from '@/core/services/packaging-bundles';
 import { computeDessertFinancials, roundCurrency } from '@/core/services/pricing-math';
+import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { Platform } from 'react-native';
@@ -752,9 +753,7 @@ export async function saveDessertCalculation(
       return updated;
     }
 
-    const createdId =
-      globalThis.crypto?.randomUUID?.() ??
-      `dessert_${dayjs().valueOf()}_${Math.random().toString(36).slice(2, 6)}`;
+    const createdId = generateUUID();
     const created: Dessert = {
       id: createdId,
       userId: 'local_user',
@@ -877,9 +876,7 @@ export async function saveDessertCalculation(
       };
     }
 
-    const newId =
-      globalThis.crypto?.randomUUID?.() ??
-      `dessert_${dayjs().valueOf()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newId = generateUUID();
     const inserted: Dessert = {
       id: newId,
       userId: 'local_user',

@@ -1,3 +1,4 @@
+import { generateUUID } from '@/utils/uuid';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -41,7 +42,7 @@ export const ingredients = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     packageWeightOrQuantity: real('package_weight_or_quantity').notNull(),
@@ -83,7 +84,7 @@ export const subRecipes = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     category: text('category', {
@@ -122,7 +123,7 @@ export const subRecipeItems = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     subRecipeId: text('sub_recipe_id')
       .notNull()
@@ -155,7 +156,7 @@ export const desserts = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     category: text('category', {
@@ -227,7 +228,7 @@ export const dessertComponents = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     dessertId: text('dessert_id')
       .notNull()
@@ -268,7 +269,7 @@ export const orders = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     orderNumber: text('order_number').notNull(),
     clientName: text('client_name').notNull(),
@@ -342,7 +343,7 @@ export const usageEvents = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     eventType: text('event_type').notNull(),
     resourceId: text('resource_id'),

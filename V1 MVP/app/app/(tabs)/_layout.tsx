@@ -1,8 +1,16 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Tabs } from 'expo-router';
 import { CalendarDays, CookingPot, Home, Settings, ShoppingBasket } from 'lucide-react-native';
-import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -14,13 +22,44 @@ export type AllowedTab = (typeof ALLOWED_TABS)[number];
 
 /**
  * Кастомная панель навигации (CustomTabBar) для устранения обрезки шрифта на Web и эргономики кухни (>= 52 dp).
+ * Растягивается на 100% ширины экрана и автоматически скрывается при появлении экранной клавиатуры.
  */
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const windowWidth = Dimensions.get?.('window')?.width ?? 0;
   const bottomPadding = Math.max(insets.bottom, Platform.OS === 'web' ? 14 : 8);
 
+  const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    if (!Keyboard?.addListener) return;
+    const showEvent = Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow';
+    const hideEvent = Platform.OS === 'android' ? 'keyboardDidHide' : 'keyboardWillHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+    return () => {
+      showSub?.remove?.();
+      hideSub?.remove?.();
+    };
+  }, []);
+
+  // Если клавиатура открыта — скрываем нижний таб-бар, чтобы он не перекрывал поля ввода
+  if (isKeyboardVisible) {
+    return null;
+  }
+
   return (
-    <View style={[styles.tabBarContainer, { paddingBottom: bottomPadding }]}>
+    <View
+      style={[
+        styles.tabBarContainer,
+        {
+          paddingBottom: bottomPadding,
+          width: windowWidth > 0 ? windowWidth : '100%',
+        },
+      ]}
+    >
       {state.routes.map((route, index) => {
         // 1. Исключаем любые роуты, не входящие в утвержденный белый список вкладок
         if (!ALLOWED_TABS.includes(route.name as AllowedTab)) {
@@ -101,6 +140,12 @@ export default function TabsLayout() {
       tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: {
+          width: '100%',
+          alignSelf: 'stretch',
+          backgroundColor: '#FAF7F2',
+        },
       }}
     >
       <Tabs.Screen
@@ -163,6 +208,8 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     alignItems: 'center',
     width: '100%',
+    minWidth: '100%',
+    alignSelf: 'stretch',
   },
   tabItem: {
     flex: 1,

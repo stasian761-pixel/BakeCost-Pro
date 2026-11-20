@@ -64,6 +64,12 @@ export const Image = createMockComponent('Image');
 export const Modal = createMockComponent('Modal');
 export const KeyboardAvoidingView = createMockComponent('KeyboardAvoidingView');
 
+export const Keyboard = {
+  addListener: vi.fn(() => ({ remove: vi.fn() })),
+  removeListener: vi.fn(),
+  dismiss: vi.fn(),
+};
+
 export interface FlatListMockProps<T> {
   data?: readonly T[] | null;
   renderItem?: (info: { item: T; index: number }) => React.ReactElement | null;
