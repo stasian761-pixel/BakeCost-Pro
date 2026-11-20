@@ -36,6 +36,7 @@ export async function getBakerySettings(): Promise<BakerySettingsRecord> {
     sbpRecipientName: null,
     bankAccount: null,
     bankBic: null,
+    sbpPaymentUrl: null,
     currency: 'RUB',
     enableKeepAwake: true,
     createdAt: now,

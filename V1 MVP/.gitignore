@@ -47,8 +47,11 @@ ios/
 # --- Тесты и покрытие кода (Vitest) ---
 coverage/
 .vitest/
+.vite/
 
 # --- Системные файлы Windows и macOS ---
+caretech_hardware_layout.jpg
+radar_placement_analysis.jpg
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db

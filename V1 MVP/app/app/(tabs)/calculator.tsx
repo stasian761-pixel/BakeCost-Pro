@@ -25,6 +25,11 @@ import {
 import { resolveDynamicPackagingPresets } from '@/core/services/packaging-sync';
 import { roundCurrency } from '@/core/services/pricing-math';
 import { simulateProfit } from '@/core/services/profit-simulator';
+import {
+  DEFAULT_WEIGHT_TOLERANCE_GRAMS,
+  computeWeightToleranceSummary,
+  getDefaultToleranceForCategory,
+} from '@/core/services/weight-buffer';
 import { useBakerySettingsStore } from '@/core/store/settings-store';
 import {
   BetaWarningBanner,
@@ -52,6 +57,7 @@ import {
   Minus,
   Plus,
   Save,
+  Scale,
   TrendingUp,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -80,7 +86,12 @@ function taxRateFromMode(mode: 'b2c' | 'b2b' | 'none'): number {
 
 export default function CalculatorScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ dessertId?: string; subRecipeId?: string }>();
+  const params = useLocalSearchParams<{
+    dessertId?: string;
+    subRecipeId?: string;
+    scaledDiameter?: string;
+    scaledRatio?: string;
+  }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
   const routeSubRecipeId = typeof params.subRecipeId === 'string' ? params.subRecipeId : undefined;
 
@@ -95,6 +106,7 @@ export default function CalculatorScreen() {
   const [dessertSubtitle, setDessertSubtitle] = useState<string>(DEFAULT_TEMPLATE_DESSERT.subtitle);
   const [dessertCategory, setDessertCategory] = useState<DessertRecord['category']>('cake');
   const [baseWeightKg, setBaseWeightKg] = useState<number>(DEFAULT_TEMPLATE_DESSERT.baseWeightKg);
+  const [weightBufferG, setWeightBufferG] = useState<number>(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
   const [baseDiameterCm, setBaseDiameterCm] = useState<number>(
     DEFAULT_TEMPLATE_DESSERT.baseDiameterCm,
   );
@@ -151,6 +163,7 @@ export default function CalculatorScreen() {
       setDessertSubtitle(dessert.flavorDescription ?? 'Рецепт из каталога');
       setDessertCategory(dessert.category);
       setBaseWeightKg(dessert.baseWeightKg);
+      setWeightBufferG(dessert.weightBufferG ?? getDefaultToleranceForCategory(dessert.category));
       setBaseDiameterCm(dessert.baseDiameterCm ?? 18);
       setLoadedRawIngredientsCost(rawIngredientsCostRub);
       setCustomDecorCostRub(dessert.customDecorCostRub);
@@ -312,6 +325,24 @@ export default function CalculatorScreen() {
     };
   }, [routeDessertId, routeSubRecipeId, applyDessertDetails]);
 
+  // Обработка параметров масштабирования формы из Pan Scaler (VF-008)
+  useEffect(() => {
+    if (params.scaledDiameter && params.scaledRatio) {
+      const newD = Number.parseFloat(params.scaledDiameter);
+      const ratio = Number.parseFloat(params.scaledRatio);
+      if (!Number.isNaN(newD) && !Number.isNaN(ratio) && ratio > 0) {
+        setBaseDiameterCm(newD);
+        setBaseWeightKg((prev) => Number((prev * ratio).toFixed(2)));
+        setLoadedRawIngredientsCost((prev) => roundCurrency(prev * ratio));
+        setSaveToast(`Форма масштабирована до ${newD} см (K = ${ratio})`);
+        toastTimerRef.current = setTimeout(() => {
+          setSaveToast(null);
+          toastTimerRef.current = null;
+        }, 3000);
+      }
+    }
+  }, [params.scaledDiameter, params.scaledRatio]);
+
   // Тактильный отклик
   const triggerHaptic = () => {
     if (Platform.OS !== 'web') {
@@ -413,6 +444,11 @@ export default function CalculatorScreen() {
     baseWeightKg,
   ]);
 
+  const toleranceSummary = useMemo(
+    () => computeWeightToleranceSummary(baseWeightKg, weightBufferG),
+    [baseWeightKg, weightBufferG],
+  );
+
   // 5. Состояние сохранения расчета
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [saveErrorToast, setSaveErrorToast] = useState<string | null>(null);
@@ -472,6 +508,7 @@ export default function CalculatorScreen() {
           category: dessertCategory,
           flavorDescription: dessertSubtitle,
           baseWeightKg,
+          weightBufferG,
           baseDiameterCm,
           rawIngredientsCostRub: effectiveRawIngredientsCost,
           packagingPresetCode: selectedPresetId,
@@ -555,6 +592,7 @@ export default function CalculatorScreen() {
         try {
           const savedCalc = {
             activeDessertId,
+            weightBufferG,
             subRecipeCategory,
             bakeLossPct,
             trimLossPct,
@@ -720,6 +758,33 @@ export default function CalculatorScreen() {
             </View>
           )}
 
+          {/* Кнопка открытия экспресс-скейлера форм (Pan Scaler, VF-008) */}
+          <Pressable
+            testID="calculator-open-pan-scaler-btn"
+            onPress={() => {
+              triggerHaptic();
+              router.push({
+                pathname: '/pan-scaler',
+                params: {
+                  sourceDiameter: baseDiameterCm.toString(),
+                  dessertId: activeDessertId ?? undefined,
+                },
+              });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Пересчитать форму (текущий диаметр ${baseDiameterCm} см)`}
+            className="min-h-[48px] mt-2 px-3 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.12)] flex-row items-center justify-between active:scale-98"
+          >
+            <View className="flex-row items-center gap-2">
+              <Scale size={16} color="#D97706" />
+              <Text className="text-xs font-semibold text-[#34302B] font-display">
+                Пересчет формы (Pan Scaler, d={baseDiameterCm}
+                {NBSP}см)
+              </Text>
+            </View>
+            <ArrowRight size={16} color="#7F776E" />
+          </Pressable>
+
           <View className="h-[1px] bg-[rgba(88,80,72,0.1)] my-3" />
 
           {/* Строки калькуляции */}
@@ -830,6 +895,142 @@ export default function CalculatorScreen() {
             setTrimLossPct(config.trimLossPct);
           }}
         />
+
+        {/* БЛОК: Технологический допуск веса ручной работы (VF-007) */}
+        <KitchenCard className="mb-4 bg-white/80 border border-[rgba(88,80,72,0.1)]">
+          <View className="flex-row items-center justify-between mb-2">
+            <View className="flex-row items-center gap-2">
+              <View className="w-8 h-8 rounded-lg bg-[#D97706]/10 items-center justify-center">
+                <Scale size={18} color="#D97706" />
+              </View>
+              <Text className="text-base font-bold text-[#34302B] font-display">
+                Допуск ручной работы (±буфер)
+              </Text>
+            </View>
+            <View className="rounded-full bg-[#D97706]/15 px-2.5 py-0.5 border border-[#D97706]/30">
+              <Text className="text-xs font-bold text-[#D97706] font-display">
+                ±{weightBufferG}
+                {NBSP}г
+              </Text>
+            </View>
+          </View>
+
+          <Text className="text-xs text-[#7F776E] mb-3 font-sans">
+            Защита кондитера от претензий при погрешности на весах:
+          </Text>
+
+          {/* Чипы выбора допуска веса (тач-таргеты >= 48x48) */}
+          <View className="flex-row gap-2">
+            {dessertCategory === 'bento' ? (
+              <Pressable
+                testID="weight-buffer-chip-50"
+                onPress={() => {
+                  triggerHaptic();
+                  setWeightBufferG(50);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Допуск веса 50 грамм для бенто"
+                className={`flex-1 min-h-[48px] rounded-xl border items-center justify-center px-3 py-2 ${
+                  weightBufferG === 50
+                    ? 'bg-[#C4552D] border-[#C4552D]'
+                    : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.12)]'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-bold font-display ${
+                    weightBufferG === 50 ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                  }`}
+                >
+                  ±50{NBSP}г (Бенто)
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  testID="weight-buffer-chip-100"
+                  onPress={() => {
+                    triggerHaptic();
+                    setWeightBufferG(100);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Допуск веса 100 грамм"
+                  className={`flex-1 min-h-[48px] rounded-xl border items-center justify-center px-2 py-2 ${
+                    weightBufferG === 100
+                      ? 'bg-[#C4552D] border-[#C4552D]'
+                      : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.12)]'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold font-display ${
+                      weightBufferG === 100 ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                    }`}
+                  >
+                    ±100{NBSP}г
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="weight-buffer-chip-150"
+                  onPress={() => {
+                    triggerHaptic();
+                    setWeightBufferG(150);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Допуск веса 150 грамм стандарт"
+                  className={`flex-1 min-h-[48px] rounded-xl border items-center justify-center px-2 py-2 ${
+                    weightBufferG === 150
+                      ? 'bg-[#C4552D] border-[#C4552D]'
+                      : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.12)]'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold font-display ${
+                      weightBufferG === 150 ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                    }`}
+                  >
+                    ±150{NBSP}г (Стандарт)
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="weight-buffer-chip-200"
+                  onPress={() => {
+                    triggerHaptic();
+                    setWeightBufferG(200);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Допуск веса 200 грамм ярусный"
+                  className={`flex-1 min-h-[48px] rounded-xl border items-center justify-center px-2 py-2 ${
+                    weightBufferG === 200
+                      ? 'bg-[#C4552D] border-[#C4552D]'
+                      : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.12)]'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold font-display ${
+                      weightBufferG === 200 ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                    }`}
+                  >
+                    ±200{NBSP}г (Ярусный)
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+
+          {/* Информационный дисклеймер */}
+          <View className="mt-3 p-2.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.08)]">
+            <Text className="text-[11px] text-[#7F776E] font-sans">
+              ⚖️ {toleranceSummary.displayToleranceText} ({toleranceSummary.minWeightKg}–
+              {toleranceSummary.maxWeightKg}
+              {NBSP}кг)
+            </Text>
+            <Text className="text-[11px] text-[#526D4E] font-sans mt-0.5 font-medium">
+              🛡️ Страховая масса сырья (+5%): {toleranceSummary.costEvaluationWeightKg}
+              {NBSP}кг
+            </Text>
+          </View>
+        </KitchenCard>
 
         {/* БЛОК 2: Пресеты упаковки и тары (VF-005) */}
         <PackagingBundleSelector

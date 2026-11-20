@@ -544,6 +544,7 @@ export function buildStarterCatalogBundle(
       dessertId: spec.dessertId,
       dessertTitleSnapshot: linkedDessert?.name ?? 'Авторский торт',
       cakeWeightKg: linkedDessert?.baseWeightKg ?? 2.0,
+      actualWeightKg: null,
       dueDate: dueIso,
       agreedPriceRub,
       costPriceSnapshotRub,

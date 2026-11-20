@@ -1,6 +1,6 @@
 import { KitchenButton } from '@/ui/KitchenButton';
 import { formatCurrency } from '@/utils/currency';
-import { FileText, Save, Wallet } from 'lucide-react-native';
+import { Check, FileText, Save, Wallet } from 'lucide-react-native';
 import type React from 'react';
 import { Text, View } from 'react-native';
 
@@ -25,6 +25,8 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
   quoteLabel = 'Смета клиенту (Max / WA)',
   testID = 'sticky-profit-footer',
 }) => {
+  const isSavedState = saveLabel.includes('✓') || saveLabel.toLowerCase().includes('сохран');
+
   return (
     <View
       testID={testID}
@@ -59,10 +61,16 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
           <KitchenButton
             testID="sticky-footer-save-btn"
             title={saveLabel}
-            variant="secondary"
+            variant={isSavedState ? 'success' : 'secondary'}
             size="large"
             loading={isSaving}
-            icon={<Save color="#34302B" size={18} />}
+            icon={
+              isSavedState ? (
+                <Check color="#FCFBF9" size={18} />
+              ) : (
+                <Save color="#34302B" size={18} />
+              )
+            }
             onPress={onSave}
           />
         </View>

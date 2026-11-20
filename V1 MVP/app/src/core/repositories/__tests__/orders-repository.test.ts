@@ -14,7 +14,7 @@ import { updateWebIngredientPriceAndCascade } from '@/core/services/web-cascadin
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInMemorySqliteAppDb } from '../../../test/sqlite-test-helper';
-import { getOrdersWithInflation } from '../orders-repository';
+import { getOrdersWithInflation, recordOrderHandover } from '../orders-repository';
 
 describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
   const originalOs = Platform.OS;
@@ -115,6 +115,7 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
       dessertId: null,
       dessertTitleSnapshot: 'Муссовый торт на заказ',
       cakeWeightKg: 2,
+      actualWeightKg: null,
       dueDate: '2026-12-02T12:00:00.000Z',
       agreedPriceRub: 4500,
       costPriceSnapshotRub: 1800,
@@ -148,5 +149,77 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
       },
     } as unknown as AppDatabase;
     await expect(getOrdersWithInflation(brokenDb)).resolves.toEqual([]);
+  });
+
+  describe('recordOrderHandover (VF-007 фиксация фактического веса на выдаче)', () => {
+    it('сохраняет фактический вес, финальную доплату и переводит статус в delivered (SQLite)', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      await seedStarterCatalog(db);
+
+      const beforeList = await getOrdersWithInflation(db);
+      const targetOrder = beforeList[0].order;
+      const balanceDue = targetOrder.agreedPriceRub - targetOrder.depositPaidRub;
+
+      const updated = await recordOrderHandover(
+        {
+          orderId: targetOrder.id,
+          actualWeightKg: 2.12,
+          finalPaymentRub: balanceDue,
+          status: 'delivered',
+        },
+        db,
+      );
+
+      expect(updated).not.toBeNull();
+      expect(updated?.actualWeightKg).toBe(2.12);
+      expect(updated?.finalPaymentRub).toBe(balanceDue);
+      expect(updated?.isFullyPaid).toBe(true);
+      expect(updated?.status).toBe('delivered');
+      expect(updated?.settledAt).toBeDefined();
+
+      const afterList = await getOrdersWithInflation(db);
+      const saved = afterList.find((item) => item.order.id === targetOrder.id);
+      expect(saved?.order.actualWeightKg).toBe(2.12);
+      expect(saved?.order.finalPaymentRub).toBe(balanceDue);
+      expect(saved?.order.isFullyPaid).toBe(true);
+      expect(saved?.order.status).toBe('delivered');
+    });
+
+    it('корректно фиксирует фактический вес и выдачу заказа в Web localStorage режиме', async () => {
+      (Platform as { OS: string }).OS = 'web';
+      await seedStarterCatalog();
+
+      const beforeList = await getOrdersWithInflation();
+      const targetOrder = beforeList[1].order;
+
+      const updated = await recordOrderHandover({
+        orderId: targetOrder.id,
+        actualWeightKg: 0.53,
+        finalPaymentRub: 900,
+        status: 'delivered',
+      });
+
+      expect(updated).not.toBeNull();
+      expect(updated?.actualWeightKg).toBe(0.53);
+      expect(updated?.status).toBe('delivered');
+      expect(updated?.finalPaymentRub).toBe(900);
+
+      const webAfter = getWebOrders().find((o) => o.id === targetOrder.id);
+      expect(webAfter?.actualWeightKg).toBe(0.53);
+      expect(webAfter?.status).toBe('delivered');
+    });
+
+    it('возвращает null, если заказ не найден', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      const res = await recordOrderHandover(
+        {
+          orderId: 'non_existent_order_id',
+          actualWeightKg: 2.0,
+          finalPaymentRub: 500,
+        },
+        db,
+      );
+      expect(res).toBeNull();
+    });
   });
 });

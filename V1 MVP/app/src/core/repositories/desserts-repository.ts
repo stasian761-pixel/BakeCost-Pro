@@ -619,6 +619,7 @@ export interface SaveDessertCalculationInput {
   category?: Dessert['category'];
   flavorDescription?: string | null;
   baseWeightKg: number;
+  weightBufferG?: number;
   baseDiameterCm?: number | null;
   rawIngredientsCostRub: number;
   packagingPresetCode: string;
@@ -653,6 +654,10 @@ export async function saveDessertCalculation(
   const nowIso = dayjs().toISOString();
   const safeName = input.name.trim() || 'Авторский десерт';
   const safeWeightKg = Math.max(0.1, Number(input.baseWeightKg.toFixed(2)));
+  const safeWeightBufferG = Math.max(
+    0,
+    input.weightBufferG !== undefined ? Number(input.weightBufferG.toFixed(1)) : 150.0,
+  );
   const safeDiameterCm = Math.max(6, Number((input.baseDiameterCm ?? 18).toFixed(1)));
   const safeTaxRate = Math.min(20, Math.max(0, input.taxRatePercent));
   const safeMargin = Math.min(
@@ -722,6 +727,7 @@ export async function saveDessertCalculation(
         category: input.category ?? current.category,
         flavorDescription: input.flavorDescription ?? current.flavorDescription,
         baseWeightKg: safeWeightKg,
+        weightBufferG: safeWeightBufferG,
         baseDiameterCm: current.shapeType === 'round' ? safeDiameterCm : current.baseDiameterCm,
         packagingPresetCode: normalizedPresetCode,
         packagingCostRub: safePackagingCost,
@@ -759,7 +765,7 @@ export async function saveDessertCalculation(
       baseWidthCm: null,
       baseLengthCm: null,
       baseWeightKg: safeWeightKg,
-      weightBufferG: 150.0,
+      weightBufferG: safeWeightBufferG,
       packagingPresetCode: normalizedPresetCode,
       packagingCostRub: safePackagingCost,
       customDecorCostRub: safeDecorCost,
@@ -823,6 +829,7 @@ export async function saveDessertCalculation(
           category: input.category ?? existing.category,
           flavorDescription: input.flavorDescription ?? existing.flavorDescription,
           baseWeightKg: safeWeightKg,
+          weightBufferG: safeWeightBufferG,
           baseDiameterCm: existing.shapeType === 'round' ? safeDiameterCm : existing.baseDiameterCm,
           packagingPresetCode: normalizedPresetCode,
           packagingCostRub: safePackagingCost,
@@ -883,7 +890,7 @@ export async function saveDessertCalculation(
       baseWidthCm: null,
       baseLengthCm: null,
       baseWeightKg: safeWeightKg,
-      weightBufferG: 150.0,
+      weightBufferG: safeWeightBufferG,
       packagingPresetCode: normalizedPresetCode,
       packagingCostRub: safePackagingCost,
       customDecorCostRub: safeDecorCost,

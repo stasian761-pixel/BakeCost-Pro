@@ -1,11 +1,14 @@
 import { updateBakerySettings } from '@/core/repositories/settings-repository';
 import {
   selectBakeryName,
-  selectBakerySettings,
+  selectBankAccount,
   selectDefaultPackagingCost,
   selectDefaultTaxRatePercent,
   selectHourlyRate,
   selectKitchenOverheadPercent,
+  selectSbpBankName,
+  selectSbpPhone,
+  selectSbpRecipientName,
   useBakerySettingsStore,
 } from '@/core/store/settings-store';
 import { KitchenButton, KitchenScreen } from '@/ui';
@@ -21,7 +24,8 @@ import {
   Download,
   Mic,
   Package,
-  Sparkles,
+  Phone,
+  QrCode,
   Users,
   X,
 } from 'lucide-react-native';
@@ -55,7 +59,16 @@ function SettingsRow({ icon, name, value, onPress, isLast = false }: SettingsRow
   );
 }
 
-type EditModalType = 'hourlyRate' | 'taxRate' | 'overhead' | 'packaging' | null;
+type EditModalType =
+  | 'hourlyRate'
+  | 'taxRate'
+  | 'overhead'
+  | 'packaging'
+  | 'sbpPhone'
+  | 'sbpBankName'
+  | 'sbpRecipientName'
+  | 'bankAccount'
+  | null;
 
 export default function SettingsScreen() {
   const hourlyRate = useBakerySettingsStore(selectHourlyRate);
@@ -63,10 +76,15 @@ export default function SettingsScreen() {
   const overhead = useBakerySettingsStore(selectKitchenOverheadPercent);
   const packagingCost = useBakerySettingsStore(selectDefaultPackagingCost);
   const bakeryName = useBakerySettingsStore(selectBakeryName);
+  const sbpPhone = useBakerySettingsStore(selectSbpPhone);
+  const sbpBankName = useBakerySettingsStore(selectSbpBankName);
+  const sbpRecipientName = useBakerySettingsStore(selectSbpRecipientName);
+  const bankAccount = useBakerySettingsStore(selectBankAccount);
 
   const [activeModal, setActiveModal] = useState<EditModalType>(null);
   const [inputValue, setInputValue] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   const showToast = (message: string) => {
@@ -82,34 +100,63 @@ export default function SettingsScreen() {
     else if (type === 'taxRate') setInputValue(String(taxRate));
     else if (type === 'overhead') setInputValue(String(overhead));
     else if (type === 'packaging') setInputValue(String(packagingCost));
+    else if (type === 'sbpPhone') setInputValue(sbpPhone);
+    else if (type === 'sbpBankName') setInputValue(sbpBankName);
+    else if (type === 'sbpRecipientName') setInputValue(sbpRecipientName);
+    else if (type === 'bankAccount') setInputValue(bankAccount);
   };
 
   const closeModal = () => {
     setActiveModal(null);
     setInputValue('');
+    setIsSaved(false);
   };
 
   const handleSave = async () => {
-    const num = Number.parseFloat(inputValue.replace(',', '.'));
-    if (Number.isNaN(num) || num < 0) {
-      Alert.alert('Ошибка ввода', 'Пожалуйста, введите положительное число.');
-      return;
-    }
-
     setIsSaving(true);
     try {
-      if (activeModal === 'hourlyRate') {
-        await updateBakerySettings({ laborHourlyRateRub: num });
-        showToast(`Стоимость часа сохранена: ${num}${NBSP}₽/ч`);
-      } else if (activeModal === 'taxRate') {
-        await updateBakerySettings({ defaultTaxRatePercent: num });
-        showToast(`Ставка налога сохранена: ${num}%`);
-      } else if (activeModal === 'overhead') {
-        await updateBakerySettings({ kitchenOverheadPercent: num });
-        showToast(`Накладные расходы сохранены: ${num}%`);
-      } else if (activeModal === 'packaging') {
-        await updateBakerySettings({ defaultPackagingCostRub: num });
-        showToast(`Стоимость упаковки сохранена: ${num}${NBSP}₽`);
+      if (
+        activeModal === 'hourlyRate' ||
+        activeModal === 'taxRate' ||
+        activeModal === 'overhead' ||
+        activeModal === 'packaging'
+      ) {
+        const num = Number.parseFloat(inputValue.replace(',', '.'));
+        if (Number.isNaN(num) || num < 0) {
+          Alert.alert('Ошибка ввода', 'Пожалуйста, введите положительное число.');
+          setIsSaving(false);
+          return;
+        }
+
+        if (activeModal === 'hourlyRate') {
+          await updateBakerySettings({ laborHourlyRateRub: num });
+          showToast(`Стоимость часа сохранена: ${num}${NBSP}₽/ч`);
+        } else if (activeModal === 'taxRate') {
+          await updateBakerySettings({ defaultTaxRatePercent: num });
+          showToast(`Ставка налога сохранена: ${num}%`);
+        } else if (activeModal === 'overhead') {
+          await updateBakerySettings({ kitchenOverheadPercent: num });
+          showToast(`Накладные расходы сохранены: ${num}%`);
+        } else if (activeModal === 'packaging') {
+          await updateBakerySettings({ defaultPackagingCostRub: num });
+          showToast(`Стоимость упаковки сохранена: ${num}${NBSP}₽`);
+        }
+      } else if (activeModal === 'sbpPhone') {
+        const trimmed = inputValue.trim();
+        await updateBakerySettings({ sbpPhone: trimmed || null });
+        showToast(trimmed ? `Телефон СБП сохранен: ${trimmed}` : 'Телефон СБП удален');
+      } else if (activeModal === 'sbpBankName') {
+        const trimmed = inputValue.trim();
+        await updateBakerySettings({ sbpBankName: trimmed || null });
+        showToast(trimmed ? `Банк СБП сохранен: ${trimmed}` : 'Банк СБП удален');
+      } else if (activeModal === 'sbpRecipientName') {
+        const trimmed = inputValue.trim();
+        await updateBakerySettings({ sbpRecipientName: trimmed || null });
+        showToast(trimmed ? `Получатель СБП сохранен: ${trimmed}` : 'Получатель СБП удален');
+      } else if (activeModal === 'bankAccount') {
+        const trimmed = inputValue.trim();
+        await updateBakerySettings({ bankAccount: trimmed || null });
+        showToast(trimmed ? 'Расчетный счет сохранен' : 'Расчетный счет удален');
       }
 
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -231,6 +278,40 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* SBP Payment Group (VF-010) */}
+        <View className="mt-5">
+          <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
+            Реквизиты СБП и задатка (VF-010)
+          </Text>
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
+            <SettingsRow
+              icon={<Phone size={20} color="#D97706" />}
+              name="Телефон для СБП"
+              value={sbpPhone || 'Не указан'}
+              onPress={() => openModal('sbpPhone')}
+            />
+            <SettingsRow
+              icon={<CreditCard size={20} color="#D97706" />}
+              name="Банк получателя"
+              value={sbpBankName || 'Т-Банк / Сбербанк'}
+              onPress={() => openModal('sbpBankName')}
+            />
+            <SettingsRow
+              icon={<Users size={20} color="#D97706" />}
+              name="Имя получателя"
+              value={sbpRecipientName || 'Кондитерская'}
+              onPress={() => openModal('sbpRecipientName')}
+            />
+            <SettingsRow
+              icon={<QrCode size={20} color="#D97706" />}
+              name="Расчетный счет (ИП / ГОСТ)"
+              value={bankAccount ? `${bankAccount.slice(0, 5)}...` : 'Не указан'}
+              isLast
+              onPress={() => openModal('bankAccount')}
+            />
+          </View>
+        </View>
+
         {/* Data Group */}
         <View className="mt-5">
           <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
@@ -286,6 +367,10 @@ export default function SettingsScreen() {
                   {activeModal === 'taxRate' && 'Ставка налога НПД'}
                   {activeModal === 'overhead' && 'Накладные расходы цеха'}
                   {activeModal === 'packaging' && 'Пакет упаковки'}
+                  {activeModal === 'sbpPhone' && 'Номер телефона СБП'}
+                  {activeModal === 'sbpBankName' && 'Банк получателя СБП'}
+                  {activeModal === 'sbpRecipientName' && 'ФИО получателя СБП'}
+                  {activeModal === 'bankAccount' && 'Расчетный счет (ИП)'}
                 </Text>
                 <Text className="text-xs text-[#7F776E] mt-0.5">
                   Базовые параметры расчета себестоимости
@@ -306,11 +391,23 @@ export default function SettingsScreen() {
                 {activeModal === 'taxRate' && 'Ставка налога (%):'}
                 {activeModal === 'overhead' && 'Коммуналка и амортизация (%):'}
                 {activeModal === 'packaging' && 'Стоимость комплекта тары (₽):'}
+                {activeModal === 'sbpPhone' && 'Номер телефона для переводов СБП:'}
+                {activeModal === 'sbpBankName' && 'Название банка (например, Т-Банк, Сбер):'}
+                {activeModal === 'sbpRecipientName' && 'Имя получателя:'}
+                {activeModal === 'bankAccount' && '20-значный номер расчетного счета:'}
               </Text>
               <TextInput
                 value={inputValue}
                 onChangeText={setInputValue}
-                keyboardType="numeric"
+                keyboardType={
+                  activeModal === 'sbpPhone'
+                    ? 'phone-pad'
+                    : activeModal === 'bankAccount'
+                      ? 'numeric'
+                      : activeModal === 'sbpBankName' || activeModal === 'sbpRecipientName'
+                        ? 'default'
+                        : 'numeric'
+                }
                 className="w-full h-12 rounded-xl bg-white border border-[rgba(88,80,72,0.2)] px-4 font-display text-lg font-bold text-[#34302B]"
                 autoFocus
                 selectTextOnFocus
@@ -416,11 +513,12 @@ export default function SettingsScreen() {
               </View>
               <View className="flex-1">
                 <KitchenButton
-                  title={isSaving ? 'Запись...' : 'Сохранить'}
-                  variant="primary"
+                  title={isSaved ? '✓ Сохранено' : isSaving ? 'Запись...' : 'Сохранить'}
+                  accessibilityLabel="Сохранить"
+                  variant={isSaved ? 'success' : 'primary'}
                   size="base"
                   onPress={handleSave}
-                  disabled={isSaving}
+                  disabled={isSaving || isSaved}
                 />
               </View>
             </View>

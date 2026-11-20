@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BakeCost Pro — Интерактивный чек-лист ручных тестов (Этап 4: Кухонные инструменты и сметы)</title>
+  <style>
+    :root {
+      --bg: #FAF7F2;
+      --surface: rgba(255, 255, 255, 0.95);
+      --surface-soft: #F4EFE6;
+      --text: #34302B;
+      --muted: #7F776E;
+      --border: rgba(88, 80, 72, 0.14);
+      --primary: #C4552D;
+      --primary-soft: #FFF5EC;
+      --primary-border: #E8CBB5;
+      --success: #4E8657;
+      --success-soft: #EEF6F0;
+      --success-border: #8AC095;
+      --accent-caramel: #D97706;
+      --accent-caramel-soft: #FEF3C7;
+      --danger-text: #9A3F1F;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 80px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 247, 242, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+    }
+
+    .topbar-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      color: var(--text);
+    }
+
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .stat-pass {
+      color: var(--success);
+      font-weight: 700;
+    }
+
+    .stat-fail {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FCFBF9;
+    }
+
+    .btn-primary:hover {
+      background: #B04520;
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #FCFBF9;
+    }
+
+    .btn-success:hover {
+      background: #3F6F47;
+    }
+
+    .btn-accent {
+      background: var(--accent-caramel-soft);
+      border-color: rgba(217, 119, 6, 0.3);
+      color: #8F4E00;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 20px auto 0;
+      padding: 0 20px;
+    }
+
+    .note-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 24px;
+      font-size: 13px;
+      color: var(--muted);
+      box-shadow: 0 2px 8px rgba(52, 48, 43, 0.03);
+    }
+
+    .note-banner strong {
+      color: var(--text);
+    }
+
+    .note-banner .badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .block-title {
+      margin: 32px 0 14px;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .block-count {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+
+    .test-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 6px rgba(52, 48, 43, 0.02);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .test-card.is-pass {
+      border-color: var(--success-border);
+      background: #FAFCFA;
+    }
+
+    .test-card.is-fail {
+      border-color: var(--primary-border);
+      background: #FFFDFC;
+    }
+
+    .test-card.needs-comment {
+      outline: 2px solid var(--primary);
+    }
+
+    .test-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .test-name {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .test-code {
+      font-family: monospace;
+      font-size: 12px;
+      color: var(--accent-caramel);
+      background: var(--accent-caramel-soft);
+      padding: 2px 6px;
+      border-radius: 6px;
+      margin-right: 6px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+
+    .badge.pass {
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid var(--success-border);
+    }
+
+    .badge.fail {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+    }
+
+    .test-desc {
+      margin: 0 0 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .test-expected {
+      background: var(--surface-soft);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 12px;
+      border-left: 3px solid var(--accent-caramel);
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .check-option {
+      flex: 1;
+      min-width: 140px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+
+    .check-option input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--success);
+      margin: 0;
+    }
+
+    .check-option.fail-opt input {
+      accent-color: var(--primary);
+    }
+
+    .check-option.active-pass {
+      background: var(--success-soft);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    .check-option.active-fail {
+      background: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary);
+    }
+
+    .comment-wrap {
+      margin-top: 12px;
+    }
+
+    .comment-wrap label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .comment-required-hint {
+      color: var(--primary);
+      display: none;
+      font-weight: 700;
+    }
+
+    .test-card.needs-comment .comment-required-hint {
+      display: inline;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 64px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      resize: vertical;
+      transition: border-color 0.15s ease;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .report-card {
+      margin-top: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(52, 48, 43, 0.04);
+    }
+
+    .report-card h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .report-card p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    #reportOutput {
+      width: 100%;
+      min-height: 220px;
+      font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FAF7F2;
+      color: #34302B;
+      white-space: pre;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: #292524;
+      color: #FCFBF9;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 100;
+      opacity: 0;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-wrap">
+        <h1>BakeCost Pro — Ручное тестирование (Этап 4)</h1>
+        <div class="stats">
+          <span>Всего тестов: <strong id="totalCount">0</strong></span>
+          <span class="stat-pass">Успешно: <strong id="passCount">0</strong></span>
+          <span class="stat-fail">Ошибок: <strong id="failCount">0</strong></span>
+          <span>Прогресс: <strong id="progressPct">0%</strong></span>
+        </div>
+      </div>
+      <div class="actions">
+        <a href="http://localhost:8081" target="_blank" class="btn btn-accent" title="Открыть Expo Web приложение в соседней вкладке">
+          🌐 Открыть BakeCost Pro
+        </a>
+        <button id="copyReportBtn" class="btn btn-success">
+          📋 Скопировать Markdown
+        </button>
+        <button id="downloadReportBtn" class="btn btn-primary">
+          💾 Скачать .md отчёт
+        </button>
+        <button id="resetBtn" class="btn">
+          🔄 Сброс
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="note-banner">
+      <strong>Инструкция для тестировщика (Этап 4: «Кухонные инструменты и сметы»):</strong>
+      <p style="margin: 6px 0 0;">
+        Данный чек-лист проверяет фичи <strong>VF-007</strong> (весовой буфер), <strong>VF-008</strong> (скейлер форм Pan Scaler и конвертер яиц), <strong>VF-009</strong> (генератор 4:5 PNG-сметы с очисткой EXIF) и <strong>VF-010</strong> (динамический QR СБП на 50% задатка).
+        Все ваши отметки автоматически сохраняются в <code>localStorage</code> браузера.
+      </p>
+      <div class="badges-row">
+        <span class="pill-badge">⚖️ Весовой буфер ±150 г</span>
+        <span class="pill-badge">📐 Pan Scaler & Smart Egg</span>
+        <span class="pill-badge">📸 PNG-смета 4:5 (1080×1350)</span>
+        <span class="pill-badge">💳 Векторный QR СБП 50%</span>
+        <span class="pill-badge">📱 100% Offline-First</span>
+      </div>
+    </div>
+
+    <section id="testsRoot"></section>
+
+    <section class="report-card">
+      <h2>Автоматический Markdown-отчёт для сохранения в Git</h2>
+      <p>
+        Скопируйте текст ниже или нажмите кнопку «Скачать .md отчёт» для фиксации в файле 
+        <code>Validation/reports/phase-4-manual-qa-report.md</code>.
+      </p>
+      <textarea id="reportOutput" readonly></textarea>
+    </section>
+  </main>
+
+  <div id="toast" class="toast">Отчёт скопирован</div>
+
+  <script>
+    const STORAGE_KEY = 'bakecost_v1_phase4_qa_state_v1';
+
+    const TEST_BLOCKS = [
+      {
+        blockTitle: 'Блок 1: Весовой буфер ручной работы ±150 г и выдача (VF-007, Task 09)',
+        items: [
+          {
+            id: 'tc-01',
+            code: 'VF-007-01',
+            title: 'Чипы выбора допуска веса в Калькуляторе десертов',
+            steps: '1. Открыть экран «Калькулятор» (через нижний таб-бар или переход из Каталога).\n2. Найти блок «Вес изделия и допуск ручной работы».\n3. Проверить наличие чипов допуска: ±100 г, ±150 г, ±200 г (и ±50 г для бенто).',
+            expected: 'Чипы кликабельны (тач-таргет ≥48 dp), при тапе подсвечиваются активным стилем, слышен тактильный отклик.'
+          },
+          {
+            id: 'tc-02',
+            code: 'VF-007-02',
+            title: 'Динамический расчет диапазона массы без доплаты',
+            steps: '1. Установить базовый вес торта 2.0 кг и выбрать допуск ±150 г.\n2. Обратить внимание на информационную плашку под чипами.',
+            expected: 'Отображается понятный текст: «Диапазон массы: 1.85 – 2.15 кг без доплаты и претензий со стороны заказчика».'
+          },
+          {
+            id: 'tc-03',
+            code: 'VF-007-03',
+            title: 'Сохранение допуска в карточку десерта',
+            steps: '1. Изменить допуск на ±200 г в калькуляторе.\n2. Нажать «Сохранить расчёт десерта» в футере.\n3. Перезагрузить страницу / открыть карточку десерта заново.',
+            expected: 'Выбранный допуск 200 г успешно сохранен в базе данных и отображается при повторном открытии.'
+          },
+          {
+            id: 'tc-04',
+            code: 'VF-007-04',
+            title: 'Модальное окно взвешивания при выдаче заказа (Заказы)',
+            steps: '1. Перейти во вкладку «Заказы».\n2. Нажать кнопку «⚖️ Выдать / Взвесить» на карточке любого активного заказа.\n3. Ввести фактический вес торта с кухонных весов (например, 2.08 кг при целевом 2.00 кг ± 150 г).',
+            expected: 'Индикатор статуса подсвечивается зеленым («В пределах допуска»), доплата с клиента равна 0 ₽, перевес входит в норму ручной работы.'
+          },
+          {
+            id: 'tc-05',
+            code: 'VF-007-05',
+            title: 'Оповещение о значительном перевесе и корректный пересчет доплаты',
+            steps: '1. В модалке взвешивания ввести фактический вес 2.40 кг (при целевом 2.00 кг ± 150 г).\n2. Проверить отображение разницы.',
+            expected: 'Отображается предупреждающий бейдж «Перевес +250 г выше нормы». Система корректно рассчитывает доплату только за массу свыше буфера 150 г.'
+          },
+          {
+            id: 'tc-06',
+            code: 'VF-007-06',
+            title: 'Юридический дисклеймер ручной работы в смете',
+            steps: '1. Открыть экран сметы заказа (/quote/[orderId]).\n2. Найти блок с весовым буфером под заголовком десерта.',
+            expected: 'Отображается официальная строка: «Ручная работа. Допустимое технологическое отклонение массы готового изделия составляет ±150 г без изменения согласованной стоимости».'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 2: Скейлер форм Pan Scaler и умный конвертер яиц (VF-008, Task 10)',
+        items: [
+          {
+            id: 'tc-07',
+            code: 'VF-008-01',
+            title: 'Кнопка вызова Pan Scaler на экране калькулятора',
+            steps: '1. В экране «Калькулятор» прокрутить до карточки спецификации десерта.\n2. Найти кнопку с иконкой линейки «📐 Пересчет формы (Pan Scaler, d=... см)».\n3. Нажать кнопку.',
+            expected: 'Открывается модальный экран пересчета формы (`/pan-scaler`). Тач-таргет кнопки удобен для пальца (≥48 dp).'
+          },
+          {
+            id: 'tc-08',
+            code: 'VF-008-02',
+            title: 'Выбор геометрии формы (Круг / Квадрат) и диаметров',
+            steps: '1. На экране Pan Scaler переключить форму «Круг» ➔ «Квадрат».\n2. Вернуть «Круг» и нажать на чип диаметра 16 см (исходная форма) и 22 см (целевая форма).',
+            expected: 'Чипы диаметров (14–28 см) моментально реагируют на нажатия, активные значения выделяются цветом карамели.'
+          },
+          {
+            id: 'tc-09',
+            code: 'VF-008-03',
+            title: 'Квадратичный расчет коэффициента площади K = (D2/D1)²',
+            steps: '1. Выбрать исходный диаметр 16 см, целевой — 22 см.\n2. Проверить карточку сводки коэффициента.',
+            expected: 'Коэффициент точно равен x1.89 (+89% сырья). Площадь пересчитывается: 201 см² ➔ 380 см², вес замеса меняется пропорционально.'
+          },
+          {
+            id: 'tc-10',
+            code: 'VF-008-04',
+            title: 'Smart Egg Converter: расчет целых яиц с компенсацией муки',
+            steps: '1. Ввести исходное количество 4 яйца.\n2. При коэффициенте x1.89 математический результат равен 7.56 шт.\n3. Проверить блок рекомендаций по яйцам.',
+            expected: 'Конвертер рекомендует: «8 шт целых (+15 г муки) или 416 г меланжа (C0)». Кондитер защищен от порчи бисквита лишней влагой.'
+          },
+          {
+            id: 'tc-11',
+            code: 'VF-008-05',
+            title: 'Переключение категорий яиц (C0 / C1 / C2) и стабильная масса меланжа',
+            steps: '1. В блоке яиц при коэффициенте x1.89 переключить категорию: C0 (55 г) ➔ C1 (48 г) ➔ C2 (42 г).\n2. Проверить отображаемое количество целых яиц и массу меланжа в граммах.',
+            expected: 'Масса меланжа сохраняет эталонную влажность бисквита (416 г), а количество целых яиц адаптируется: 8 шт (С0) ➔ 9 шт (С1) ➔ 10 шт (С2).'
+          },
+          {
+            id: 'tc-12',
+            code: 'VF-008-06',
+            title: 'Копирование и шеринг смасштабированного списка сырья',
+            steps: '1. Нажать кнопку «📋 Скопировать список» под таблицей ингредиентов.',
+            expected: 'Появляется уведомление «Список ингредиентов скопирован», текст готов для вставки в заметки кондитера или чат закупки.'
+          },
+          {
+            id: 'tc-13',
+            code: 'VF-008-07',
+            title: 'Кнопка «Применить к рецепту» и возврат в калькулятор',
+            steps: '1. Нажать главную кнопку «Применить к рецепту» (высота ≥56 dp).\n2. Проверить экран калькулятора после закрытия модалки.',
+            expected: 'Модалка закрывается, в калькулятор передаются обновленный диаметр формы и смасштабированная себестоимость десерта.'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 3: Динамический QR СБП на задаток 50% (VF-010, Task 12)',
+        items: [
+          {
+            id: 'tc-14',
+            code: 'VF-010-01',
+            title: 'Автоматическое формирование реквизитов СБП без лишних ссылок в Настройках',
+            steps: '1. Перейти во вкладку «Настройки» таб-бара.\n2. В блоке «Реквизиты СБП и задатка (VF-010)» указать телефон мастера (+7 913 458-96-65), банк (Т-Банк) и ФИО получателя.\n3. Обратить внимание: ручной ввод ссылок отсутствует — система формирует платеж автоматически.',
+            expected: 'Реквизиты сохраняются без необходимости искать и вставлять сложные ссылки.'
+          },
+          {
+            id: 'tc-15',
+            code: 'VF-010-02',
+            title: 'Сохранение реквизитов СБП в SQLite / Web',
+            steps: '1. Нажать «Сохранить» в модалке настроек.\n2. Перезагрузить страницу / перезапустить экран.',
+            expected: 'Реквизиты мастера (телефон, банк, ФИО) сохранены и отображаются в сводной карточке настроек.'
+          },
+          {
+            id: 'tc-16',
+            code: 'VF-010-03',
+            title: 'Оповещение о незаполненном телефоне в смете',
+            steps: '1. Очистить телефон в настройках (или проверить до первого ввода).\n2. Открыть смету заказа (`/quote/ORD-042`).',
+            expected: 'Под QR-кодом отображается оранжевый предупреждающий баннер: «Укажите ваш телефон СБП в Настройках для зачисления».'
+          },
+          {
+            id: 'tc-17',
+            code: 'VF-010-04',
+            title: '1-тап кнопка «Открыть в приложении банка» и окно выбора банка (стиль экрана СБП НСПК)',
+            steps: '1. Открыть смету заказа (`/quote/ORD-042`).\n2. Нажать кнопку «Открыть в приложении банка» (высота ≥56 dp).\n3. Проверить открытие окна со стилем официального экрана СБП (Альфа-Банк, Сбербанк, Райффайзен, Т-Банк, ВТБ) и кнопками 1-клик копирования номера телефона и суммы задатка.',
+            expected: 'Открывается стильный экран СБП с узнаваемыми фирменными плитками банков. Нажатие на банк копирует номер и инициирует открытие банковского приложения. Кнопки копирования номера и суммы работают мгновенно.'
+          },
+          {
+            id: 'tc-18',
+            code: 'VF-010-05',
+            title: 'Математически точный расчет задатка 50% с округлением',
+            steps: '1. Проверить сумму заказа 3 950 ₽ (задаток 1 975 ₽).\n2. Проверить нечетную сумму (например, 3 855 ₽).',
+            expected: 'Сумма задатка ровно 50%, округленная до целого рубля (1 928 ₽ без копеек), остаток при получении равен разнице.'
+          },
+          {
+            id: 'tc-19',
+            code: 'VF-010-06',
+            title: 'Интеграция реквизитов СБП в системное сообщение шеринга',
+            steps: '1. На экране сметы нажать кнопку «Отправить смету» (текстовый шеринг).\n2. Проверить сформированный текст сообщения.',
+            expected: 'Текст содержит строку: «Задаток (50%): 1 975 ₽ (СБП без комиссии)» и блок банковских реквизитов с банком и получателем.'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 4: Офлайн-генератор графической сметы PNG 4:5 (VF-009, Task 11)',
+        items: [
+          {
+            id: 'tc-20',
+            code: 'VF-009-01',
+            title: 'Переход в экран сметы заказа',
+            steps: '1. Перейти во вкладку «Заказы» и нажать на карточку заказа «ORD-042» (или перейти из Калькулятора).\n2. Дождаться открытия экрана сметы `/quote/[orderId]`.',
+            expected: 'Экран сметы открывается быстро (<300 мс), отображается шапка заказа, спецификация и финансовый блок.'
+          },
+          {
+            id: 'tc-21',
+            code: 'VF-009-02',
+            title: 'Эстетичная типографика без переносов строк и узкая аккуратная рамка превью 4:5',
+            steps: '1. Осмотреть карточку «Оформление сметы Max (4:5)».\n2. Убедиться, что имя заказчика («Анна Соколова») и дата выдачи («12 ноября 2026, 14:00») размещены строго в одну строку без некрасивых переносов.\n3. Проверить, что номер заказа выводится аккуратно (без дублирования знака решетки ##).\n4. Проверить рамку превью: узкие стильные поля, максимальная полезная площадь карточки.',
+            expected: 'Никаких паразитных переносов строк. Шрифты подобраны гармонично (54px заголовок, 26px параметры, 72px цена, 48px задаток). Текст отлично читается и выглядит премиально.'
+          },
+          {
+            id: 'tc-22',
+            code: 'VF-009-03',
+            title: 'Свитчер тем оформления: «☀️ Светлая» и «🌙 Темная»',
+            steps: '1. Нажать на кнопку «🌙 Темная» в переключателе оформления сметы.\n2. Нажать «☀️ Светлая».',
+            expected: 'Фон карточки моментально переключается между белым (#FFFFFF) и глубоким шоколадным (#1C1917). Чистый черный (#000000) не используется.'
+          },
+          {
+            id: 'tc-23',
+            code: 'VF-009-04',
+            title: 'Полнота реквизитов коммерческой спецификации',
+            steps: '1. Внимательно проверить содержимое графической карточки: шапка кондитерской, фото/эмодзи десерта, заказчик, дата выдачи, вес ±150 г, диаметр формы, начинка, памятка перевозки («🚗 Перевозить строго на полу авто»), QR СБП и сумма.',
+            expected: 'Все 8 ключевых блоков спецификации присутствуют, текст начинки обрезан максимум до 4 строк с многоточием.'
+          },
+          {
+            id: 'tc-24',
+            code: 'VF-009-05',
+            title: 'Главный CTA «Отправить смету (PNG 4:5)» с нативным Share Sheet',
+            steps: '1. Нажать большую зеленую кнопку «Отправить смету (PNG 4:5)» (высота ≥56 dp).\n2. Проверить реакцию приложения.',
+            expected: 'Срабатывает тактильный отклик Haptics. На мобильном устройстве открывается системная шторка Share Sheet с выбором WhatsApp, Telegram, Max, VK, Email. В вебе срабатывает фоллбэк отправки.'
+          },
+          {
+            id: 'tc-25',
+            code: 'VF-009-06',
+            title: 'Вторичный CTA «Отправить смету» (текстовый шеринг)',
+            steps: '1. Нажать кнопку «Отправить смету» (вторичная кнопка под главным CTA).\n2. Проверить передаваемый текст.',
+            expected: 'Открывается системный диалог отправки структурированного текста со всеми параметрами заказа, допусками и платежными ссылками.'
+          },
+          {
+            id: 'tc-26',
+            code: 'VF-009-07',
+            title: 'Кнопка «Назад» для возврата в навигацию',
+            steps: '1. Нажать кнопку «Назад» внизу экрана сметы.',
+            expected: 'Приложение корректно возвращается к предыдущему экрану (к списку заказов или в калькулятор).'
+          }
+        ]
+      },
+      {
+        blockTitle: 'Блок 5: Кухонная эргономика, дизайн-система и 100% Offline (Стандарты)',
+        items: [
+          {
+            id: 'tc-27',
+            code: 'A11Y-01',
+            title: 'Кухонные тач-таргеты (≥48 dp) и главные CTA (≥56 dp)',
+            steps: '1. Проверить пальцем все интерактивные кнопки на экранах Pan Scaler, Сметы и Настроек.\n2. Убедиться в удобстве нажатия мокрыми пальцами.',
+            expected: 'Ни один кликабельный элемент не меньше 48×48 dp. Главные кнопки «Применить к рецепту» и «Отправить смету» имеют высоту 56 dp.'
+          },
+          {
+            id: 'tc-28',
+            code: 'A11Y-02',
+            title: 'Строгий запрет чистого черного цвета #000000 (Serene UI)',
+            steps: '1. Проинспектировать темную и светлую темы сметы и элементов интерфейса.',
+            expected: 'Вместо ядовито-черного цвета используются теплые шоколадно-графитовые тона (#34302B, #1C1917, #292524).'
+          },
+          {
+            id: 'tc-29',
+            code: 'A11Y-03',
+            title: 'Форматирование дат строго на русском языке через dayjs',
+            steps: '1. Проверить формат даты выдачи на карточке сметы («28 сентября 2026, 15:00»).',
+            expected: 'Месяцы на русском языке, даты оформлены единообразно по стандарту проекта.'
+          },
+          {
+            id: 'tc-30',
+            code: 'A11Y-04',
+            title: '100% Offline-First (работа без подключения к сети)',
+            steps: '1. Включить «Авиарежим» на устройстве (или отключить сеть в браузере).\n2. Выполнить пересчет формы в Pan Scaler, смену реквизитов СБП и открытие сметы.',
+            expected: 'Все калькуляторы, база данных SQLite и генератор сметы работают безупречно без отправки сетевых запросов.'
+          }
+        ]
+      }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveState(state) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {}
+    }
+
+    let qaState = loadState();
+
+    function getEntry(id) {
+      if (!qaState[id]) {
+        qaState[id] = { status: null, comment: '' };
+      }
+      return qaState[id];
+    }
+
+    function buildMarkdownReport() {
+      let total = 0;
+      let pass = 0;
+      let fail = 0;
+      let pending = 0;
+
+      for (const block of TEST_BLOCKS) {
+        for (const item of block.items) {
+          total++;
+          const entry = getEntry(item.id);
+          if (entry.status === 'pass') pass++;
+          else if (entry.status === 'fail') fail++;
+          else pending++;
+        }
+      }
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      const pct = total ? Math.round((pass / total) * 100) : 0;
+
+      const lines = [
+        `# Отчёт ручного тестирования: BakeCost Pro V1 MVP (Этап 4)`,
+        ``,
+        `> **Дата проверки:** ${dateStr}  `,
+        `> **Версия приложения:** V1 MVP 0.1 (Этап 4: Кухонные инструменты и сметы)  `,
+        `> **Окружение:** React Native Expo SDK 52 / React Native Web  `,
+        `> **Статус приемки:** ${fail === 0 && pending === 0 ? '✅ ВСЕ ТЕСТЫ ПРОЙДЕНЫ' : fail > 0 ? '⚠️ ЕСТЬ ЗАМЕЧАНИЯ' : '⏳ В ПРОЦЕССЕ ТЕСТИРОВАНИЯ'}  `,
+        ``,
+        `## 1. Сводка результатов`,
+        ``,
+        `| Всего проверок | Успешно (Pass) | Не успешно (Fail) | Не проверено | Процент готовности |`,
+        `|:---:|:---:|:---:|:---:|:---:|`,
+        `| **${total}** | <span style="color:green">**${pass}**</span> | <span style="color:red">**${fail}**</span> | **${pending}** | **${pct}%** |`,
+        ``,
+        `---`,
+        ``,
+        `## 2. Детальный реестр сценариев проверок`,
+        ``
+      ];
+
+      for (const block of TEST_BLOCKS) {
+        lines.push(`### ${block.blockTitle}`);
+        lines.push(``);
+        lines.push(`| Код | Сценарий проверки | Статус | Комментарий / Замечание |`);
+        lines.push(`|---|---|:---:|---|`);
+
+        for (const item of block.items) {
+          const entry = getEntry(item.id);
+          let statusText = '⬜ Не проверен';
+          if (entry.status === 'pass') statusText = '✅ Pass';
+          else if (entry.status === 'fail') statusText = '❌ Fail';
+
+          const comment = (entry.comment || '').replace(/\|/g, '\\|').trim() || '—';
+          lines.push(`| \`${item.code}\` | **${item.title}** | ${statusText} | ${comment} |`);
+        }
+        lines.push(``);
+      }
+
+      if (fail > 0) {
+        lines.push(`---`);
+        lines.push(``);
+        lines.push(`## 3. Выявленные замечания, требующие внимания:`);
+        lines.push(``);
+        for (const block of TEST_BLOCKS) {
+          for (const item of block.items) {
+            const entry = getEntry(item.id);
+            if (entry.status === 'fail') {
+              lines.push(`* **[${item.code}] ${item.title}:** ${entry.comment || 'Описание проблемы не заполнено'}`);
+            }
+          }
+        }
+        lines.push(``);
+      }
+
+      return lines.join('\n');
+    }
+
+    function updateSummaryAndReport() {
+      let total = 0;
+      let pass = 0;
+      let fail = 0;
+
+      for (const block of TEST_BLOCKS) {
+        for (const item of block.items) {
+          total++;
+          const entry = getEntry(item.id);
+          if (entry.status === 'pass') pass++;
+          else if (entry.status === 'fail') fail++;
+        }
+      }
+
+      const pct = total ? Math.round((pass / total) * 100) : 0;
+
+      document.getElementById('totalCount').textContent = String(total);
+      document.getElementById('passCount').textContent = String(pass);
+      document.getElementById('failCount').textContent = String(fail);
+      document.getElementById('progressPct').textContent = `${pct}%`;
+      document.getElementById('reportOutput').value = buildMarkdownReport();
+    }
+
+    function applyCardVisuals(card, itemId) {
+      const entry = getEntry(itemId);
+      const passOpt = card.querySelector('[data-role="opt-pass"]');
+      const failOpt = card.querySelector('[data-role="opt-fail"]');
+      const passInput = passOpt.querySelector('input');
+      const failInput = failOpt.querySelector('input');
+      const badge = card.querySelector('[data-role="badge"]');
+
+      card.classList.remove('is-pass', 'is-fail', 'needs-comment');
+      passOpt.classList.remove('active-pass');
+      failOpt.classList.remove('active-fail');
+      badge.className = 'badge';
+
+      passInput.checked = entry.status === 'pass';
+      failInput.checked = entry.status === 'fail';
+
+      if (entry.status === 'pass') {
+        card.classList.add('is-pass');
+        passOpt.classList.add('active-pass');
+        badge.classList.add('pass');
+        badge.textContent = 'Успешен';
+      } else if (entry.status === 'fail') {
+        card.classList.add('is-fail');
+        failOpt.classList.add('active-fail');
+        badge.classList.add('fail');
+        badge.textContent = 'Не успешен';
+        if (!(entry.comment || '').trim()) {
+          card.classList.add('needs-comment');
+        }
+      } else {
+        badge.textContent = 'Не проверен';
+      }
+    }
+
+    function render() {
+      const root = document.getElementById('testsRoot');
+      root.innerHTML = '';
+
+      for (const block of TEST_BLOCKS) {
+        const heading = document.createElement('h2');
+        heading.className = 'block-title';
+        heading.innerHTML = `
+          <span>${block.blockTitle}</span>
+          <span class="block-count">${block.items.length} тестов</span>
+        `;
+        root.appendChild(heading);
+
+        for (const item of block.items) {
+          const entry = getEntry(item.id);
+          const card = document.createElement('article');
+          card.className = 'test-card';
+          card.dataset.id = item.id;
+
+          card.innerHTML = `
+            <div class="test-header">
+              <h3 class="test-name">
+                <span class="test-code">${item.code}</span>
+                ${item.title}
+              </h3>
+              <span class="badge" data-role="badge">Не проверен</span>
+            </div>
+            <p class="test-desc"><strong>Шаги:</strong><br />${item.steps.replace(/\n/g, '<br />')}</p>
+            <div class="test-expected"><strong>Ожидаемый результат:</strong><br />${item.expected}</div>
+            <div class="check-row">
+              <label class="check-option" data-role="opt-pass">
+                <input type="checkbox" />
+                <span>Тест успешен (Pass)</span>
+              </label>
+              <label class="check-option fail-opt" data-role="opt-fail">
+                <input type="checkbox" />
+                <span>Тест не успешен (Fail)</span>
+              </label>
+            </div>
+            <div class="comment-wrap">
+              <label for="comment-${item.id}">
+                <span>Комментарий кондитера / тестировщика:</span>
+                <span class="comment-required-hint">Опишите, что пошло не так</span>
+              </label>
+              <textarea id="comment-${item.id}" placeholder="Опишите, если заметили неточность, визуальный дефект или ошибку..."></textarea>
+            </div>
+          `;
+
+          const passInput = card.querySelector('[data-role="opt-pass"] input');
+          const failInput = card.querySelector('[data-role="opt-fail"] input');
+          const textarea = card.querySelector('textarea');
+          textarea.value = entry.comment || '';
+
+          passInput.addEventListener('change', () => {
+            entry.status = passInput.checked ? 'pass' : null;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+          });
+
+          failInput.addEventListener('change', () => {
+            entry.status = failInput.checked ? 'fail' : null;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+            if (entry.status === 'fail' && !textarea.value.trim()) {
+              textarea.focus();
+            }
+          });
+
+          textarea.addEventListener('input', () => {
+            entry.comment = textarea.value;
+            saveState(qaState);
+            applyCardVisuals(card, item.id);
+            updateSummaryAndReport();
+          });
+
+          applyCardVisuals(card, item.id);
+          root.appendChild(card);
+        }
+      }
+
+      updateSummaryAndReport();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    document.getElementById('copyReportBtn').addEventListener('click', async () => {
+      const text = buildMarkdownReport();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Отчёт скопирован — вставьте в чат или файл');
+      } catch {
+        const out = document.getElementById('reportOutput');
+        out.select();
+        document.execCommand('copy');
+        showToast('Отчёт скопирован в буфер обмена');
+      }
+    });
+
+    document.getElementById('downloadReportBtn').addEventListener('click', () => {
+      const text = buildMarkdownReport();
+      const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'phase-4-manual-qa-report.md';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Файл phase-4-manual-qa-report.md скачан');
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (confirm('Сбросить все отметки и комментарии этапа 4?')) {
+        qaState = {};
+        saveState(qaState);
+        render();
+        showToast('Все отметки очищены');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

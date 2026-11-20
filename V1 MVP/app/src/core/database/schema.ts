@@ -24,6 +24,7 @@ export const bakerySettings = sqliteTable('bakery_settings', {
   sbpPhone: text('sbp_phone'),
   sbpBankName: text('sbp_bank_name'),
   sbpRecipientName: text('sbp_recipient_name'),
+  sbpPaymentUrl: text('sbp_payment_url'),
   bankAccount: text('bank_account'),
   bankBic: text('bank_bic'),
   currency: text('currency').notNull().default('RUB'),
@@ -275,6 +276,7 @@ export const orders = sqliteTable(
     dessertId: text('dessert_id').references(() => desserts.id, { onDelete: 'set null' }),
     dessertTitleSnapshot: text('dessert_title_snapshot'),
     cakeWeightKg: real('cake_weight_kg'),
+    actualWeightKg: real('actual_weight_kg'),
     dueDate: text('due_date').notNull(),
     agreedPriceRub: real('agreed_price_rub').notNull(),
     costPriceSnapshotRub: real('cost_price_snapshot_rub').notNull(),
@@ -324,6 +326,10 @@ export const orders = sqliteTable(
     checkCakeWeight: check(
       'check_v1_orders_cake_weight',
       sql`${table.cakeWeightKg} IS NULL OR ${table.cakeWeightKg} > 0`,
+    ),
+    checkActualWeight: check(
+      'check_v1_orders_actual_weight',
+      sql`${table.actualWeightKg} IS NULL OR ${table.actualWeightKg} > 0`,
     ),
   }),
 );

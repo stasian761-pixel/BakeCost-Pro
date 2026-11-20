@@ -6,7 +6,7 @@ import { roundCurrency } from '@/core/services/pricing-math';
 import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Cake, Calculator, Layers, TrendingDown, TrendingUp } from 'lucide-react-native';
+import { ArrowLeft, Cake, Calculator, Check, Layers, TrendingDown, TrendingUp } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
@@ -15,6 +15,7 @@ export default function DessertDetailScreen() {
   const router = useRouter();
   const [details, setDetails] = useState<DessertDetailsView | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isEditing, setIsEditing] = useState(false);
 
   const loadDetails = useCallback(async () => {
     if (!id) {
@@ -37,6 +38,18 @@ export default function DessertDetailScreen() {
       void loadDetails();
     }, [loadDetails]),
   );
+
+  const handleGoBack = () => {
+    if (typeof router.canGoBack === 'function') {
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/desserts');
+      }
+    } else {
+      router.back();
+    }
+  };
 
   if (isLoading) {
     return (
@@ -63,7 +76,7 @@ export default function DessertDetailScreen() {
             variant="secondary"
             size="large"
             icon={<ArrowLeft color="#34302B" size={20} />}
-            onPress={() => router.back()}
+            onPress={handleGoBack}
           />
         </View>
       </KitchenScreen>
@@ -190,23 +203,30 @@ export default function DessertDetailScreen() {
         <View className="gap-3">
           <KitchenButton
             testID="dessert-edit-in-calculator-btn"
-            title="Редактировать в калькуляторе"
-            variant="primary"
+            title={isEditing ? '✓ Открываем калькулятор...' : 'Редактировать в калькуляторе'}
+            variant={isEditing ? 'success' : 'primary'}
             size="large"
-            icon={<Calculator color="#FCFBF9" size={20} />}
-            onPress={() =>
+            icon={
+              isEditing ? (
+                <Check color="#FCFBF9" size={20} />
+              ) : (
+                <Calculator color="#FCFBF9" size={20} />
+              )
+            }
+            onPress={() => {
+              setIsEditing(true);
               router.push({
                 pathname: '/(tabs)/calculator',
                 params: { dessertId: dessert.id },
-              })
-            }
+              });
+            }}
           />
           <KitchenButton
             title="Вернуться назад"
             variant="secondary"
             size="large"
             icon={<ArrowLeft color="#34302B" size={20} />}
-            onPress={() => router.back()}
+            onPress={handleGoBack}
           />
         </View>
       </ScrollView>

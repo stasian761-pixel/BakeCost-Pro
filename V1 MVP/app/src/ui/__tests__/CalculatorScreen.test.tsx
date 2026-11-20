@@ -1,7 +1,7 @@
 import CalculatorScreen from '@/../app/(tabs)/calculator';
 import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import { NBSP } from '@/utils/currency';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -334,5 +334,109 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
       .findAll((node) => typeof node.props.children === 'string')
       .map((n) => n.props.children as string);
     expect(texts).toContain('Не удалось сохранить расчёт: Ошибка БД');
+  });
+
+  it('отображает чипы весового допуска (VF-007) и передает выбранный буфер в saveDessertCalculation', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ dessertId: 'saved-des-id' });
+
+    const mockDessert = {
+      id: 'saved-des-id',
+      userId: 'local_user',
+      name: 'Торт Сникерс (2.0 кг, d=18 см)',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 0,
+      laborHours: 3.5,
+      laborCostRub: 1400,
+      overheadCostRub: 150,
+      targetMarginPercent: 50,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2610.5,
+      recommendedSellingPriceRub: 5250,
+      sellingPricePerKgRub: 2625,
+      netProfitRub: 2429.5,
+      pocketIncomeRub: 3829.5,
+      photoUri: null,
+      flavorDescription: null,
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-11-19T10:00:00.000Z',
+      updatedAt: '2026-11-19T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getDessertDetailsById').mockResolvedValue({
+      dessert: mockDessert,
+      components: [],
+      rawIngredientsCostRub: 780.5,
+      primarySubRecipe: null,
+    });
+
+    const saveSpy = vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockResolvedValue(mockDessert);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const chip100 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-100');
+    const chip150 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-150');
+    const chip200 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-200');
+
+    expect(chip100).toBeDefined();
+    expect(chip150).toBeDefined();
+    expect(chip200).toBeDefined();
+
+    // Переключаем на допуск 200 г
+    await act(async () => {
+      chip200.props.onPress();
+    });
+
+    // Нажимаем сохранить
+    const saveBtn = renderer.root.find((node) => node.props.testID === 'sticky-footer-save-btn');
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weightBufferG: 200,
+      }),
+    );
+  });
+
+  it('открывает Pan Scaler с текущим диаметром формы и применяет смасштабированные параметры (VF-008)', async () => {
+    const mockRouter = useRouter();
+    vi.mocked(useLocalSearchParams).mockReturnValue({});
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const panScalerBtn = renderer.root.find(
+      (node) => node.props.testID === 'calculator-open-pan-scaler-btn',
+    );
+    expect(panScalerBtn).toBeDefined();
+
+    await act(async () => {
+      panScalerBtn.props.onPress();
+    });
+
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/pan-scaler',
+      params: {
+        sourceDiameter: '18',
+        dessertId: undefined,
+      },
+    });
   });
 });

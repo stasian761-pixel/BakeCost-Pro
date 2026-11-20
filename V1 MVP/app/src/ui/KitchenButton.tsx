@@ -19,6 +19,7 @@ export interface KitchenButtonProps {
   icon?: React.ReactNode;
   testID?: string;
   className?: string;
+  accessibilityLabel?: string;
 }
 
 export const KitchenButton: React.FC<KitchenButtonProps> = ({
@@ -31,6 +32,7 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
   icon,
   testID,
   className = '',
+  accessibilityLabel,
 }) => {
   const handlePress = (event?: GestureResponderEvent) => {
     if (disabled || loading) return;
@@ -75,7 +77,7 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
         disabled ? 'opacity-40' : 'opacity-100'
       } ${className}`}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
     >
       {loading ? (

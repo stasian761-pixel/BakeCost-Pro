@@ -7,3 +7,4 @@ export * from './StickyProfitFooter';
 export * from './BetaAccessGate';
 export * from './BetaWarningBanner';
 export * from './BetaAppreciationCard';
+export * from './QuoteCardView';

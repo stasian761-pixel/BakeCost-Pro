@@ -52,6 +52,7 @@ export async function bootstrapApplication(): Promise<BootstrapResult> {
       sbpRecipientName: null,
       bankAccount: null,
       bankBic: null,
+      sbpPaymentUrl: null,
       currency: 'RUB',
       enableKeepAwake: true,
       createdAt: new Date().toISOString(),

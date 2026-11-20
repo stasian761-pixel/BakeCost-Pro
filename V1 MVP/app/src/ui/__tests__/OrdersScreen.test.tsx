@@ -29,6 +29,7 @@ const mockOrdersView: ordersRepo.OrderWithInflationView[] = [
       dessertId: 'd_velvet',
       dessertTitleSnapshot: 'Шоколадный шифон с малиной',
       cakeWeightKg: 2.0,
+      actualWeightKg: null,
       dueDate: dayjs().add(1, 'day').hour(14).minute(0).toISOString(),
       agreedPriceRub: 5500,
       costPriceSnapshotRub: 2500,
@@ -71,6 +72,7 @@ const mockOrdersView: ordersRepo.OrderWithInflationView[] = [
       dessertId: 'd_bento',
       dessertTitleSnapshot: 'Бенто: Ягодный пломбир',
       cakeWeightKg: 0.45,
+      actualWeightKg: null,
       dueDate: dayjs().add(2, 'day').hour(12).minute(0).toISOString(),
       agreedPriceRub: 1800,
       costPriceSnapshotRub: 900,
@@ -212,5 +214,55 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
     const alertText = extractAllText(alertBox).join(' ');
     expect(alertText).toContain('Сырье подешевело на -60');
     expect(alertText).toContain('960');
+  });
+
+  it('открывает модальное окно взвешивания (VF-007) и фиксирует выдачу заказа', async () => {
+    const handoverSpy = vi.spyOn(ordersRepo, 'recordOrderHandover').mockResolvedValue({
+      ...mockOrdersView[0].order,
+      actualWeightKg: 2.12,
+      finalPaymentRub: 2750,
+      status: 'delivered',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+
+    const handoverBtn = renderer.root.findByProps({
+      testID: 'order-handover-button-#1041',
+    });
+    expect(handoverBtn).toBeDefined();
+
+    // Открываем модалку взвешивания
+    await act(async () => {
+      handoverBtn.props.onPress();
+    });
+
+    const modal = renderer.root.findByProps({ testID: 'order-handover-modal' });
+    expect(modal).toBeDefined();
+
+    // Вводим вес с легким перевесом 2120 г (в пределах допуска ±150 г)
+    const weightInput = renderer.root.findByProps({ testID: 'handover-weight-input' });
+    await act(async () => {
+      weightInput.props.onChangeText('2120');
+    });
+
+    const statusBadge = renderer.root.findByProps({ testID: 'handover-status-badge' });
+    expect(extractAllText(statusBadge).join(' ')).toContain('В пределах нормы (±150 г)');
+
+    // Подтверждаем выдачу
+    const confirmBtn = renderer.root.findByProps({ testID: 'confirm-handover-button' });
+    await act(async () => {
+      confirmBtn.props.onPress();
+    });
+
+    expect(handoverSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: 'ord_1',
+        actualWeightKg: 2.12,
+        status: 'delivered',
+      }),
+    );
   });
 });

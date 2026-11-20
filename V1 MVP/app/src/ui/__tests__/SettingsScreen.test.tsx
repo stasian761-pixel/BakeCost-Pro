@@ -43,6 +43,7 @@ describe('SettingsScreen Component', () => {
         sbpRecipientName: null,
         bankAccount: null,
         bankBic: null,
+        sbpPaymentUrl: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
@@ -241,5 +242,43 @@ describe('SettingsScreen Component', () => {
     });
 
     expect(alertSpy).toHaveBeenCalledWith('Ошибка сохранения', 'Write blocked');
+  });
+
+  it('отображает секцию реквизитов СБП (VF-010) и сохраняет номер телефона мастера', async () => {
+    const currentSettings = useBakerySettingsStore.getState().settings;
+    if (!currentSettings) throw new Error('Ожидались настройки');
+    const updateSpy = vi
+      .spyOn(settingsRepo, 'updateBakerySettings')
+      .mockResolvedValue({ ...currentSettings, sbpPhone: '+79165554433' });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<SettingsScreen />);
+    });
+
+    const root = renderer.root;
+    const sbpPhoneRow = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.includes('Телефон для СБП'),
+    );
+    expect(sbpPhoneRow).toBeDefined();
+
+    await act(async () => {
+      sbpPhoneRow.props.onPress();
+    });
+
+    const input = root.findByType('TextInput' as unknown as React.ComponentType);
+    await act(async () => {
+      input.props.onChangeText('+79165554433');
+    });
+
+    const saveBtn = root.findByProps({ accessibilityLabel: 'Сохранить' });
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith({ sbpPhone: '+79165554433' });
   });
 });

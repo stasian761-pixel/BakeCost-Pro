@@ -27,6 +27,7 @@ const mockSettings: BakerySettingsRecord = {
   sbpRecipientName: 'Мария И.',
   bankAccount: null,
   bankBic: null,
+  sbpPaymentUrl: null,
   currency: 'RUB',
   enableKeepAwake: true,
   createdAt: '2026-10-01T10:00:00.000Z',

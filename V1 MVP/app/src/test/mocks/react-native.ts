@@ -42,6 +42,12 @@ export interface MockComponentProps {
 function createMockComponent(name: string) {
   const Component = React.forwardRef<unknown, MockComponentProps>((props, ref) => {
     const { children, ...rest } = props;
+    React.useImperativeHandle(ref, () => ({
+      name,
+      props,
+      measure: (_cb: unknown) => {},
+      measureInWindow: (_cb: unknown) => {},
+    }));
     return React.createElement(name, { ...rest, ref }, children);
   });
   Component.displayName = name;
@@ -123,9 +129,23 @@ export const Alert = {
   alert: (title: string, message?: string) => {},
 };
 
+export const Dimensions = {
+  get: (_dim: 'window' | 'screen') => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: 1,
+  }),
+  set: () => {},
+  addEventListener: () => ({ remove: () => {} }),
+  removeEventListener: () => {},
+};
+
 export const Share = {
-  share: (content: { title?: string; message: string; url?: string }, options?: { dialogTitle?: string }) =>
-    Promise.resolve({ action: 'sharedAction' }),
+  share: (
+    content: { title?: string; message: string; url?: string },
+    options?: { dialogTitle?: string },
+  ) => Promise.resolve({ action: 'sharedAction' }),
   sharedAction: 'sharedAction' as const,
   dismissedAction: 'dismissedAction' as const,
 };
@@ -145,5 +165,6 @@ export default {
   Platform,
   Linking,
   Alert,
+  Dimensions,
   Share,
 };

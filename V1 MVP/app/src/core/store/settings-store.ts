@@ -41,3 +41,14 @@ export const selectBakeryName = (state: BakerySettingsState): string =>
   state.settings?.bakeryName ?? 'Моя Кондитерская';
 export const selectEnableKeepAwake = (state: BakerySettingsState): boolean =>
   state.settings?.enableKeepAwake ?? true;
+export const selectSbpPhone = (state: BakerySettingsState): string =>
+  state.settings?.sbpPhone ?? '';
+export const selectSbpBankName = (state: BakerySettingsState): string =>
+  state.settings?.sbpBankName ?? '';
+export const selectSbpRecipientName = (state: BakerySettingsState): string =>
+  state.settings?.sbpRecipientName ?? '';
+export const selectSbpPaymentUrl = (state: BakerySettingsState): string =>
+  state.settings?.sbpPaymentUrl ?? '';
+export const selectBankAccount = (state: BakerySettingsState): string =>
+  state.settings?.bankAccount ?? '';
+export const selectBankBic = (state: BakerySettingsState): string => state.settings?.bankBic ?? '';

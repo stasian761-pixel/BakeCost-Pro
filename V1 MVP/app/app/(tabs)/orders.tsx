@@ -2,15 +2,39 @@ import {
   type OrderRecord,
   type OrderWithInflationView,
   getOrdersWithInflation,
+  recordOrderHandover,
 } from '@/core/repositories/orders-repository';
-import { KitchenScreen } from '@/ui';
+import { calculateHandoverBalance } from '@/core/services/weight-buffer';
+import { KitchenButton, KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
+import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { AlertTriangle, Lock, Phone, Plus, Share2, TrendingDown } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Lock,
+  Phone,
+  Plus,
+  Scale,
+  Share2,
+  TrendingDown,
+  X,
+} from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 dayjs.locale('ru');
 
@@ -46,6 +70,60 @@ export default function OrdersScreen() {
   const [view, setView] = useState<'list' | 'calendar'>('list');
   const [ordersList, setOrdersList] = useState<OrderWithInflationView[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Модальное окно взвешивания на весах и выдачи заказа (VF-007)
+  const [selectedOrderForHandover, setSelectedOrderForHandover] =
+    useState<OrderWithInflationView | null>(null);
+  const [actualWeightInputGrams, setActualWeightInputGrams] = useState<string>('2000');
+  const [isSubmittingHandover, setIsSubmittingHandover] = useState<boolean>(false);
+  const [isHandedOverSuccess, setIsHandedOverSuccess] = useState<boolean>(false);
+
+  const handleOpenHandoverModal = (item: OrderWithInflationView) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setSelectedOrderForHandover(item);
+    const targetGrams = Math.round((item.order.cakeWeightKg ?? 2.0) * 1000);
+    setActualWeightInputGrams(String(targetGrams));
+  };
+
+  const handoverCalculation = useMemo(() => {
+    if (!selectedOrderForHandover) return null;
+    const parsedGrams = Number(actualWeightInputGrams) || 0;
+    const actualKg = parsedGrams / 1000;
+    const targetKg = selectedOrderForHandover.order.cakeWeightKg ?? 2.0;
+    const agreedPrice = selectedOrderForHandover.order.agreedPriceRub;
+    const depositPaid = selectedOrderForHandover.order.depositPaidRub;
+    const pricePerKg = targetKg > 0 ? agreedPrice / targetKg : 2000;
+
+    return calculateHandoverBalance(agreedPrice, depositPaid, targetKg, actualKg, 150, pricePerKg);
+  }, [selectedOrderForHandover, actualWeightInputGrams]);
+
+  const handleConfirmHandover = async () => {
+    if (!selectedOrderForHandover || !handoverCalculation) return;
+    try {
+      setIsSubmittingHandover(true);
+      if (Platform.OS !== 'web') {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+      await recordOrderHandover({
+        orderId: selectedOrderForHandover.order.id,
+        actualWeightKg: handoverCalculation.actualWeightKg,
+        finalPaymentRub: handoverCalculation.remainingBalanceRub,
+        status: 'delivered',
+      });
+      setIsHandedOverSuccess(true);
+      setTimeout(async () => {
+        setIsHandedOverSuccess(false);
+        setSelectedOrderForHandover(null);
+        await loadOrders();
+      }, 700);
+    } catch {
+      Alert.alert('Ошибка', 'Не удалось зафиксировать выдачу заказа');
+    } finally {
+      setIsSubmittingHandover(false);
+    }
+  };
 
   const loadOrders = useCallback(async () => {
     try {
@@ -272,6 +350,20 @@ export default function OrdersScreen() {
                       </Text>
                     </View>
 
+                    {/* Фактический вес готового торта с весов (VF-007) */}
+                    {order.actualWeightKg !== null && order.actualWeightKg !== undefined && (
+                      <View
+                        testID={`order-actual-weight-${order.orderNumber}`}
+                        className="mt-2 self-start rounded-lg bg-[#EEF6F0] border border-[#CAE6CF] px-2.5 py-1 flex-row items-center gap-1.5"
+                      >
+                        <Scale size={13} color="#4E8657" />
+                        <Text className="text-xs font-semibold text-[#35633D]">
+                          Факт на весах: {order.actualWeightKg} кг (доплата:{' '}
+                          {formatCurrency(order.finalPaymentRub, { decimals: 0 })})
+                        </Text>
+                      </View>
+                    )}
+
                     {/* Индикация инфляции / удешевления сырья */}
                     {hasInflationShift && (
                       <View
@@ -344,6 +436,18 @@ export default function OrdersScreen() {
                       <Share2 size={15} color="#6E331A" />
                       <Text className="text-xs font-semibold text-[#6E331A]">Смета</Text>
                     </Pressable>
+                    {order.status !== 'delivered' && (
+                      <Pressable
+                        testID={`order-handover-button-${order.orderNumber}`}
+                        onPress={() => handleOpenHandoverModal(item)}
+                        className="flex-1 min-h-[48px] rounded-xl bg-[#CAE6CF] border border-[#8AC095] flex-row items-center justify-center gap-1.5 active:scale-95"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Взвесить заказ ${order.orderNumber}`}
+                      >
+                        <Scale size={15} color="#35633D" />
+                        <Text className="text-xs font-bold text-[#35633D]">Выдать</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </View>
               );
@@ -351,6 +455,144 @@ export default function OrdersScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Модальное окно взвешивания на весах и выдачи заказа (VF-007) */}
+      <Modal
+        visible={Boolean(selectedOrderForHandover)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedOrderForHandover(null)}
+      >
+        <View className="flex-1 justify-center items-center bg-black/50 p-4">
+          <View
+            testID="order-handover-modal"
+            className="w-full max-w-sm rounded-2xl bg-[#FCFBF9] p-5 shadow-xl border border-[rgba(88,80,72,0.15)]"
+          >
+            <View className="flex-row items-center justify-between mb-3">
+              <View className="flex-row items-center gap-2">
+                <View className="w-8 h-8 rounded-lg bg-[#D97706]/15 items-center justify-center">
+                  <Scale size={18} color="#D97706" />
+                </View>
+                <Text className="text-base font-bold text-[#34302B] font-display">
+                  Взвешивание на выдаче
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setSelectedOrderForHandover(null)}
+                className="w-8 h-8 rounded-full items-center justify-center bg-[rgba(88,80,72,0.08)] active:scale-90"
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно взвешивания"
+              >
+                <X size={16} color="#7F776E" />
+              </Pressable>
+            </View>
+
+            {selectedOrderForHandover && handoverCalculation && (
+              <View className="gap-3">
+                <View className="bg-white p-3 rounded-xl border border-[rgba(88,80,72,0.1)]">
+                  <Text className="text-xs text-[#7F776E] font-sans">
+                    Заказ #{selectedOrderForHandover.order.orderNumber} ·{' '}
+                    {selectedOrderForHandover.order.clientName}
+                  </Text>
+                  <Text className="text-base font-bold text-[#34302B] font-display mt-0.5">
+                    {selectedOrderForHandover.dessertName}
+                  </Text>
+                  <Text className="text-xs text-[#526D4E] font-sans mt-0.5">
+                    Целевой вес: {selectedOrderForHandover.order.cakeWeightKg ?? 2.0} кг (буфер ±150
+                    г)
+                  </Text>
+                </View>
+
+                {/* Поле ввода фактического веса с весов */}
+                <View>
+                  <Text className="text-xs font-semibold text-[#34302B] font-sans mb-1.5">
+                    Фактический вес на весах (в граммах):
+                  </Text>
+                  <TextInput
+                    testID="handover-weight-input"
+                    value={actualWeightInputGrams}
+                    onChangeText={setActualWeightInputGrams}
+                    keyboardType="numeric"
+                    placeholder="Например: 2050"
+                    placeholderTextColor="#9CA3AF"
+                    className="min-h-[50px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-lg font-bold text-[#34302B]"
+                  />
+                </View>
+
+                {/* Индикатор статуса допуска */}
+                <View
+                  testID="handover-status-badge"
+                  className={`rounded-xl p-3 border flex-row items-center gap-2 ${
+                    handoverCalculation.statusBadge === 'within_tolerance'
+                      ? 'bg-[#EEF6F0] border-[#8AC095]'
+                      : handoverCalculation.statusBadge === 'excess'
+                        ? 'bg-[#FFF5EC] border-[#E8CBB5]'
+                        : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.15)]'
+                  }`}
+                >
+                  {handoverCalculation.statusBadge === 'within_tolerance' ? (
+                    <CheckCircle2 size={18} color="#4E8657" />
+                  ) : (
+                    <AlertTriangle size={18} color="#C4552D" />
+                  )}
+                  <Text
+                    className={`text-xs font-semibold flex-1 ${
+                      handoverCalculation.statusBadge === 'within_tolerance'
+                        ? 'text-[#35633D]'
+                        : 'text-[#9A3F1F]'
+                    }`}
+                  >
+                    {handoverCalculation.statusDescription}
+                  </Text>
+                </View>
+
+                {/* Финансовый расчет */}
+                <View className="bg-white p-3 rounded-xl border border-[rgba(88,80,72,0.1)] gap-1">
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-xs text-[#7F776E]">Итого к оплате:</Text>
+                    <Text className="text-sm font-bold text-[#34302B]">
+                      {formatCurrency(handoverCalculation.finalRecalculatedTotalRub, {
+                        decimals: 0,
+                      })}
+                    </Text>
+                  </View>
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-xs text-[#7F776E]">Внесенный задаток:</Text>
+                    <Text className="text-sm font-bold text-[#4E8657]">
+                      -{formatCurrency(handoverCalculation.depositPaidRub, { decimals: 0 })}
+                    </Text>
+                  </View>
+                  <View className="h-[1px] bg-[rgba(88,80,72,0.1)] my-1" />
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-sm font-bold text-[#34302B]">Остаток к доплате:</Text>
+                    <Text className="text-lg font-black text-[#C4552D]">
+                      {formatCurrency(handoverCalculation.remainingBalanceRub, { decimals: 0 })}
+                    </Text>
+                  </View>
+                </View>
+
+                <KitchenButton
+                  title={
+                    isHandedOverSuccess
+                      ? '✓ Заказ выдан!'
+                      : `Заказ выдан (${formatCurrency(handoverCalculation.remainingBalanceRub, { decimals: 0 })})`
+                  }
+                  variant={isHandedOverSuccess ? 'success' : 'primary'}
+                  size="large"
+                  icon={
+                    isHandedOverSuccess ? (
+                      <CheckCircle2 color="#FFFFFF" size={20} />
+                    ) : undefined
+                  }
+                  onPress={handleConfirmHandover}
+                  loading={isSubmittingHandover}
+                  testID="confirm-handover-button"
+                />
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </KitchenScreen>
   );
 }
