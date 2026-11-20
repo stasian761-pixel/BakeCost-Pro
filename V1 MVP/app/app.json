@@ -35,6 +35,15 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "046788e8-4ea6-4181-b96b-18841dac086f"
+      }
+    },
+    "owner": "stan761"
   }
 }
