@@ -14,7 +14,7 @@ import { updateWebIngredientPriceAndCascade } from '@/core/services/web-cascadin
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInMemorySqliteAppDb } from '../../../test/sqlite-test-helper';
-import { getOrdersWithInflation, recordOrderHandover } from '../orders-repository';
+import { createOrder, getOrdersWithInflation, recordOrderHandover } from '../orders-repository';
 
 describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
   const originalOs = Platform.OS;
@@ -220,6 +220,80 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
         db,
       );
       expect(res).toBeNull();
+    });
+  });
+
+  describe('createOrder (Создание нового заказа, VF-011)', () => {
+    it('успешно создает новый заказ в SQLite с расчетом задатка и инкрементом номера', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      await seedStarterCatalog(db);
+
+      const created = await createOrder(
+        {
+          clientName: 'Марина Иванова',
+          clientPhone: '+7 (999) 111-22-33',
+          dessertTitleSnapshot: 'Торт Наполеон 2 кг',
+          cakeWeightKg: 2.2,
+          agreedPriceRub: 4000,
+          dueDate: '2026-11-28T15:00:00Z',
+          decorNotes: 'Ягодный венок',
+        },
+        db,
+      );
+
+      expect(created).toBeDefined();
+      expect(created.id).toContain('ord_');
+      expect(created.orderNumber).toBe('#1044');
+      expect(created.clientName).toBe('Марина Иванова');
+      expect(created.agreedPriceRub).toBe(4000);
+      expect(created.depositRequiredRub).toBe(2000);
+      expect(created.status).toBe('confirmed');
+
+      const allOrders = await getOrdersWithInflation(db);
+      expect(allOrders.some((o) => o.order.id === created.id)).toBe(true);
+    });
+
+    it('успешно создает заказ в Web-режиме', async () => {
+      (Platform as { OS: string }).OS = 'web';
+      const created = await createOrder({
+        clientName: 'Олег Смирнов',
+        agreedPriceRub: 1800,
+        dueDate: '2026-11-25T12:00:00Z',
+        isDepositPaid: true,
+      });
+
+      expect(created.clientName).toBe('Олег Смирнов');
+      expect(created.depositRequiredRub).toBe(900);
+      expect(created.depositPaidRub).toBe(900);
+      expect(created.isDepositPaid).toBe(true);
+
+      const webOrders = getWebOrders();
+      expect(webOrders.some((o) => o.id === created.id)).toBe(true);
+    });
+
+    it('выбрасывает ошибку при пустом имени клиента или нулевой цене', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      await expect(
+        createOrder(
+          {
+            clientName: '',
+            agreedPriceRub: 2000,
+            dueDate: '2026-11-25T12:00:00Z',
+          },
+          db,
+        ),
+      ).rejects.toThrow('Укажите имя клиента для оформления заказа');
+
+      await expect(
+        createOrder(
+          {
+            clientName: 'Анна',
+            agreedPriceRub: 0,
+            dueDate: '2026-11-25T12:00:00Z',
+          },
+          db,
+        ),
+      ).rejects.toThrow('Стоимость заказа должна быть больше 0 ₽');
     });
   });
 });

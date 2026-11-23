@@ -11,6 +11,7 @@ import {
   computeOrderInflationImpactFromValues,
   roundCurrency,
 } from '@/core/services/pricing-math';
+import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
 import { asc, eq, isNull } from 'drizzle-orm';
 import { Platform } from 'react-native';
@@ -193,4 +194,129 @@ export async function recordOrderHandover(
     console.error('[orders-repository] Ошибка recordOrderHandover:', err);
     return null;
   }
+}
+
+export interface CreateOrderDto {
+  dessertId?: string | null;
+  dessertTitleSnapshot?: string;
+  cakeWeightKg?: number;
+  clientName: string;
+  clientPhone?: string | null;
+  dueDate: string; // ISO-8601 string или YYYY-MM-DD
+  agreedPriceRub: number;
+  costPriceSnapshotRub?: number;
+  depositRequiredRub?: number;
+  depositPaidRub?: number;
+  isDepositPaid?: boolean;
+  decorNotes?: string | null;
+}
+
+/**
+ * Создает новый заказ в Журнале заказов (VF-011, Screen 4).
+ * Автоматически рассчитывает следующий номер заказа (#1044..), 50% задаток
+ * и фиксирует снимок себестоимости десерта.
+ */
+export async function createOrder(
+  dto: CreateOrderDto,
+  database: AppDatabase = db,
+): Promise<OrderRecord> {
+  const safeClientName = dto.clientName.trim();
+  if (!safeClientName) {
+    throw new Error('Укажите имя клиента для оформления заказа');
+  }
+  if (dto.agreedPriceRub <= 0) {
+    throw new Error('Стоимость заказа должна быть больше 0 ₽');
+  }
+
+  const id = `ord_${generateUUID()}`;
+  const nowIso = dayjs().toISOString();
+  const safeWeight = Math.max(0.1, dto.cakeWeightKg ?? 2.0);
+  const safeAgreedPrice = roundCurrency(dto.agreedPriceRub);
+  const safeCostPrice = roundCurrency(dto.costPriceSnapshotRub ?? safeAgreedPrice * 0.45);
+  const safeDepositRequired = roundCurrency(dto.depositRequiredRub ?? safeAgreedPrice * 0.5);
+  const safeDepositPaid = roundCurrency(
+    dto.depositPaidRub ?? (dto.isDepositPaid ? safeDepositRequired : 0),
+  );
+  const isDepositPaid = safeDepositPaid >= safeDepositRequired;
+  const isFullyPaid = safeDepositPaid >= safeAgreedPrice;
+
+  // Рассчитываем следующий номер заказа (#1044 и т.д.)
+  let nextOrderNumber = '#1041';
+  if (Platform.OS === 'web') {
+    const list = getWebOrders();
+    const existingNumbers = list
+      .map((o) => Number.parseInt(o.orderNumber.replace(/[^\d]/g, ''), 10))
+      .filter((n) => !Number.isNaN(n));
+    const maxNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) : 1040;
+    nextOrderNumber = `#${maxNum + 1}`;
+
+    const newOrder: OrderRecord = {
+      id,
+      orderNumber: nextOrderNumber,
+      userId: 'local_user',
+      clientName: safeClientName,
+      clientPhone: dto.clientPhone?.trim() || null,
+      dessertId: dto.dessertId || null,
+      dessertTitleSnapshot: dto.dessertTitleSnapshot || null,
+      cakeWeightKg: safeWeight,
+      actualWeightKg: null,
+      weightBufferG: 150,
+      dueDate: dayjs(dto.dueDate).toISOString(),
+      status: 'confirmed',
+      agreedPriceRub: safeAgreedPrice,
+      costPriceSnapshotRub: safeCostPrice,
+      depositRequiredRub: safeDepositRequired,
+      depositPaidRub: safeDepositPaid,
+      finalPaymentRub: 0,
+      isDepositPaid,
+      isFullyPaid,
+      decorNotes: dto.decorNotes?.trim() || null,
+      settledAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    const nextList = [newOrder, ...list];
+    persistWebOrders(nextList);
+    return newOrder;
+  }
+
+  // SQLite режим
+  const allOrders = database.select({ orderNumber: orders.orderNumber }).from(orders).all();
+  const existingNumbers = allOrders
+    .map((o) => Number.parseInt(o.orderNumber.replace(/[^\d]/g, ''), 10))
+    .filter((n) => !Number.isNaN(n));
+  const maxNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) : 1040;
+  nextOrderNumber = `#${maxNum + 1}`;
+
+  const newOrder: OrderRecord = {
+    id,
+    orderNumber: nextOrderNumber,
+    userId: 'local_user',
+    clientName: safeClientName,
+    clientPhone: dto.clientPhone?.trim() || null,
+    dessertId: dto.dessertId || null,
+    dessertTitleSnapshot: dto.dessertTitleSnapshot || null,
+    cakeWeightKg: safeWeight,
+    actualWeightKg: null,
+    weightBufferG: 150,
+    dueDate: dayjs(dto.dueDate).toISOString(),
+    status: 'confirmed',
+    agreedPriceRub: safeAgreedPrice,
+    costPriceSnapshotRub: safeCostPrice,
+    depositRequiredRub: safeDepositRequired,
+    depositPaidRub: safeDepositPaid,
+    finalPaymentRub: 0,
+    isDepositPaid,
+    isFullyPaid,
+    decorNotes: dto.decorNotes?.trim() || null,
+    settledAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    deletedAt: null,
+  };
+
+  database.insert(orders).values(newOrder).run();
+  return newOrder;
 }

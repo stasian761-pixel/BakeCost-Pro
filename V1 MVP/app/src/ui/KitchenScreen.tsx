@@ -111,8 +111,8 @@ export const KitchenScreen: React.FC<KitchenScreenProps> = ({
           </View>
         )}
 
-        {/* Адаптивный веб-контейнер: центрирование на широких мониторах без белых полос */}
-        <View className="flex-1 w-full max-w-2xl mx-auto px-4 py-2">{children}</View>
+        {/* Адаптивный контейнер: центрирование на широких мониторах без белых полос */}
+        <View className="flex-1 w-full max-w-2xl mx-auto px-4 py-2" style={{ width: '100%' }}>{children}</View>
       </SafeAreaView>
     </View>
   );

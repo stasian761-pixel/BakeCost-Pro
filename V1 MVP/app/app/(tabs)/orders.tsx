@@ -1,6 +1,12 @@
 import {
+  type CatalogDessertItem,
+  getCatalogDesserts,
+} from '@/core/repositories/desserts-repository';
+import {
+  type CreateOrderDto,
   type OrderRecord,
   type OrderWithInflationView,
+  createOrder,
   getOrdersWithInflation,
   recordOrderHandover,
 } from '@/core/repositories/orders-repository';
@@ -13,12 +19,16 @@ import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   AlertTriangle,
+  Calendar,
+  Check,
   CheckCircle2,
+  Clock,
   Lock,
   Phone,
   Plus,
   Scale,
   Share2,
+  Sparkles,
   TrendingDown,
   X,
 } from 'lucide-react-native';
@@ -77,6 +87,135 @@ export default function OrdersScreen() {
   const [actualWeightInputGrams, setActualWeightInputGrams] = useState<string>('2000');
   const [isSubmittingHandover, setIsSubmittingHandover] = useState<boolean>(false);
   const [isHandedOverSuccess, setIsHandedOverSuccess] = useState<boolean>(false);
+
+  // Модальное окно создания нового заказа (VF-011)
+  const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
+  const [catalogDesserts, setCatalogDesserts] = useState<CatalogDessertItem[]>([]);
+  const [newClientName, setNewClientName] = useState('');
+  const [newClientPhone, setNewClientPhone] = useState('');
+  const [selectedDessertId, setSelectedDessertId] = useState<string | null>(null);
+  const [customDessertTitle, setCustomDessertTitle] = useState('');
+  const [newCakeWeightKg, setNewCakeWeightKg] = useState('2.0');
+  const [newAgreedPriceRub, setNewAgreedPriceRub] = useState('4000');
+  const [newDueDate, setNewDueDate] = useState<string>(() =>
+    dayjs().add(1, 'day').format('YYYY-MM-DD'),
+  );
+  const [newDueTime, setNewDueTime] = useState<string>('15:00');
+  const [isDepositPrepaid, setIsDepositPrepaid] = useState(false);
+  const [newDecorNotes, setNewDecorNotes] = useState('');
+  const [createFormError, setCreateFormError] = useState<string | null>(null);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+
+  const handleOpenCreateModal = useCallback(async (initialDate?: string) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setCreateFormError(null);
+    setNewClientName('');
+    setNewClientPhone('');
+    setSelectedDessertId(null);
+    setCustomDessertTitle('');
+    setNewCakeWeightKg('2.0');
+    setNewAgreedPriceRub('4000');
+    setIsDepositPrepaid(false);
+    setNewDecorNotes('');
+    setNewDueDate(initialDate ?? dayjs().add(1, 'day').format('YYYY-MM-DD'));
+    setNewDueTime('15:00');
+    setIsCreateModalVisible(true);
+
+    try {
+      const desserts = await getCatalogDesserts();
+      setCatalogDesserts(desserts);
+      if (desserts.length > 0) {
+        const first = desserts[0];
+        setSelectedDessertId(first.id);
+        setCustomDessertTitle(first.title);
+        if (first.targetWeightGrams) {
+          setNewCakeWeightKg(String(first.targetWeightGrams / 1000));
+        }
+        if (first.recommendedPriceRub) {
+          setNewAgreedPriceRub(String(Math.round(first.recommendedPriceRub)));
+        }
+      }
+    } catch (e) {
+      console.warn('[OrdersScreen] Ошибка загрузки каталога десертов:', e);
+    }
+  }, []);
+
+  const handleSelectDessert = (item: CatalogDessertItem) => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setSelectedDessertId(item.id);
+    setCustomDessertTitle(item.title);
+    if (item.targetWeightGrams) {
+      setNewCakeWeightKg(String(item.targetWeightGrams / 1000));
+    }
+    if (item.recommendedPriceRub) {
+      setNewAgreedPriceRub(String(Math.round(item.recommendedPriceRub)));
+    }
+  };
+
+  const handleSaveNewOrder = async () => {
+    const trimmedName = newClientName.trim();
+    const trimmedTitle = customDessertTitle.trim();
+    const parsedPrice = parseFloat(newAgreedPriceRub.replace(',', '.'));
+    const parsedWeight = parseFloat(newCakeWeightKg.replace(',', '.'));
+
+    if (!trimmedName) {
+      setCreateFormError('Укажите имя клиента');
+      return;
+    }
+    if (!trimmedTitle) {
+      setCreateFormError('Укажите название торта или выберите десерт');
+      return;
+    }
+    if (isNaN(parsedPrice) || parsedPrice <= 0) {
+      setCreateFormError('Укажите корректную стоимость заказа');
+      return;
+    }
+    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+      setCreateFormError('Укажите вес торта (кг)');
+      return;
+    }
+
+    try {
+      setIsSubmittingOrder(true);
+      setCreateFormError(null);
+
+      const parsedDue = dayjs(`${newDueDate} ${newDueTime}`);
+      const dueDateIso = parsedDue.isValid()
+        ? parsedDue.toISOString()
+        : dayjs().add(1, 'day').hour(15).minute(0).toISOString();
+
+      const created = await createOrder({
+        clientName: trimmedName,
+        clientPhone: newClientPhone.trim() || undefined,
+        dessertId: selectedDessertId ?? undefined,
+        dessertTitleSnapshot: trimmedTitle,
+        cakeWeightKg: parsedWeight,
+        agreedPriceRub: parsedPrice,
+        dueDate: dueDateIso,
+        isDepositPaid: isDepositPrepaid,
+        decorNotes: newDecorNotes.trim() || undefined,
+      });
+
+      if (Platform.OS !== 'web') {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+
+      setIsCreateModalVisible(false);
+      await loadOrders();
+
+      // Переход к смете созданного заказа (VF-005)
+      router.push(`/quote/${created.id}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Не удалось сохранить заказ';
+      setCreateFormError(msg);
+    } finally {
+      setIsSubmittingOrder(false);
+    }
+  };
 
   const handleOpenHandoverModal = (item: OrderWithInflationView) => {
     if (Platform.OS !== 'web') {
@@ -210,7 +349,8 @@ export default function OrdersScreen() {
             </Text>
           </View>
           <Pressable
-            onPress={() => router.push('/(tabs)/calendar')}
+            testID="open-create-order-button"
+            onPress={() => void handleOpenCreateModal()}
             className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
             accessibilityRole="button"
             accessibilityLabel="Новый заказ"
@@ -273,21 +413,32 @@ export default function OrdersScreen() {
               {calendarCells.map((cell) => {
                 const isToday = cell.dayNumber === todayDate;
                 const hasOrder = cell.dayNumber !== null && orderDaysSet.has(cell.dayNumber);
+                const cellDay = cell.dayNumber;
                 return (
-                  <View
+                  <Pressable
                     key={cell.key}
-                    className={`w-10 h-10 rounded-lg items-center justify-center ${
-                      isToday ? 'bg-[#C4552D]' : hasOrder ? 'bg-[#CAE6CF]' : ''
+                    disabled={cellDay === null}
+                    onPress={() => {
+                      if (cellDay !== null) {
+                        const targetDate = dayjs().date(cellDay).format('YYYY-MM-DD');
+                        void handleOpenCreateModal(targetDate);
+                      }
+                    }}
+                    testID={cellDay !== null ? `calendar-day-${cellDay}` : undefined}
+                    className={`w-10 h-10 rounded-lg items-center justify-center active:scale-95 ${
+                      isToday ? 'bg-[#C4552D]' : hasOrder ? 'bg-[#CAE6CF]' : 'bg-[#FAF7F2]'
                     }`}
+                    accessibilityRole={cellDay !== null ? 'button' : undefined}
+                    accessibilityLabel={cellDay !== null ? `Выбрать дату ${cellDay}` : undefined}
                   >
                     <Text
                       className={`text-xs font-semibold ${
                         isToday ? 'text-[#FCFBF9]' : hasOrder ? 'text-[#4E8657]' : 'text-[#34302B]'
                       }`}
                     >
-                      {cell.dayNumber ?? ''}
+                      {cellDay ?? ''}
                     </Text>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -590,6 +741,300 @@ export default function OrdersScreen() {
                 />
               </View>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Модальное окно создания нового заказа (VF-011) */}
+      <Modal
+        visible={isCreateModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsCreateModalVisible(false)}
+      >
+        <View className="flex-1 justify-center items-center bg-[rgba(52,48,43,0.5)] p-4">
+          <View
+            testID="create-order-modal"
+            className="w-full max-w-lg max-h-[90%] rounded-2xl bg-[#FCFBF9] p-5 shadow-xl border border-[rgba(88,80,72,0.15)]"
+          >
+            {/* Header */}
+            <View className="flex-row items-center justify-between pb-3 border-b border-[rgba(88,80,72,0.1)]">
+              <View className="flex-row items-center gap-2">
+                <View className="w-8 h-8 rounded-lg bg-[#C4552D]/15 items-center justify-center">
+                  <Calendar size={18} color="#C4552D" />
+                </View>
+                <Text className="text-base font-bold text-[#34302B] font-display">
+                  Новый заказ (VF-011)
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setIsCreateModalVisible(false)}
+                className="w-10 h-10 rounded-full items-center justify-center bg-[rgba(88,80,72,0.08)] active:scale-90"
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно создания заказа"
+              >
+                <X size={18} color="#7F776E" />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingTop: 14, paddingBottom: 20, gap: 14 }}
+            >
+              {/* Ошибка формы */}
+              {createFormError && (
+                <View
+                  testID="create-order-form-error"
+                  className="bg-[#FFF5EC] border border-[#E8CBB5] p-3 rounded-xl flex-row items-center gap-2"
+                >
+                  <AlertTriangle size={16} color="#C4552D" />
+                  <Text className="text-xs font-semibold text-[#9A3F1F] flex-1">
+                    {createFormError}
+                  </Text>
+                </View>
+              )}
+
+              {/* Имя клиента */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                  Имя клиента *
+                </Text>
+                <TextInput
+                  testID="create-order-client-name"
+                  value={newClientName}
+                  onChangeText={setNewClientName}
+                  placeholder="Например: Дарья Смирнова"
+                  placeholderTextColor="#9CA3AF"
+                  className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                />
+              </View>
+
+              {/* Телефон клиента */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                  Телефон клиента
+                </Text>
+                <TextInput
+                  testID="create-order-client-phone"
+                  value={newClientPhone}
+                  onChangeText={setNewClientPhone}
+                  placeholder="+7 (999) 000-00-00"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="phone-pad"
+                  className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                />
+              </View>
+
+              {/* Выбор десерта из каталога */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1.5">
+                  Торт или десерт *
+                </Text>
+                {catalogDesserts.length > 0 && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    className="flex-row gap-2 mb-2"
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    {catalogDesserts.map((dessert) => {
+                      const isSelected = selectedDessertId === dessert.id;
+                      return (
+                        <Pressable
+                          key={dessert.id}
+                          onPress={() => handleSelectDessert(dessert)}
+                          className={`px-3 py-2 rounded-lg border active:scale-95 ${
+                            isSelected
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.2)]'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              isSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {dessert.title}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+                <TextInput
+                  testID="create-order-dessert-title"
+                  value={customDessertTitle}
+                  onChangeText={(val) => {
+                    setCustomDessertTitle(val);
+                    setSelectedDessertId(null);
+                  }}
+                  placeholder="Название торта (напр. Торт Сникерс)"
+                  placeholderTextColor="#9CA3AF"
+                  className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                />
+              </View>
+
+              {/* Вес и Стоимость */}
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                    Вес (кг) *
+                  </Text>
+                  <TextInput
+                    testID="create-order-cake-weight"
+                    value={newCakeWeightKg}
+                    onChangeText={setNewCakeWeightKg}
+                    placeholder="2.0"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                    Стоимость (₽) *
+                  </Text>
+                  <TextInput
+                    testID="create-order-agreed-price"
+                    value={newAgreedPriceRub}
+                    onChangeText={setNewAgreedPriceRub}
+                    placeholder="4000"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
+                  />
+                </View>
+              </View>
+
+              {/* Задаток превью */}
+              <View className="rounded-xl bg-[#EEF6F0] border border-[#CAE6CF] px-3 py-2 flex-row items-center justify-between">
+                <Text className="text-xs font-semibold text-[#35633D]">
+                  Рекомендуемый задаток (50%):
+                </Text>
+                <Text className="text-xs font-bold text-[#35633D]">
+                  {formatCurrency(
+                    isNaN(parseFloat(newAgreedPriceRub.replace(',', '.')))
+                      ? 0
+                      : Math.round(parseFloat(newAgreedPriceRub.replace(',', '.')) * 0.5),
+                    { decimals: 0 },
+                  )}
+                </Text>
+              </View>
+
+              {/* Дата готовности */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1.5">
+                  Дата и время готовности *
+                </Text>
+                <View className="flex-row gap-2 mb-2">
+                  <Pressable
+                    onPress={() => setNewDueDate(dayjs().format('YYYY-MM-DD'))}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#EEEAE3] active:scale-95"
+                  >
+                    <Text className="text-[11px] font-semibold text-[#34302B]">Сегодня</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setNewDueDate(dayjs().add(1, 'day').format('YYYY-MM-DD'))}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#EEEAE3] active:scale-95"
+                  >
+                    <Text className="text-[11px] font-semibold text-[#34302B]">Завтра</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const saturday = dayjs().day(6).isBefore(dayjs())
+                        ? dayjs().add(1, 'week').day(6)
+                        : dayjs().day(6);
+                      setNewDueDate(saturday.format('YYYY-MM-DD'));
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#EEEAE3] active:scale-95"
+                  >
+                    <Text className="text-[11px] font-semibold text-[#34302B]">Суббота</Text>
+                  </Pressable>
+                </View>
+                <View className="flex-row gap-3">
+                  <View className="flex-[3]">
+                    <TextInput
+                      testID="create-order-due-date"
+                      value={newDueDate}
+                      onChangeText={setNewDueDate}
+                      placeholder="ГГГГ-ММ-ДД"
+                      placeholderTextColor="#9CA3AF"
+                      className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                    />
+                  </View>
+                  <View className="flex-[2]">
+                    <TextInput
+                      testID="create-order-due-time"
+                      value={newDueTime}
+                      onChangeText={setNewDueTime}
+                      placeholder="15:00"
+                      placeholderTextColor="#9CA3AF"
+                      className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                    />
+                  </View>
+                </View>
+                <View className="flex-row gap-2 mt-2">
+                  {['12:00', '15:00', '18:00', '20:00'].map((time) => (
+                    <Pressable
+                      key={time}
+                      onPress={() => setNewDueTime(time)}
+                      className="px-2 py-1 rounded-md bg-[#EEEAE3] active:scale-95"
+                    >
+                      <Text className="text-[11px] font-medium text-[#7F776E]">{time}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              {/* Чекбокс внесенного задатка */}
+              <Pressable
+                testID="create-order-deposit-checkbox"
+                onPress={() => setIsDepositPrepaid(!isDepositPrepaid)}
+                className="flex-row items-center gap-3 p-3 rounded-xl border border-[rgba(88,80,72,0.15)] bg-white active:scale-98 min-h-[48px]"
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isDepositPrepaid }}
+              >
+                <View
+                  className={`w-6 h-6 rounded-md border items-center justify-center ${
+                    isDepositPrepaid
+                      ? 'bg-[#4E8657] border-[#4E8657]'
+                      : 'border-[rgba(88,80,72,0.3)] bg-white'
+                  }`}
+                >
+                  {isDepositPrepaid && <Check size={16} color="#FCFBF9" />}
+                </View>
+                <Text className="text-xs font-semibold text-[#34302B] flex-1">
+                  Задаток 50% уже получен от клиента
+                </Text>
+              </Pressable>
+
+              {/* Примечания и декор */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                  Пожелания по декору и начинке
+                </Text>
+                <TextInput
+                  testID="create-order-decor-notes"
+                  value={newDecorNotes}
+                  onChangeText={setNewDecorNotes}
+                  placeholder="Например: надпись «С днем рождения!», живые ягоды..."
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  numberOfLines={3}
+                  className="min-h-[72px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white p-3 text-sm text-[#34302B]"
+                />
+              </View>
+
+              {/* Кнопка создания */}
+              <KitchenButton
+                testID="save-create-order-button"
+                title="Сохранить и сформировать смету"
+                size="large"
+                variant="primary"
+                loading={isSubmittingOrder}
+                onPress={handleSaveNewOrder}
+              />
+            </ScrollView>
           </View>
         </View>
       </Modal>

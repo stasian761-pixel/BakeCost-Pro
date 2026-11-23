@@ -265,4 +265,106 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
       }),
     );
   });
+
+  it('открывает модалку создания заказа по нажатию на + и сохраняет новый заказ', async () => {
+    const createSpy = vi.spyOn(ordersRepo, 'createOrder').mockResolvedValue({
+      id: 'ord_new_1',
+      userId: 'local_user',
+      orderNumber: '#1044',
+      clientName: 'Мария Иванова',
+      clientPhone: '+79998887766',
+      dessertId: null,
+      dessertTitleSnapshot: 'Торт Сникерс',
+      cakeWeightKg: 2.5,
+      actualWeightKg: null,
+      dueDate: '2026-11-25T15:00:00.000Z',
+      agreedPriceRub: 5000,
+      costPriceSnapshotRub: 2200,
+      depositRequiredRub: 2500,
+      depositPaidRub: 0,
+      isDepositPaid: false,
+      depositPaidAt: null,
+      finalPaymentRub: 0,
+      isFullyPaid: false,
+      settledAt: null,
+      status: 'confirmed',
+      cancellationReason: null,
+      decorNotes: 'Шоколадные подтеки',
+      createdAt: '2026-11-23T10:00:00.000Z',
+      updatedAt: '2026-11-23T10:00:00.000Z',
+      deletedAt: null,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+
+    const openBtn = renderer.root.findByProps({ testID: 'open-create-order-button' });
+    await act(async () => {
+      openBtn.props.onPress();
+    });
+
+    const modal = renderer.root.findByProps({ testID: 'create-order-modal' });
+    expect(modal).toBeDefined();
+
+    // Заполняем поля
+    const nameInput = renderer.root.findByProps({ testID: 'create-order-client-name' });
+    const phoneInput = renderer.root.findByProps({ testID: 'create-order-client-phone' });
+    const titleInput = renderer.root.findByProps({ testID: 'create-order-dessert-title' });
+    const weightInput = renderer.root.findByProps({ testID: 'create-order-cake-weight' });
+    const priceInput = renderer.root.findByProps({ testID: 'create-order-agreed-price' });
+
+    await act(async () => {
+      nameInput.props.onChangeText('Мария Иванова');
+      phoneInput.props.onChangeText('+79998887766');
+      titleInput.props.onChangeText('Торт Сникерс');
+      weightInput.props.onChangeText('2.5');
+      priceInput.props.onChangeText('5000');
+    });
+
+    const saveBtn = renderer.root.findByProps({ testID: 'save-create-order-button' });
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientName: 'Мария Иванова',
+        clientPhone: '+79998887766',
+        dessertTitleSnapshot: 'Торт Сникерс',
+        cakeWeightKg: 2.5,
+        agreedPriceRub: 5000,
+      }),
+    );
+    expect(router.push).toHaveBeenCalledWith('/quote/ord_new_1');
+  });
+
+  it('открывает модалку создания заказа при нажатии на день в календаре', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+
+    // Переключаемся на календарь
+    const calendarTab = renderer.root.findAll(
+      (node) =>
+        node.props.accessibilityRole === 'tab' && extractAllText(node).includes('Календарь'),
+    )[0];
+    await act(async () => {
+      calendarTab.props.onPress();
+    });
+
+    // Нажимаем на день 15
+    const dayBtn = renderer.root.findByProps({ testID: 'calendar-day-15' });
+    await act(async () => {
+      dayBtn.props.onPress();
+    });
+
+    const modal = renderer.root.findByProps({ testID: 'create-order-modal' });
+    expect(modal).toBeDefined();
+
+    const dateInput = renderer.root.findByProps({ testID: 'create-order-due-date' });
+    expect(dateInput.props.value).toContain('-15');
+  });
 });

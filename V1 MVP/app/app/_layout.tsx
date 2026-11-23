@@ -89,8 +89,7 @@ export default function RootLayout() {
         <Stack.Screen
           name="pan-scaler"
           options={{
-            title: 'Пересчет форм',
-            presentation: 'modal',
+            headerShown: false,
           }}
         />
       </Stack>

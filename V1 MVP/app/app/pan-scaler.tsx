@@ -135,7 +135,8 @@ export default function PanScalerModal() {
     <KitchenScreen>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 64 }}
+        style={{ width: '100%' }}
+        contentContainerStyle={{ paddingBottom: 64, width: '100%' }}
       >
         {/* Заголовок модального окна */}
         <View className="flex-row items-center justify-between mb-3 pt-1">

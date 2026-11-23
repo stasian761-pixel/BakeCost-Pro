@@ -466,7 +466,8 @@ export default function QuoteScreen() {
   };
 
   const screenWidth = Dimensions.get?.('window')?.width ?? 360;
-  const previewWidth = screenWidth > 600 ? 540 : Math.max(330, screenWidth - 16);
+  const availableWidth = screenWidth > 600 ? 540 : Math.min(screenWidth - 32, 540);
+  const previewWidth = Math.max(280, availableWidth);
   const previewScale = previewWidth / 1080;
   const previewHeight = Math.round(previewWidth * (1350 / 1080));
   const previewOffsetX = -((1080 * (1 - previewScale)) / 2);
@@ -591,7 +592,7 @@ export default function QuoteScreen() {
         </KitchenCard>
 
         {/* Переключатель тем оформления графической сметы */}
-        <View className="flex-row items-center justify-between mb-3 px-1">
+        <View className="flex-row flex-wrap items-center justify-between gap-y-2 mb-3 px-1">
           <Text className="text-xs uppercase font-semibold text-kitchen-textSecondary">
             Оформление сметы Max (4:5)
           </Text>
@@ -611,6 +612,8 @@ export default function QuoteScreen() {
               <Pressable
                 testID="theme-toggle-light"
                 onPress={() => setCardTheme('light')}
+                accessibilityRole="button"
+                accessibilityLabel="Светлая тема сметы"
                 className={`px-3 py-1.5 rounded-lg ${cardTheme === 'light' ? 'bg-white shadow-xs' : ''}`}
               >
                 <Text
@@ -624,6 +627,8 @@ export default function QuoteScreen() {
               <Pressable
                 testID="theme-toggle-dark"
                 onPress={() => setCardTheme('dark')}
+                accessibilityRole="button"
+                accessibilityLabel="Темная тема сметы"
                 className={`px-3 py-1.5 rounded-lg ${cardTheme === 'dark' ? 'bg-[#292524] shadow-xs' : ''}`}
               >
                 <Text
