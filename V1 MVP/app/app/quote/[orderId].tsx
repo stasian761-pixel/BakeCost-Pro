@@ -145,10 +145,13 @@ const SUPPORTED_BANKS = [
     name: 'ВТБ Онлайн',
     packages: ['ru.vtb24.mobilebanking.android', 'ru.vtb.mobile'],
     schemes: [
+      'bank110000000005://qr.nspk.ru',
+      'bank110000000005://',
       'bank100000000005://qr.nspk.ru',
+      'bank100000000005://',
       'vtb://',
       'vtb24://',
-      'bank100000000005://',
+      'vtb-online://',
     ],
     webUrl: 'https://online.vtb.ru/',
     iconBg: '#0A2896',
@@ -158,7 +161,7 @@ const SUPPORTED_BANKS = [
   {
     name: 'Приложение СБПэй',
     packages: ['ru.nspk.sbpay'],
-    schemes: ['sbpay://'],
+    schemes: ['sbpay://', 'bank100000000000://qr.nspk.ru', 'bank100000000000://'],
     webUrl: 'https://sbp.nspk.ru/sbpay/',
     iconBg: '#6C38CC',
     iconText: '⚡',

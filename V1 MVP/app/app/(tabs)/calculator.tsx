@@ -156,7 +156,12 @@ export default function CalculatorScreen() {
 
   // 4. Состояние симулятора маржи и налогов (VF-006)
   const [targetMarginPct, setTargetMarginPct] = useState<number>(50.0);
+  const [displayMarginPct, setDisplayMarginPct] = useState<number>(50.0);
   const [taxMode, setTaxMode] = useState<'b2c' | 'b2b' | 'none'>(resolveTaxMode(defaultNpdRate));
+
+  useEffect(() => {
+    setDisplayMarginPct(targetMarginPct);
+  }, [targetMarginPct]);
 
   const applyDessertDetails = useCallback(
     (details: DessertDetailsView, presetsList: readonly PackagingBundlePreset[]) => {
@@ -1140,14 +1145,44 @@ export default function CalculatorScreen() {
                 Целевая маржа и налог НПД
               </Text>
             </View>
-            <View className="rounded-full bg-[#4E8657]/15 px-2.5 py-0.5 border border-[#4E8657]/30">
-              <Text className="text-xs font-bold text-[#4E8657] font-display">
-                {Math.round(targetMarginPct)}%
-              </Text>
+            <View className="flex-row items-center gap-1.5">
+              <Pressable
+                testID="margin-decrement-btn"
+                onPress={() => {
+                  const next = Math.max(20, Math.round(displayMarginPct) - 1);
+                  setDisplayMarginPct(next);
+                  setTargetMarginPct(next);
+                  triggerHaptic();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Уменьшить маржу на 1%"
+                className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              >
+                <Minus size={14} color="#34302B" />
+              </Pressable>
+              <View className="rounded-full bg-[#4E8657]/15 px-2.5 py-0.5 border border-[#4E8657]/30 min-w-[46px] items-center">
+                <Text testID="margin-badge" className="text-xs font-bold text-[#4E8657] font-display">
+                  {Math.round(displayMarginPct)}%
+                </Text>
+              </View>
+              <Pressable
+                testID="margin-increment-btn"
+                onPress={() => {
+                  const next = Math.min(80, Math.round(displayMarginPct) + 1);
+                  setDisplayMarginPct(next);
+                  setTargetMarginPct(next);
+                  triggerHaptic();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Увеличить маржу на 1%"
+                className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              >
+                <Plus size={14} color="#34302B" />
+              </Pressable>
             </View>
           </View>
 
-          {/* Слайдер целевой маржи (30% .. 70%) */}
+          {/* Слайдер целевой маржи (20% .. 80%) */}
           <View className="mb-4">
             <View className="flex-row justify-between items-center mb-1">
               <Text className="text-xs font-medium text-[#7F776E] font-sans">
@@ -1156,12 +1191,18 @@ export default function CalculatorScreen() {
               <Text className="text-xs text-[#7F776E] font-sans">Рекомендовано: 40%–60%</Text>
             </View>
             <Slider
-              minimumValue={30}
-              maximumValue={70}
+              testID="margin-slider"
+              minimumValue={20}
+              maximumValue={80}
               step={1}
               value={targetMarginPct}
               onValueChange={(val) => {
-                setTargetMarginPct(val);
+                setDisplayMarginPct(Math.round(val));
+              }}
+              onSlidingComplete={(val) => {
+                const rounded = Math.round(val);
+                setDisplayMarginPct(rounded);
+                setTargetMarginPct(rounded);
                 triggerHaptic();
               }}
               minimumTrackTintColor="#4E8657"
