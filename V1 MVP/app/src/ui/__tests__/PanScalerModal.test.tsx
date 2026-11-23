@@ -38,7 +38,7 @@ describe('PanScalerModal (Screen 5.1: Экспресс-скейлер форм P
     const fullText = extractText(root);
 
     expect(fullText).toContain('Пересчет формы');
-    expect(fullText).toContain('Экспресс-скейлер форм (VF-008)');
+    expect(fullText).toContain('Экспресс-скейлер форм');
     expect(fullText).toContain('16 см');
     expect(fullText).toContain('22 см');
     expect(fullText).toContain('×1.89 (+89%)');

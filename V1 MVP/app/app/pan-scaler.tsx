@@ -159,7 +159,7 @@ export default function PanScalerModal() {
 
           <View className="flex-1 px-3">
             <Text className="text-[11px] font-semibold text-[#C4552D] uppercase tracking-wider font-display">
-              Экспресс-скейлер форм (VF-008)
+              Экспресс-скейлер форм
             </Text>
             <Text className="text-xl font-bold text-[#34302B] font-display">Пересчет формы</Text>
           </View>
@@ -168,7 +168,10 @@ export default function PanScalerModal() {
         {/* 1. Блок исходной формы (D₁) */}
         <KitchenCard className="mb-4 bg-white/85 shadow-sm border border-[rgba(88,80,72,0.1)]">
           <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-xs font-bold text-[#7F776E] uppercase tracking-wide font-display">
+            <Text
+              className="text-xs font-bold text-[#7F776E] uppercase tracking-wide font-display flex-1 mr-2"
+              numberOfLines={1}
+            >
               Исходная форма (D₁ — базовый рецепт)
             </Text>
             <View className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 border border-[rgba(88,80,72,0.12)]">
@@ -271,10 +274,13 @@ export default function PanScalerModal() {
         {/* 2. Блок целевой формы (D₂) */}
         <KitchenCard className="mb-4 bg-white/85 shadow-sm border border-[rgba(88,80,72,0.1)]">
           <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-xs font-bold text-[#7F776E] uppercase tracking-wide font-display">
+            <Text
+              className="text-xs font-bold text-[#7F776E] uppercase tracking-wide font-display flex-1 mr-2"
+              numberOfLines={1}
+            >
               Целевая форма (D₂ — на какую пересчитать)
             </Text>
-            <View className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 border border-[rgba(88,80,72,0.12)]">
+            <View className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 border border-[rgba(88,80,72,0.12)] shrink-0">
               <Text className="text-xs font-bold text-[#526D4E] font-display">
                 {targetD}
                 {NBSP}см
@@ -377,18 +383,23 @@ export default function PanScalerModal() {
         {/* 3. Карточка коэффициента масштабирования */}
         <KitchenCard className="mb-4 bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)]">
           <View className="flex-row items-center justify-between mb-1">
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-2 flex-1 mr-2">
               <Zap size={20} color="#C4552D" />
-              <Text className="text-sm font-bold text-[#34302B] uppercase font-display">
+              <Text
+                className="text-sm font-bold text-[#34302B] uppercase font-display flex-1"
+                numberOfLines={2}
+              >
                 Коэффициент K (площадь форм)
               </Text>
             </View>
-            <Text
-              testID="pan-scaler-ratio-badge"
-              className="text-2xl font-black text-[#C4552D] font-display"
-            >
-              {summary.displayRatioText}
-            </Text>
+            <View className="shrink-0" style={{ flexShrink: 0 }}>
+              <Text
+                testID="pan-scaler-ratio-badge"
+                className="text-2xl font-black text-[#C4552D] font-display"
+              >
+                {summary.displayRatioText}
+              </Text>
+            </View>
           </View>
 
           <View className="h-[1px] bg-[rgba(88,80,72,0.1)] my-2" />

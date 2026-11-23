@@ -96,6 +96,7 @@ describe('KitchenLossSliders (VF-004: Кулинарные потери и пр�
     );
     await act(async () => {
       bakeSlider.props.onValueChange(15);
+      bakeSlider.props.onSlidingComplete(15);
     });
 
     expect(onBakeLossChange).toHaveBeenCalledWith(15);

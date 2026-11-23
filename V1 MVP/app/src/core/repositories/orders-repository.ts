@@ -320,3 +320,124 @@ export async function createOrder(
   database.insert(orders).values(newOrder).run();
   return newOrder;
 }
+
+export interface UpdateOrderDto {
+  clientName?: string;
+  clientPhone?: string | null;
+  dessertId?: string | null;
+  dessertTitleSnapshot?: string | null;
+  cakeWeightKg?: number;
+  dueDate?: string;
+  agreedPriceRub?: number;
+  costPriceSnapshotRub?: number;
+  depositRequiredRub?: number;
+  depositPaidRub?: number;
+  isDepositPaid?: boolean;
+  decorNotes?: string | null;
+  status?: OrderRecord['status'];
+}
+
+/**
+ * Обновляет существующий заказ в Журнале заказов.
+ */
+export async function updateOrder(
+  id: string,
+  dto: UpdateOrderDto,
+  database: AppDatabase = db,
+): Promise<OrderRecord> {
+  const nowIso = dayjs().toISOString();
+
+  if (Platform.OS === 'web') {
+    const list = getWebOrders();
+    const index = list.findIndex((o) => o.id === id);
+    if (index === -1) {
+      throw new Error(`Заказ с ID "${id}" не найден`);
+    }
+
+    const current = list[index];
+    const agreedPrice =
+      dto.agreedPriceRub !== undefined ? roundCurrency(dto.agreedPriceRub) : current.agreedPriceRub;
+    const depositRequired =
+      dto.depositRequiredRub !== undefined
+        ? roundCurrency(dto.depositRequiredRub)
+        : current.depositRequiredRub;
+    const depositPaid =
+      dto.depositPaidRub !== undefined ? roundCurrency(dto.depositPaidRub) : current.depositPaidRub;
+
+    const updated: OrderRecord = {
+      ...current,
+      clientName: dto.clientName !== undefined ? dto.clientName.trim() : current.clientName,
+      clientPhone:
+        dto.clientPhone !== undefined ? dto.clientPhone?.trim() || null : current.clientPhone,
+      dessertId: dto.dessertId !== undefined ? dto.dessertId : current.dessertId,
+      dessertTitleSnapshot:
+        dto.dessertTitleSnapshot !== undefined
+          ? dto.dessertTitleSnapshot
+          : current.dessertTitleSnapshot,
+      cakeWeightKg:
+        dto.cakeWeightKg !== undefined ? Math.max(0.1, dto.cakeWeightKg) : current.cakeWeightKg,
+      dueDate: dto.dueDate !== undefined ? dayjs(dto.dueDate).toISOString() : current.dueDate,
+      agreedPriceRub: agreedPrice,
+      costPriceSnapshotRub:
+        dto.costPriceSnapshotRub !== undefined
+          ? roundCurrency(dto.costPriceSnapshotRub)
+          : current.costPriceSnapshotRub,
+      depositRequiredRub: depositRequired,
+      depositPaidRub: depositPaid,
+      isDepositPaid:
+        dto.isDepositPaid !== undefined ? dto.isDepositPaid : depositPaid >= depositRequired,
+      isFullyPaid: depositPaid >= agreedPrice,
+      decorNotes:
+        dto.decorNotes !== undefined ? dto.decorNotes?.trim() || null : current.decorNotes,
+      status: dto.status ?? current.status,
+      updatedAt: nowIso,
+    };
+
+    list[index] = updated;
+    persistWebOrders(list);
+    return updated;
+  }
+
+  const existing = database.select().from(orders).where(eq(orders.id, id)).get();
+  if (!existing) {
+    throw new Error(`Заказ с ID "${id}" не найден`);
+  }
+
+  const agreedPrice =
+    dto.agreedPriceRub !== undefined ? roundCurrency(dto.agreedPriceRub) : existing.agreedPriceRub;
+  const depositRequired =
+    dto.depositRequiredRub !== undefined
+      ? roundCurrency(dto.depositRequiredRub)
+      : existing.depositRequiredRub;
+  const depositPaid =
+    dto.depositPaidRub !== undefined ? roundCurrency(dto.depositPaidRub) : existing.depositPaidRub;
+
+  const updateFields: Partial<OrderRecord> = {
+    updatedAt: nowIso,
+  };
+
+  if (dto.clientName !== undefined) updateFields.clientName = dto.clientName.trim();
+  if (dto.clientPhone !== undefined) updateFields.clientPhone = dto.clientPhone?.trim() || null;
+  if (dto.dessertId !== undefined) updateFields.dessertId = dto.dessertId;
+  if (dto.dessertTitleSnapshot !== undefined)
+    updateFields.dessertTitleSnapshot = dto.dessertTitleSnapshot;
+  if (dto.cakeWeightKg !== undefined) updateFields.cakeWeightKg = Math.max(0.1, dto.cakeWeightKg);
+  if (dto.dueDate !== undefined) updateFields.dueDate = dayjs(dto.dueDate).toISOString();
+  if (dto.agreedPriceRub !== undefined) updateFields.agreedPriceRub = agreedPrice;
+  if (dto.costPriceSnapshotRub !== undefined)
+    updateFields.costPriceSnapshotRub = roundCurrency(dto.costPriceSnapshotRub);
+  if (dto.depositRequiredRub !== undefined) updateFields.depositRequiredRub = depositRequired;
+  if (dto.depositPaidRub !== undefined) {
+    updateFields.depositPaidRub = depositPaid;
+    updateFields.isDepositPaid = depositPaid >= depositRequired;
+    updateFields.isFullyPaid = depositPaid >= agreedPrice;
+  }
+  if (dto.isDepositPaid !== undefined) updateFields.isDepositPaid = dto.isDepositPaid;
+  if (dto.decorNotes !== undefined) updateFields.decorNotes = dto.decorNotes?.trim() || null;
+  if (dto.status !== undefined) updateFields.status = dto.status;
+
+  database.update(orders).set(updateFields).where(eq(orders.id, id)).run();
+
+  const refreshed = database.select().from(orders).where(eq(orders.id, id)).get();
+  return refreshed ?? ({ ...existing, ...updateFields } as OrderRecord);
+}

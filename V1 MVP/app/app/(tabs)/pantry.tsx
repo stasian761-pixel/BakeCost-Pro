@@ -268,7 +268,8 @@ export default function PantryScreen() {
       await loadData();
     } catch (error) {
       console.error('[Pantry] Ошибка создания ингредиента:', error);
-      setFormError('Не удалось сохранить ингредиент');
+      const message = error instanceof Error ? error.message : 'Не удалось сохранить ингредиент';
+      setFormError(message);
     } finally {
       setIsCreating(false);
     }

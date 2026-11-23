@@ -14,7 +14,12 @@ import { updateWebIngredientPriceAndCascade } from '@/core/services/web-cascadin
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInMemorySqliteAppDb } from '../../../test/sqlite-test-helper';
-import { createOrder, getOrdersWithInflation, recordOrderHandover } from '../orders-repository';
+import {
+  createOrder,
+  getOrdersWithInflation,
+  recordOrderHandover,
+  updateOrder,
+} from '../orders-repository';
 
 describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
   const originalOs = Platform.OS;
@@ -294,6 +299,53 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
           db,
         ),
       ).rejects.toThrow('Стоимость заказа должна быть больше 0 ₽');
+    });
+  });
+
+  describe('updateOrder', () => {
+    it('обновляет заказ в SQLite', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      await seedStarterCatalog(db);
+
+      const created = await createOrder(
+        {
+          clientName: 'Ирина',
+          agreedPriceRub: 5000,
+          dueDate: '2026-11-25T15:00:00Z',
+        },
+        db,
+      );
+
+      const updated = await updateOrder(
+        created.id,
+        {
+          clientName: 'Ирина Петрова',
+          agreedPriceRub: 5500,
+          decorNotes: 'Свежая клубника',
+        },
+        db,
+      );
+
+      expect(updated.clientName).toBe('Ирина Петрова');
+      expect(updated.agreedPriceRub).toBe(5500);
+      expect(updated.decorNotes).toBe('Свежая клубника');
+    });
+
+    it('обновляет заказ в Web режиме', async () => {
+      (Platform as { OS: string }).OS = 'web';
+      const created = await createOrder({
+        clientName: 'Михаил',
+        agreedPriceRub: 3500,
+        dueDate: '2026-11-26T12:00:00Z',
+      });
+
+      const updated = await updateOrder(created.id, {
+        clientName: 'Михаил С.',
+        agreedPriceRub: 4000,
+      });
+
+      expect(updated.clientName).toBe('Михаил С.');
+      expect(updated.agreedPriceRub).toBe(4000);
     });
   });
 });

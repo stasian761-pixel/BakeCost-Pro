@@ -147,6 +147,13 @@ export const Dimensions = {
   removeEventListener: () => {},
 };
 
+export const useWindowDimensions = () => ({
+  width: 390,
+  height: 844,
+  scale: 3,
+  fontScale: 1,
+});
+
 export const Share = {
   share: (
     content: { title?: string; message: string; url?: string },
@@ -172,5 +179,6 @@ export default {
   Linking,
   Alert,
   Dimensions,
+  useWindowDimensions,
   Share,
 };

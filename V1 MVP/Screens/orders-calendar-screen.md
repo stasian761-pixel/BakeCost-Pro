@@ -71,15 +71,26 @@ It provides:
 ## 3. Quick Order Modal Workflow
 
 Tapping button `[ + Новый ]` opens a streamlined order creation modal:
-* Selection of dessert from catalog (auto-populating price and baseline weight);
-* Due date and pickup time (intuitive native Date/Time Picker);
-* Client name and phone number (with option to pick natively from device contacts);
+* Quick dessert template cards from catalog (with name, flavor/filling description, base weight, and price) — 1 tap auto-populates cake title, weight, price, and decor notes;
+* Due date and pickup time (with quick presets «Сегодня», «Завтра», «Суббота», time slots, and native date picker);
+* Client name and phone number;
 * Order total and automated calculation of 50% deposit amount;
-* Action button: **`[ Сохранить и сформировать смету с QR СБП ]`** ➔ navigates to [Screen 5.2](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md).
+* Action buttons:
+  - **`[ Сохранить и сформировать смету с QR СБП ]`** ➔ navigates to [Screen 5.2](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md);
+  - **`[ Редактировать ]`** ➔ allows modifying an existing order directly from its card;
+  - **`[ В калькулятор ]`** ➔ opens the dessert in the calculator for custom recipe and cost adjustments.
 
 ---
 
-## 4. Technical Stack Integration
+## 4. Calendar View Architecture
+
+* **Strict 7-Day Grid:** Built with fixed 7-column rows (`width: 14.28%`) eliminating wrapping and layout distortion on all screen densities.
+* **Month Navigation:** Header with `<` (Previous Month), `>` (Next Month), and `[ Сегодня ]` button for fast return to current reality. Current month and year auto-detected dynamically via `dayjs`.
+* **Indicator Badges:** Days with active orders display badge counters indicating order volume.
+
+---
+
+## 5. Technical Stack Integration
 
 * **Chronology Engine:** Built on [`dayjs`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (`ru` locale) with `isToday` and `isTomorrow` plugins for real-time section grouping.
 * **Direct Communication:** Client phone dialing (`tel:`) and chat initiation (`whatsapp://send`) execute via [`expo-linking`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) in 1 tap without intermediate copy-paste steps.

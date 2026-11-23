@@ -26,6 +26,7 @@ import {
   Package,
   Phone,
   QrCode,
+  Store,
   Users,
   X,
 } from 'lucide-react-native';
@@ -60,6 +61,7 @@ function SettingsRow({ icon, name, value, onPress, isLast = false }: SettingsRow
 }
 
 type EditModalType =
+  | 'bakeryName'
   | 'hourlyRate'
   | 'taxRate'
   | 'overhead'
@@ -96,7 +98,8 @@ export default function SettingsScreen() {
 
   const openModal = (type: EditModalType) => {
     setActiveModal(type);
-    if (type === 'hourlyRate') setInputValue(String(hourlyRate));
+    if (type === 'bakeryName') setInputValue(bakeryName);
+    else if (type === 'hourlyRate') setInputValue(String(hourlyRate));
     else if (type === 'taxRate') setInputValue(String(taxRate));
     else if (type === 'overhead') setInputValue(String(overhead));
     else if (type === 'packaging') setInputValue(String(packagingCost));
@@ -115,7 +118,16 @@ export default function SettingsScreen() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      if (
+      if (activeModal === 'bakeryName') {
+        const trimmed = inputValue.trim();
+        if (!trimmed) {
+          Alert.alert('Ошибка ввода', 'Пожалуйста, укажите название кондитерской.');
+          setIsSaving(false);
+          return;
+        }
+        await updateBakerySettings({ bakeryName: trimmed });
+        showToast(`Название кондитерской сохранено: ${trimmed}`);
+      } else if (
         activeModal === 'hourlyRate' ||
         activeModal === 'taxRate' ||
         activeModal === 'overhead' ||
@@ -278,10 +290,26 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* SBP Payment Group (VF-010) */}
+        {/* Branding Group */}
+        <View className="mt-3">
+          <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
+            Брендинг кондитерской
+          </Text>
+          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
+            <SettingsRow
+              icon={<Store size={20} color="#C4552D" />}
+              name="Название кондитерской"
+              value={bakeryName}
+              isLast
+              onPress={() => openModal('bakeryName')}
+            />
+          </View>
+        </View>
+
+        {/* SBP Payment Group */}
         <View className="mt-5">
           <Text className="font-display text-sm font-semibold text-[#34302B] mb-2 px-1">
-            Реквизиты СБП и задатка (VF-010)
+            Реквизиты СБП и задатка
           </Text>
           <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 shadow-sm overflow-hidden">
             <SettingsRow
@@ -363,6 +391,7 @@ export default function SettingsScreen() {
             <View className="flex-row items-center justify-between pb-3 border-b border-[rgba(88,80,72,0.1)]">
               <View className="flex-1 mr-2">
                 <Text className="font-display text-base font-bold text-[#34302B]">
+                  {activeModal === 'bakeryName' && 'Название кондитерской'}
                   {activeModal === 'hourlyRate' && 'Стоимость часа работы'}
                   {activeModal === 'taxRate' && 'Ставка налога НПД'}
                   {activeModal === 'overhead' && 'Накладные расходы цеха'}
@@ -373,7 +402,9 @@ export default function SettingsScreen() {
                   {activeModal === 'bankAccount' && 'Расчетный счет (ИП)'}
                 </Text>
                 <Text className="text-xs text-[#7F776E] mt-0.5">
-                  Базовые параметры расчета себестоимости
+                  {activeModal === 'bakeryName'
+                    ? 'Отображается в шапке смет и счетах клиентов'
+                    : 'Базовые параметры расчета себестоимости'}
                 </Text>
               </View>
               <Pressable
@@ -387,6 +418,7 @@ export default function SettingsScreen() {
             {/* Input Form */}
             <View className="my-4">
               <Text className="text-xs font-semibold text-[#7F776E] mb-1.5">
+                {activeModal === 'bakeryName' && 'Бренд кондитера (например, Торты от Анны):'}
                 {activeModal === 'hourlyRate' && 'Ставка кондитера (₽/час):'}
                 {activeModal === 'taxRate' && 'Ставка налога (%):'}
                 {activeModal === 'overhead' && 'Коммуналка и амортизация (%):'}
@@ -404,7 +436,9 @@ export default function SettingsScreen() {
                     ? 'phone-pad'
                     : activeModal === 'bankAccount'
                       ? 'numeric'
-                      : activeModal === 'sbpBankName' || activeModal === 'sbpRecipientName'
+                      : activeModal === 'sbpBankName' ||
+                          activeModal === 'sbpRecipientName' ||
+                          activeModal === 'bakeryName'
                         ? 'default'
                         : 'numeric'
                 }

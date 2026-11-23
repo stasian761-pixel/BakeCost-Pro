@@ -87,9 +87,8 @@ export function copyTextSafely(text: string): boolean {
 const SUPPORTED_BANKS = [
   {
     name: 'Альфа-Банк',
-    schemes: ['alfabank://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=ru.alfabank.mobile.android;end',
+    packages: ['ru.alfabank.oal', 'ru.alfabank.mobile.android'],
+    schemes: ['bank100000000008://', 'alfabank://'],
     webUrl: 'https://web.alfabank.ru/',
     iconBg: '#EF3124',
     iconText: 'А',
@@ -97,39 +96,35 @@ const SUPPORTED_BANKS = [
   },
   {
     name: 'Сбербанк',
-    schemes: ['sberbankonline://', 'sberbank://', 'sbol://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=ru.sberbankmobile;end',
+    packages: ['ru.sberbankmobile', 'ru.sberbank.sbol'],
+    schemes: ['bank100000000111://', 'sberbankonline://', 'sberbank://', 'sbol://'],
     webUrl: 'https://web.sberbank.ru/',
     iconBg: '#21A038',
     iconText: '✓',
     textColor: '#FFFFFF',
   },
   {
-    name: 'Райффайзен',
-    schemes: ['rconnect://', 'raiffeisen://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=ru.raiffeisennews;end',
-    webUrl: 'https://online.raiffeisen.ru/',
-    iconBg: '#FFED00',
-    iconText: '✕',
-    textColor: '#34302B',
-  },
-  {
     name: 'Тинькофф (Т-Банк)',
-    schemes: ['tbank://', 'tinkoffbank://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.idamob.tinkoff.android;end',
+    packages: ['com.idamob.tinkoff.android', 'ru.tbank.mobile'],
+    schemes: ['bank100000000004://', 'tbank://', 'tinkoffbank://'],
     webUrl: 'https://www.tbank.ru/mybank/',
     iconBg: '#FFDD2D',
     iconText: 'Т',
     textColor: '#34302B',
   },
   {
+    name: 'Райффайзен',
+    packages: ['ru.raiffeisennews'],
+    schemes: ['bank100000000007://', 'rconnect://', 'raiffeisen://'],
+    webUrl: 'https://online.raiffeisen.ru/',
+    iconBg: '#FFED00',
+    iconText: '✕',
+    textColor: '#34302B',
+  },
+  {
     name: 'ВТБ Онлайн',
-    schemes: ['vtb://', 'vtb24://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=ru.vtb24.mobilebanking.android;end',
+    packages: ['ru.vtb24.mobilebanking.android', 'ru.vtb.mobile'],
+    schemes: ['bank100000000005://', 'vtb://', 'vtb24://'],
     webUrl: 'https://online.vtb.ru/',
     iconBg: '#0A2896',
     iconText: 'В',
@@ -137,9 +132,8 @@ const SUPPORTED_BANKS = [
   },
   {
     name: 'Приложение СБПэй',
+    packages: ['ru.nspk.sbpay'],
     schemes: ['sbpay://'],
-    androidIntent:
-      'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=ru.nspk.sbpay;end',
     webUrl: 'https://sbp.nspk.ru/sbpay/',
     iconBg: '#6C38CC',
     iconText: '⚡',
@@ -404,17 +398,21 @@ export default function QuoteScreen() {
       void (async () => {
         let opened = false;
 
-        // 1. На Android в первую очередь запускаем приложение через нативный Intent пакета
-        if (Platform.OS === 'android' && bank.androidIntent) {
-          try {
-            await Linking.openURL(bank.androidIntent);
-            opened = true;
-          } catch {
-            // Intent отклонен (приложение не установлено по данному имени пакета)
+        // 1. На Android пробуем все возможные пакеты банка (включая RuStore и Google Play)
+        if (Platform.OS === 'android' && bank.packages) {
+          for (const pkg of bank.packages) {
+            try {
+              const intentUri = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pkg};end`;
+              await Linking.openURL(intentUri);
+              opened = true;
+              break;
+            } catch {
+              // try next package
+            }
           }
         }
 
-        // 2. Пробуем прямые URL-схемы банка (alfabank://, sberbankonline://, tbank:// и т.д.)
+        // 2. Пробуем прямые URL-схемы банка и СБП (bank100000000008://, alfabank:// и т.д.)
         if (!opened) {
           for (const s of bank.schemes) {
             try {
@@ -427,9 +425,22 @@ export default function QuoteScreen() {
           }
         }
 
-        // 3. Только если приложение не установлено на устройстве — открываем веб-клиент
+        // 3. Если приложение не удалось запустить: НЕ открываем браузер принудительно (из-за проблем с сертификатами Минцифры в Chrome)!
         if (!opened) {
-          await Linking.openURL(bank.webUrl).catch(() => {});
+          Alert.alert(
+            `Перевод через ${bank.name}`,
+            `Приложение «${bank.name}» не удалось запустить автоматически.\n\nНомер телефона получателя ${phone} уже скопирован в ваш буфер обмена!\n\nОткройте приложение банка на телефоне и вставьте номер в перевод СБП.`,
+            [
+              { text: 'Понятно', style: 'default' },
+              {
+                text: 'Открыть в браузере',
+                style: 'cancel',
+                onPress: () => {
+                  Linking.openURL(bank.webUrl).catch(() => {});
+                },
+              },
+            ],
+          );
         }
 
         setTimeout(() => {
@@ -447,7 +458,8 @@ export default function QuoteScreen() {
     if (typeof window !== 'undefined') {
       if (isAndroid) {
         try {
-          window.location.href = bank.androidIntent;
+          const pkg = bank.packages?.[0] || '';
+          window.location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pkg};end`;
         } catch {
           try {
             window.location.href = bank.schemes[0];

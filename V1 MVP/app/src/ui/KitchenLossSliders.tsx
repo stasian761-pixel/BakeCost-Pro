@@ -9,7 +9,7 @@ import { NBSP, withNonBreakingRuble } from '@/utils/currency';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
 import { Flame } from 'lucide-react-native';
-import type React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 export interface KitchenLossSlidersProps {
@@ -52,6 +52,23 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
   onSelectCategoryPreset,
   testID = 'kitchen-loss-sliders',
 }) => {
+  const [localBakeLoss, setLocalBakeLoss] = useState(bakeLossPct);
+  const [localTrimLoss, setLocalTrimLoss] = useState(trimLossPct);
+  const isDraggingBakeRef = useRef(false);
+  const isDraggingTrimRef = useRef(false);
+
+  useEffect(() => {
+    if (!isDraggingBakeRef.current) {
+      setLocalBakeLoss(bakeLossPct);
+    }
+  }, [bakeLossPct]);
+
+  useEffect(() => {
+    if (!isDraggingTrimRef.current) {
+      setLocalTrimLoss(trimLossPct);
+    }
+  }, [trimLossPct]);
+
   const triggerHaptic = () => {
     if (Platform.OS !== 'web') {
       try {
@@ -63,13 +80,15 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
   };
 
   const lossResult = computeCulinaryLosses(rawCostRub, rawBatchWeightGrams, {
-    bakeLossPct,
-    trimLossPct,
+    bakeLossPct: localBakeLoss,
+    trimLossPct: localTrimLoss,
   });
 
   const handlePresetPress = (targetCategory: SubRecipeCategory) => {
     triggerHaptic();
     const presetConfig = getDefaultLossConfigForCategory(targetCategory);
+    setLocalBakeLoss(presetConfig.bakeLossPct);
+    setLocalTrimLoss(presetConfig.trimLossPct);
     if (onSelectCategoryPreset) {
       onSelectCategoryPreset(targetCategory, presetConfig);
       return;
@@ -132,16 +151,25 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
           <Text className="text-xs font-medium text-[#7F776E] font-sans">
             Упёк в печи (влагопотери)
           </Text>
-          <Text className="text-sm font-bold text-[#34302B] font-display">{bakeLossPct}%</Text>
+          <Text className="text-sm font-bold text-[#34302B] font-display">{localBakeLoss}%</Text>
         </View>
         <View className="min-h-[48px] justify-center">
           <Slider
             minimumValue={0}
             maximumValue={30}
             step={1}
-            value={bakeLossPct}
+            value={localBakeLoss}
+            onSlidingStart={() => {
+              isDraggingBakeRef.current = true;
+            }}
             onValueChange={(val) => {
-              onBakeLossChange(val);
+              setLocalBakeLoss(Math.round(val));
+            }}
+            onSlidingComplete={(val) => {
+              isDraggingBakeRef.current = false;
+              const rounded = Math.round(val);
+              setLocalBakeLoss(rounded);
+              onBakeLossChange(rounded);
               triggerHaptic();
             }}
             minimumTrackTintColor="#C4552D"
@@ -159,16 +187,25 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
           <Text className="text-xs font-medium text-[#7F776E] font-sans">
             Срезка купола и боков бисквита
           </Text>
-          <Text className="text-sm font-bold text-[#34302B] font-display">{trimLossPct}%</Text>
+          <Text className="text-sm font-bold text-[#34302B] font-display">{localTrimLoss}%</Text>
         </View>
         <View className="min-h-[48px] justify-center">
           <Slider
             minimumValue={0}
             maximumValue={30}
             step={1}
-            value={trimLossPct}
+            value={localTrimLoss}
+            onSlidingStart={() => {
+              isDraggingTrimRef.current = true;
+            }}
             onValueChange={(val) => {
-              onTrimLossChange(val);
+              setLocalTrimLoss(Math.round(val));
+            }}
+            onSlidingComplete={(val) => {
+              isDraggingTrimRef.current = false;
+              const rounded = Math.round(val);
+              setLocalTrimLoss(rounded);
+              onTrimLossChange(rounded);
               triggerHaptic();
             }}
             minimumTrackTintColor="#526D4E"

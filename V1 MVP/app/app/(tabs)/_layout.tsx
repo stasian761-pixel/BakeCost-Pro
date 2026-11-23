@@ -3,13 +3,13 @@ import { Tabs } from 'expo-router';
 import { CalendarDays, CookingPot, Home, Settings, ShoppingBasket } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  Dimensions,
   Keyboard,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,22 +26,25 @@ export type AllowedTab = (typeof ALLOWED_TABS)[number];
  */
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const windowWidth = Dimensions.get?.('window')?.width ?? 0;
+  const { width: windowWidth } = useWindowDimensions();
   const bottomPadding = Math.max(insets.bottom, Platform.OS === 'web' ? 14 : 8);
 
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
     if (!Keyboard?.addListener) return;
-    const showEvent = Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow';
-    const hideEvent = Platform.OS === 'android' ? 'keyboardDidHide' : 'keyboardWillHide';
+    const onShow = () => setKeyboardVisible(true);
+    const onHide = () => setKeyboardVisible(false);
 
-    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', onShow),
+      Keyboard.addListener('keyboardDidHide', onHide),
+      Keyboard.addListener('keyboardWillShow', onShow),
+      Keyboard.addListener('keyboardWillHide', onHide),
+    ];
 
     return () => {
-      showSub?.remove?.();
-      hideSub?.remove?.();
+      subs.forEach((s) => s?.remove?.());
     };
   }, []);
 
@@ -52,6 +55,7 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
 
   return (
     <View
+      className="flex-row items-center justify-around w-full"
       style={[
         styles.tabBarContainer,
         {
@@ -115,7 +119,12 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
             testID={options.tabBarButtonTestID}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={({ pressed }) => [styles.tabItem, pressed && styles.tabItemPressed]}
+            className="flex-1 min-h-[52px] items-center justify-center py-0.5"
+            style={({ pressed }) => [
+              styles.tabItem,
+              { width: `${100 / 5}%` },
+              pressed && styles.tabItemPressed,
+            ]}
           >
             {options.tabBarIcon
               ? options.tabBarIcon({
@@ -207,16 +216,19 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(88, 80, 72, 0.12)',
     paddingTop: 6,
     alignItems: 'center',
+    justifyContent: 'space-around',
     width: '100%',
     minWidth: '100%',
     alignSelf: 'stretch',
   },
   tabItem: {
     flex: 1,
+    width: '20%',
     minHeight: 52,
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 2,
+    paddingHorizontal: 2,
   },
   tabItemPressed: {
     opacity: 0.8,
@@ -228,5 +240,6 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     marginTop: 3,
     textAlign: 'center',
+    width: '100%',
   },
 });

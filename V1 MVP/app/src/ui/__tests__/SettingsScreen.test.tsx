@@ -281,4 +281,42 @@ describe('SettingsScreen Component', () => {
 
     expect(updateSpy).toHaveBeenCalledWith({ sbpPhone: '+79165554433' });
   });
+
+  it('отображает и позволяет редактировать название кондитерской (Брендинг)', async () => {
+    const currentSettings = useBakerySettingsStore.getState().settings;
+    if (!currentSettings) throw new Error('Ожидались настройки');
+    const updateSpy = vi
+      .spyOn(settingsRepo, 'updateBakerySettings')
+      .mockResolvedValue({ ...currentSettings, bakeryName: 'Кондитерская Анны' });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<SettingsScreen />);
+    });
+
+    const root = renderer.root;
+    const bakeryRow = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.includes('Название кондитерской'),
+    );
+    expect(bakeryRow).toBeDefined();
+
+    await act(async () => {
+      bakeryRow.props.onPress();
+    });
+
+    const input = root.findByType('TextInput' as unknown as React.ComponentType);
+    await act(async () => {
+      input.props.onChangeText('Кондитерская Анны');
+    });
+
+    const saveBtn = root.findByProps({ accessibilityLabel: 'Сохранить' });
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith({ bakeryName: 'Кондитерская Анны' });
+  });
 });

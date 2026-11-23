@@ -14,11 +14,15 @@ const withAndroidQueries = (config) => {
     }
 
     const bankPackages = [
+      'ru.alfabank.oal',
       'ru.alfabank.mobile.android',
       'ru.sberbankmobile',
+      'ru.sberbank.sbol',
       'com.idamob.tinkoff.android',
+      'ru.tbank.mobile',
       'ru.raiffeisennews',
       'ru.vtb24.mobilebanking.android',
+      'ru.vtb.mobile',
       'ru.nspk.sbpay',
       'com.whatsapp',
       'org.telegram.messenger',
@@ -26,15 +30,20 @@ const withAndroidQueries = (config) => {
 
     const bankSchemes = [
       'alfabank',
+      'bank100000000008',
       'sberbankonline',
       'sberbank',
       'sbol',
+      'bank100000000111',
       'tbank',
       'tinkoffbank',
+      'bank100000000004',
       'rconnect',
       'raiffeisen',
+      'bank100000000007',
       'vtb',
       'vtb24',
+      'bank100000000005',
       'sbpay',
       'whatsapp',
       'tg',

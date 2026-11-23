@@ -21,7 +21,9 @@
 Screen 5.2 transforms unorganized messenger conversations into a **professional commercial asset**:
 1. Compiles a high-end 4:5 aspect ratio graphic quote card (PNG) for instant 1-tap sharing with clients across any installed messenger (WhatsApp, Telegram, Max, VK, Viber) or email client via the native OS Share Sheet;
 2. Legally shields the pastry chef against disputes: formally certifies acceptable weight variance ($\pm 150$ g) and climate-controlled transport guidelines on vehicle floors;
-3. Embeds an official **dynamic SBP QR code** for zero-fee 50% deposit transfers within 15 seconds inside any Russian banking app.
+3. Embeds an official **dynamic SBP QR code** for zero-fee 50% deposit transfers within 15 seconds inside any Russian banking app;
+4. Dynamically adopts the custom bakery name configured by the pastry chef in Settings (Screen 7.1) with seamless fallback;
+5. Provides direct 1-tap deep links to native mobile banking apps (Альфа-Банк `ru.alfabank.oal`, СберБанк Онлайн `ru.sberbank.sbol`, Т-Банк `ru.tbank.mobile`, ВТБ Онлайн `ru.vtb.mobile`, СБП NSPK схемы) with clipboard fallback to prevent unverified web pages and SSL certificate errors.
 
 ---
 

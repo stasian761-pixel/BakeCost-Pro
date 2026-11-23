@@ -50,6 +50,7 @@ export interface CreateCustomIngredientDto {
  */
 export async function getPantryIngredients(
   params: PantryFilterParams = {},
+  database: AppDatabase = db,
 ): Promise<IngredientRecord[]> {
   if (Platform.OS === 'web') {
     let list = getWebIngredients().filter((item) => !item.isArchived && !item.deletedAt);
@@ -78,7 +79,7 @@ export async function getPantryIngredients(
     conditions.push(like(sql`lower(${ingredients.name})`, `%${trimmed.toLowerCase()}%`));
   }
 
-  return db
+  return database
     .select()
     .from(ingredients)
     .where(and(...conditions))
@@ -146,6 +147,7 @@ export async function updateIngredientPackagePriceWithCascade(
  */
 export async function createCustomIngredient(
   dto: CreateCustomIngredientDto,
+  database: AppDatabase = db,
 ): Promise<IngredientRecord> {
   if (dto.packageWeightOrQuantity <= 0) {
     throw new Error('Вес или количество в пачке должно быть больше 0');
@@ -158,54 +160,38 @@ export async function createCustomIngredient(
   const costPerUnit = Number((dto.packagePriceRub / dto.packageWeightOrQuantity).toFixed(4));
   const now = dayjs().toISOString();
 
+  const newRecord: IngredientRecord = {
+    id,
+    userId: 'local_user',
+    name: dto.name.trim(),
+    category: dto.category,
+    packageWeightOrQuantity: dto.packageWeightOrQuantity,
+    packagePriceRub: dto.packagePriceRub,
+    costPerUnit,
+    unitType: dto.unitType ?? 'g',
+    pieceWeightG: dto.pieceWeightG ?? null,
+    isCustom: true,
+    isArchived: false,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+
   if (Platform.OS === 'web') {
     const list = getWebIngredients();
-    const item: IngredientRecord = {
-      id,
-      userId: 'local_user',
-      name: dto.name.trim(),
-      category: dto.category,
-      packageWeightOrQuantity: dto.packageWeightOrQuantity,
-      packagePriceRub: dto.packagePriceRub,
-      costPerUnit,
-      unitType: dto.unitType ?? 'g',
-      pieceWeightG: dto.pieceWeightG ?? null,
-      isCustom: true,
-      isArchived: false,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-    };
-    list.unshift(item);
+    list.unshift(newRecord);
     persistWebIngredients(list);
-    return { ...item };
+    return { ...newRecord };
   }
 
-  db.insert(ingredients)
-    .values({
-      id,
-      userId: 'local_user',
-      name: dto.name.trim(),
-      category: dto.category,
-      packageWeightOrQuantity: dto.packageWeightOrQuantity,
-      packagePriceRub: dto.packagePriceRub,
-      costPerUnit,
-      unitType: dto.unitType ?? 'g',
-      pieceWeightG: dto.pieceWeightG ?? null,
-      isCustom: true,
-      isArchived: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
+  database.insert(ingredients).values(newRecord).run();
 
-  const created = db.select().from(ingredients).where(eq(ingredients.id, id)).get();
-
-  if (!created) {
-    throw new Error(`Не удалось получить созданный ингредиент "${id}"`);
+  try {
+    const created = database.select().from(ingredients).where(eq(ingredients.id, id)).get();
+    return created ?? newRecord;
+  } catch {
+    return newRecord;
   }
-
-  return created;
 }
 
 /**
