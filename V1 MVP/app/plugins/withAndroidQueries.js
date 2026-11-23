@@ -9,8 +9,15 @@ const withAndroidQueries = (config) => {
   return withAndroidManifest(config, (manifestConfig) => {
     const androidManifest = manifestConfig.modResults.manifest;
 
-    if (!androidManifest.queries) {
-      androidManifest.queries = [];
+    if (!androidManifest.queries || !androidManifest.queries.length) {
+      androidManifest.queries = [{}];
+    }
+    const queries = androidManifest.queries[0];
+    if (!queries.package) {
+      queries.package = [];
+    }
+    if (!queries.intent) {
+      queries.intent = [];
     }
 
     const bankPackages = [
@@ -52,21 +59,24 @@ const withAndroidQueries = (config) => {
 
     // Добавляем пакеты в queries
     bankPackages.forEach((pkg) => {
-      androidManifest.queries.push({
-        package: [{ $: { 'android:name': pkg } }],
+      queries.package.push({
+        $: { 'android:name': pkg },
       });
     });
 
     // Добавляем схемы URL intents в queries
     bankSchemes.forEach((scheme) => {
-      androidManifest.queries.push({
-        intent: [
-          {
-            action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
-            data: [{ $: { 'android:scheme': scheme } }],
-          },
-        ],
+      queries.intent.push({
+        action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+        data: [{ $: { 'android:scheme': scheme } }],
       });
+      // Для схем СБП также явно регистрируем с хостом qr.nspk.ru
+      if (scheme.startsWith('bank')) {
+        queries.intent.push({
+          action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+          data: [{ $: { 'android:scheme': scheme, 'android:host': 'qr.nspk.ru' } }],
+        });
+      }
     });
 
     return manifestConfig;

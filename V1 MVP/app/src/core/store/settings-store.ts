@@ -37,6 +37,8 @@ export const selectDefaultMarginPercent = (state: BakerySettingsState): number =
   state.settings?.defaultMarginPercent ?? 50.0;
 export const selectDefaultPackagingCost = (state: BakerySettingsState): number =>
   state.settings?.defaultPackagingCostRub ?? 280.0;
+export const selectChefName = (state: BakerySettingsState): string =>
+  state.settings?.chefName ?? 'Анна Воронцова';
 export const selectBakeryName = (state: BakerySettingsState): string =>
   state.settings?.bakeryName ?? 'Моя Кондитерская';
 export const selectEnableKeepAwake = (state: BakerySettingsState): boolean =>

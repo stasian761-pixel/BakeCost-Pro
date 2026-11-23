@@ -26,6 +26,7 @@ export const DDL_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS bakery_settings (
     id TEXT PRIMARY KEY DEFAULT 'default' NOT NULL,
     user_id TEXT DEFAULT 'local_user' NOT NULL,
+    chef_name TEXT DEFAULT 'Анна Воронцова' NOT NULL,
     bakery_name TEXT DEFAULT 'Моя Кондитерская' NOT NULL,
     labor_hourly_rate_rub REAL DEFAULT 400 NOT NULL,
     kitchen_overhead_percent REAL DEFAULT 5 NOT NULL,
@@ -258,9 +259,14 @@ export async function bootstrapDatabase(
     sqliteDb.execSync(statement);
   }
 
-  // 2.1 Безопасное добавление sbp_payment_url для существующих инсталляций БД
+  // 2.1 Безопасное добавление колонок для существующих инсталляций БД
   try {
     sqliteDb.execSync('ALTER TABLE bakery_settings ADD COLUMN sbp_payment_url TEXT;');
+  } catch {
+    // Колонка уже существует в схеме
+  }
+  try {
+    sqliteDb.execSync("ALTER TABLE bakery_settings ADD COLUMN chef_name TEXT DEFAULT 'Анна Воронцова';");
   } catch {
     // Колонка уже существует в схеме
   }
@@ -278,6 +284,7 @@ export async function bootstrapDatabase(
       .values({
         id: 'default',
         userId: 'local_user',
+        chefName: 'Анна Воронцова',
         bakeryName: 'Моя Кондитерская',
         laborHourlyRateRub: 400.0,
         kitchenOverheadPercent: 5.0,

@@ -7,6 +7,7 @@ import {
   saveDessertCalculation,
   updateSubRecipeLossesAndCascade,
 } from '@/core/repositories/desserts-repository';
+import { getOrdersWithInflation } from '@/core/repositories/orders-repository';
 import {
   DEFAULT_BISCUIT_LOSS_CONFIG,
   type SubRecipeCategory,
@@ -88,11 +89,13 @@ export default function CalculatorScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     dessertId?: string;
+    orderId?: string;
     subRecipeId?: string;
     scaledDiameter?: string;
     scaledRatio?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
+  const routeOrderId = typeof params.orderId === 'string' ? params.orderId : undefined;
   const routeSubRecipeId = typeof params.subRecipeId === 'string' ? params.subRecipeId : undefined;
 
   // Настройки пекарни из SQLite/Zustand
@@ -248,6 +251,31 @@ export default function CalculatorScreen() {
         return;
       }
 
+      if (routeOrderId) {
+        const allOrders = await getOrdersWithInflation();
+        const found = allOrders.find((o) => o.order.id === routeOrderId);
+        if (mounted && found) {
+          if (found.order.dessertId) {
+            const details = await getDessertDetailsById(found.order.dessertId);
+            if (mounted && details) {
+              applyDessertDetails(details, currentPresets);
+              if (found.order.cakeWeightKg) {
+                setBaseWeightKg(found.order.cakeWeightKg);
+              }
+              return;
+            }
+          }
+          setDessertName(found.order.dessertTitleSnapshot ?? found.dessertName);
+          if (found.order.cakeWeightKg) {
+            setBaseWeightKg(found.order.cakeWeightKg);
+          }
+          if (found.order.decorNotes) {
+            setDessertSubtitle(found.order.decorNotes);
+          }
+          return;
+        }
+      }
+
       if (routeSubRecipeId) {
         const sub = await getSubRecipeById(routeSubRecipeId);
         if (mounted && sub) {
@@ -323,7 +351,7 @@ export default function CalculatorScreen() {
     return () => {
       mounted = false;
     };
-  }, [routeDessertId, routeSubRecipeId, applyDessertDetails]);
+  }, [routeDessertId, routeOrderId, routeSubRecipeId, applyDessertDetails]);
 
   // Обработка параметров масштабирования формы из Pan Scaler (VF-008)
   useEffect(() => {
@@ -1267,7 +1295,7 @@ export default function CalculatorScreen() {
         }}
         onCreateQuote={() => {
           triggerHaptic();
-          router.push('/quote/order-snickers-01');
+          router.push(`/quote/${routeOrderId ?? (activeDessertId ? `order-${activeDessertId}` : 'order-snickers-01')}`);
         }}
       />
     </KitchenScreen>

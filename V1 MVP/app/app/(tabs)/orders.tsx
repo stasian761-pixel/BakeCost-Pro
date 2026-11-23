@@ -1015,20 +1015,20 @@ export default function OrdersScreen() {
 
               {/* Выбор десерта из каталога (готовые шаблоны) */}
               <View>
-                <View className="flex-row items-center justify-between mb-1.5">
+                <View className="mb-2">
                   <Text className="text-xs font-semibold text-[#34302B]">
                     Быстрые шаблоны десертов
                   </Text>
-                  <Text className="text-[11px] text-[#7F776E]">
-                    нажмите для автозаполнения
+                  <Text className="text-[11px] text-[#7F776E] mt-0.5">
+                    Выберите десерт из каталога для автозаполнения:
                   </Text>
                 </View>
                 {catalogDesserts.length > 0 && (
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    className="mb-2"
-                    contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+                    className="mb-2.5"
+                    contentContainerStyle={{ gap: 8, paddingVertical: 2, paddingRight: 8 }}
                   >
                     {catalogDesserts.map((dessert) => {
                       const isSelected = selectedDessertId === dessert.id;
@@ -1037,7 +1037,7 @@ export default function OrdersScreen() {
                           key={dessert.id}
                           testID={`dessert-template-${dessert.id}`}
                           onPress={() => handleSelectDessert(dessert)}
-                          className={`min-h-[48px] px-3.5 py-2 rounded-xl border active:scale-95 flex-col justify-center ${
+                          className={`w-[190px] p-2.5 rounded-xl border active:scale-95 flex-col justify-between ${
                             isSelected
                               ? 'bg-[#C4552D] border-[#C4552D]'
                               : 'bg-white border-[rgba(88,80,72,0.2)]'
@@ -1047,26 +1047,33 @@ export default function OrdersScreen() {
                             className={`text-xs font-bold ${
                               isSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
                             }`}
+                            numberOfLines={1}
                           >
                             {dessert.name}
                           </Text>
-                          <View className="flex-row items-center gap-1.5 mt-0.5">
-                            {dessert.flavorDescription ? (
-                              <Text
-                                className={`text-[10px] ${
-                                  isSelected ? 'text-[#FCFBF9]/80' : 'text-[#7F776E]'
-                                }`}
-                                numberOfLines={1}
-                              >
-                                {dessert.flavorDescription}
-                              </Text>
-                            ) : null}
+                          {dessert.flavorDescription ? (
                             <Text
-                              className={`text-[10px] font-semibold ${
+                              className={`text-[10px] mt-0.5 ${
+                                isSelected ? 'text-[#FCFBF9]/80' : 'text-[#7F776E]'
+                              }`}
+                              numberOfLines={1}
+                            >
+                              {dessert.flavorDescription}
+                            </Text>
+                          ) : null}
+                          <View className="flex-row items-center justify-between mt-1 pt-1 border-t border-[rgba(88,80,72,0.1)]">
+                            <Text
+                              className={`text-[10px] font-medium ${
+                                isSelected ? 'text-[#FCFBF9]/90' : 'text-[#7F776E]'
+                              }`}
+                            >
+                              {dessert.baseWeightKg} кг
+                            </Text>
+                            <Text
+                              className={`text-[11px] font-bold ${
                                 isSelected ? 'text-[#FCFBF9]' : 'text-[#C4552D]'
                               }`}
                             >
-                              · {dessert.baseWeightKg} кг ·{' '}
                               {formatCurrency(dessert.recommendedSellingPriceRub, { decimals: 0 })}
                             </Text>
                           </View>

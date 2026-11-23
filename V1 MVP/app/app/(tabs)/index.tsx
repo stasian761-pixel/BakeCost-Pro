@@ -1,5 +1,8 @@
+import { selectChefName, useBakerySettingsStore } from '@/core/store/settings-store';
 import { BetaAppreciationCard, BetaWarningBanner, KitchenScreen } from '@/ui';
 import { withNonBreakingRuble } from '@/utils/currency';
+import dayjs from 'dayjs';
+import 'dayjs/locale/ru';
 import { useRouter } from 'expo-router';
 import {
   Bell,
@@ -16,6 +19,10 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const chefName = useBakerySettingsStore(selectChefName);
+  const chefFirstName = chefName.trim().split(/\s+/)[0] || 'Шеф';
+  const rawDate = dayjs().locale('ru').format('dddd, D MMMM');
+  const formattedDate = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
 
   return (
     <KitchenScreen>
@@ -26,9 +33,9 @@ export default function DashboardScreen() {
         {/* AppHeader Area: Eyebrow + Title + Hands-Free Mic Button */}
         <View className="flex-row justify-between items-start pt-1 pb-3">
           <View>
-            <Text className="text-xs font-semibold text-[#526D4E]">Среда, 23 сентября</Text>
+            <Text className="text-xs font-semibold text-[#526D4E]">{formattedDate}</Text>
             <Text className="text-[26px] font-bold text-[#34302B] font-display mt-0.5">
-              Добрый день, Анна
+              Добрый день, {chefFirstName}
             </Text>
           </View>
           <Pressable

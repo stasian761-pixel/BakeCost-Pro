@@ -22,7 +22,7 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
   onCreateQuote,
   isSaving = false,
   saveLabel = 'Сохранить',
-  quoteLabel = 'Смета клиенту (Max / WA)',
+  quoteLabel = 'Смета клиенту',
   testID = 'sticky-profit-footer',
 }) => {
   const isSavedState = saveLabel.includes('✓') || saveLabel.toLowerCase().includes('сохран');

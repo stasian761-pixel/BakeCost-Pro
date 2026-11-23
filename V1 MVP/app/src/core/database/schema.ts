@@ -16,6 +16,7 @@ import {
 export const bakerySettings = sqliteTable('bakery_settings', {
   id: text('id').primaryKey().default('default'),
   userId: text('user_id').notNull().default('local_user'),
+  chefName: text('chef_name').notNull().default('Анна Воронцова'),
   bakeryName: text('bakery_name').notNull().default('Моя Кондитерская'),
   laborHourlyRateRub: real('labor_hourly_rate_rub').notNull().default(400.0),
   kitchenOverheadPercent: real('kitchen_overhead_percent').notNull().default(5.0),

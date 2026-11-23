@@ -8,8 +8,8 @@ import { KitchenCard } from '@/ui/KitchenCard';
 import { NBSP, withNonBreakingRuble } from '@/utils/currency';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
-import { Flame } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import { Flame, Minus, Plus } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 export interface KitchenLossSlidersProps {
@@ -52,21 +52,15 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
   onSelectCategoryPreset,
   testID = 'kitchen-loss-sliders',
 }) => {
-  const [localBakeLoss, setLocalBakeLoss] = useState(bakeLossPct);
-  const [localTrimLoss, setLocalTrimLoss] = useState(trimLossPct);
-  const isDraggingBakeRef = useRef(false);
-  const isDraggingTrimRef = useRef(false);
+  const [displayBakeLoss, setDisplayBakeLoss] = useState(bakeLossPct);
+  const [displayTrimLoss, setDisplayTrimLoss] = useState(trimLossPct);
 
   useEffect(() => {
-    if (!isDraggingBakeRef.current) {
-      setLocalBakeLoss(bakeLossPct);
-    }
+    setDisplayBakeLoss(bakeLossPct);
   }, [bakeLossPct]);
 
   useEffect(() => {
-    if (!isDraggingTrimRef.current) {
-      setLocalTrimLoss(trimLossPct);
-    }
+    setDisplayTrimLoss(trimLossPct);
   }, [trimLossPct]);
 
   const triggerHaptic = () => {
@@ -80,15 +74,15 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
   };
 
   const lossResult = computeCulinaryLosses(rawCostRub, rawBatchWeightGrams, {
-    bakeLossPct: localBakeLoss,
-    trimLossPct: localTrimLoss,
+    bakeLossPct: displayBakeLoss,
+    trimLossPct: displayTrimLoss,
   });
 
   const handlePresetPress = (targetCategory: SubRecipeCategory) => {
     triggerHaptic();
     const presetConfig = getDefaultLossConfigForCategory(targetCategory);
-    setLocalBakeLoss(presetConfig.bakeLossPct);
-    setLocalTrimLoss(presetConfig.trimLossPct);
+    setDisplayBakeLoss(presetConfig.bakeLossPct);
+    setDisplayTrimLoss(presetConfig.trimLossPct);
     if (onSelectCategoryPreset) {
       onSelectCategoryPreset(targetCategory, presetConfig);
       return;
@@ -151,24 +145,50 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
           <Text className="text-xs font-medium text-[#7F776E] font-sans">
             Упёк в печи (влагопотери)
           </Text>
-          <Text className="text-sm font-bold text-[#34302B] font-display">{localBakeLoss}%</Text>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={() => {
+                const next = Math.max(0, displayBakeLoss - 1);
+                setDisplayBakeLoss(next);
+                onBakeLossChange(next);
+                triggerHaptic();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Уменьшить упёк на 1%"
+              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+            >
+              <Minus size={14} color="#34302B" />
+            </Pressable>
+            <Text className="text-sm font-bold text-[#34302B] font-display min-w-[34px] text-center">
+              {displayBakeLoss}%
+            </Text>
+            <Pressable
+              onPress={() => {
+                const next = Math.min(30, displayBakeLoss + 1);
+                setDisplayBakeLoss(next);
+                onBakeLossChange(next);
+                triggerHaptic();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Увеличить упёк на 1%"
+              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+            >
+              <Plus size={14} color="#34302B" />
+            </Pressable>
+          </View>
         </View>
         <View className="min-h-[48px] justify-center">
           <Slider
             minimumValue={0}
             maximumValue={30}
             step={1}
-            value={localBakeLoss}
-            onSlidingStart={() => {
-              isDraggingBakeRef.current = true;
-            }}
+            value={bakeLossPct}
             onValueChange={(val) => {
-              setLocalBakeLoss(Math.round(val));
+              setDisplayBakeLoss(Math.round(val));
             }}
             onSlidingComplete={(val) => {
-              isDraggingBakeRef.current = false;
               const rounded = Math.round(val);
-              setLocalBakeLoss(rounded);
+              setDisplayBakeLoss(rounded);
               onBakeLossChange(rounded);
               triggerHaptic();
             }}
@@ -187,24 +207,50 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
           <Text className="text-xs font-medium text-[#7F776E] font-sans">
             Срезка купола и боков бисквита
           </Text>
-          <Text className="text-sm font-bold text-[#34302B] font-display">{localTrimLoss}%</Text>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={() => {
+                const next = Math.max(0, displayTrimLoss - 1);
+                setDisplayTrimLoss(next);
+                onTrimLossChange(next);
+                triggerHaptic();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Уменьшить срезку на 1%"
+              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+            >
+              <Minus size={14} color="#34302B" />
+            </Pressable>
+            <Text className="text-sm font-bold text-[#34302B] font-display min-w-[34px] text-center">
+              {displayTrimLoss}%
+            </Text>
+            <Pressable
+              onPress={() => {
+                const next = Math.min(30, displayTrimLoss + 1);
+                setDisplayTrimLoss(next);
+                onTrimLossChange(next);
+                triggerHaptic();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Увеличить срезку на 1%"
+              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+            >
+              <Plus size={14} color="#34302B" />
+            </Pressable>
+          </View>
         </View>
         <View className="min-h-[48px] justify-center">
           <Slider
             minimumValue={0}
             maximumValue={30}
             step={1}
-            value={localTrimLoss}
-            onSlidingStart={() => {
-              isDraggingTrimRef.current = true;
-            }}
+            value={trimLossPct}
             onValueChange={(val) => {
-              setLocalTrimLoss(Math.round(val));
+              setDisplayTrimLoss(Math.round(val));
             }}
             onSlidingComplete={(val) => {
-              isDraggingTrimRef.current = false;
               const rounded = Math.round(val);
-              setLocalTrimLoss(rounded);
+              setDisplayTrimLoss(rounded);
               onTrimLossChange(rounded);
               triggerHaptic();
             }}

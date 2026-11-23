@@ -88,7 +88,11 @@ const SUPPORTED_BANKS = [
   {
     name: 'Альфа-Банк',
     packages: ['ru.alfabank.oal', 'ru.alfabank.mobile.android'],
-    schemes: ['bank100000000008://', 'alfabank://'],
+    schemes: [
+      'bank100000000008://qr.nspk.ru',
+      'bank100000000008://',
+      'alfabank://',
+    ],
     webUrl: 'https://web.alfabank.ru/',
     iconBg: '#EF3124',
     iconText: 'А',
@@ -97,7 +101,13 @@ const SUPPORTED_BANKS = [
   {
     name: 'Сбербанк',
     packages: ['ru.sberbankmobile', 'ru.sberbank.sbol'],
-    schemes: ['bank100000000111://', 'sberbankonline://', 'sberbank://', 'sbol://'],
+    schemes: [
+      'bank100000000111://qr.nspk.ru',
+      'sberbankonline://',
+      'sberbank://',
+      'sbol://',
+      'bank100000000111://',
+    ],
     webUrl: 'https://web.sberbank.ru/',
     iconBg: '#21A038',
     iconText: '✓',
@@ -106,7 +116,12 @@ const SUPPORTED_BANKS = [
   {
     name: 'Тинькофф (Т-Банк)',
     packages: ['com.idamob.tinkoff.android', 'ru.tbank.mobile'],
-    schemes: ['bank100000000004://', 'tbank://', 'tinkoffbank://'],
+    schemes: [
+      'bank100000000004://qr.nspk.ru',
+      'tbank://',
+      'tinkoffbank://',
+      'bank100000000004://',
+    ],
     webUrl: 'https://www.tbank.ru/mybank/',
     iconBg: '#FFDD2D',
     iconText: 'Т',
@@ -115,7 +130,12 @@ const SUPPORTED_BANKS = [
   {
     name: 'Райффайзен',
     packages: ['ru.raiffeisennews'],
-    schemes: ['bank100000000007://', 'rconnect://', 'raiffeisen://'],
+    schemes: [
+      'bank100000000007://qr.nspk.ru',
+      'rconnect://',
+      'raiffeisen://',
+      'bank100000000007://',
+    ],
     webUrl: 'https://online.raiffeisen.ru/',
     iconBg: '#FFED00',
     iconText: '✕',
@@ -124,7 +144,12 @@ const SUPPORTED_BANKS = [
   {
     name: 'ВТБ Онлайн',
     packages: ['ru.vtb24.mobilebanking.android', 'ru.vtb.mobile'],
-    schemes: ['bank100000000005://', 'vtb://', 'vtb24://'],
+    schemes: [
+      'bank100000000005://qr.nspk.ru',
+      'vtb://',
+      'vtb24://',
+      'bank100000000005://',
+    ],
     webUrl: 'https://online.vtb.ru/',
     iconBg: '#0A2896',
     iconText: 'В',
@@ -398,21 +423,21 @@ export default function QuoteScreen() {
       void (async () => {
         let opened = false;
 
-        // 1. На Android пробуем все возможные пакеты банка (включая RuStore и Google Play)
-        if (Platform.OS === 'android' && bank.packages) {
-          for (const pkg of bank.packages) {
-            try {
-              const intentUri = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pkg};end`;
-              await Linking.openURL(intentUri);
+        // 1. Проверяем и запускаем доступные схемы банка и СБП
+        for (const s of bank.schemes) {
+          try {
+            const canOpen = await Linking.canOpenURL(s);
+            if (canOpen) {
+              await Linking.openURL(s);
               opened = true;
               break;
-            } catch {
-              // try next package
             }
+          } catch {
+            // пробуем следующую схему
           }
         }
 
-        // 2. Пробуем прямые URL-схемы банка и СБП (bank100000000008://, alfabank:// и т.д.)
+        // 2. Если canOpenURL вернул false из-за ограничений видимости Android 11+, пробуем прямой запуск
         if (!opened) {
           for (const s of bank.schemes) {
             try {
@@ -420,7 +445,7 @@ export default function QuoteScreen() {
               opened = true;
               break;
             } catch {
-              // Схема не поддерживается, пробуем следующую
+              // не поддерживается
             }
           }
         }
