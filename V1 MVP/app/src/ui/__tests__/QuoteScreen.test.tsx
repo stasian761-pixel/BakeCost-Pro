@@ -178,90 +178,18 @@ describe('QuoteScreen (/quote/[orderId]) - Variant 1 Native Share Sheet & Graphi
     );
   });
 
-  it('открывает окно СБП (скриншот 5) при нажатии кнопки «Открыть в приложении банка»', async () => {
+  it('не отображает кнопку самооплаты в банке кондитера (кондитер формирует смету для клиента)', () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     act(() => {
       renderer = ReactTestRenderer.create(<QuoteScreen />);
     });
 
-    const openBankBtn = renderer.root.findByProps({ testID: 'open-bank-app-button' });
-    expect(openBankBtn).toBeTruthy();
-
-    await act(async () => {
-      openBankBtn.props.onPress();
-    });
-
-    const closeBankBtn = renderer.root.findByProps({ testID: 'close-bank-picker-button' });
-    expect(closeBankBtn).toBeDefined();
+    const openBankButtons = renderer.root.findAllByProps({ testID: 'open-bank-app-button' });
+    expect(openBankButtons).toHaveLength(0);
 
     const allText = extractAllText(renderer.root).join(' ');
-    expect(allText).toContain('Выберите банк для подтверждения оплаты');
-    expect(allText).toContain('Альфа-Банк');
-    expect(allText).toContain('Сбербанк');
-    expect(allText).toContain('Тинькофф (Т-Банк)');
-  });
-
-  it('открывает фоллбэк-модалку выбора банка с кнопками копирования номера и суммы', async () => {
-    vi.spyOn(Linking, 'canOpenURL').mockResolvedValue(false as never);
-
-    let renderer!: ReactTestRenderer.ReactTestRenderer;
-    act(() => {
-      renderer = ReactTestRenderer.create(<QuoteScreen />);
-    });
-
-    const openBankBtn = renderer.root.findByProps({ testID: 'open-bank-app-button' });
-    await act(async () => {
-      openBankBtn.props.onPress();
-    });
-
-    const copyPhoneBtn = renderer.root.findByProps({ testID: 'copy-phone-button' });
-    const copyAmountBtn = renderer.root.findByProps({ testID: 'copy-amount-button' });
-    const closeBankBtn = renderer.root.findByProps({ testID: 'close-bank-picker-button' });
-
-    expect(copyPhoneBtn).toBeDefined();
-    expect(copyAmountBtn).toBeDefined();
-    expect(closeBankBtn).toBeDefined();
-
-    await act(async () => {
-      copyPhoneBtn.props.onPress();
-      copyAmountBtn.props.onPress();
-      closeBankBtn.props.onPress();
-    });
-  });
-
-  it('разворачивает выбранный банк и отображает кнопки прямого запуска и веб-банка', async () => {
-    let renderer!: ReactTestRenderer.ReactTestRenderer;
-    act(() => {
-      renderer = ReactTestRenderer.create(<QuoteScreen />);
-    });
-
-    const openBankBtn = renderer.root.findByProps({ testID: 'open-bank-app-button' });
-    await act(async () => {
-      openBankBtn.props.onPress();
-    });
-
-    // Находим первый банк (Альфа-Банк)
-    const allPressables = renderer.root.findAllByType('Pressable' as never);
-    const alfaPressable = allPressables.find(
-      (p) => p.props.accessibilityLabel && String(p.props.accessibilityLabel).includes('Альфа-Банк'),
-    );
-    expect(alfaPressable).toBeDefined();
-
-    await act(async () => {
-      alfaPressable?.props.onPress();
-    });
-
-    // После клика отображаются кнопки прямого запуска и веб-банка
-    const launchDirectBtn = renderer.root.findByProps({ testID: 'launch-Альфа-Банк-direct' });
-    const openWebBtn = renderer.root.findByProps({ testID: 'open-Альфа-Банк-web' });
-
-    expect(launchDirectBtn).toBeDefined();
-    expect(openWebBtn).toBeDefined();
-
-    act(() => {
-      launchDirectBtn.props.onPress();
-      openWebBtn.props.onPress();
-    });
+    expect(allText).not.toContain('Открыть в приложении банка');
+    expect(allText).not.toContain('Нажмите кнопку для открытия в установленном банке или отсканируйте QR через банковское приложение');
   });
 
   it('открывает шторку шеринга сметы с кнопками WhatsApp, Telegram, SMS и копирования', async () => {
