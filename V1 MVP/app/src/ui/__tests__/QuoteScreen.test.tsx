@@ -54,7 +54,7 @@ describe('QuoteScreen (/quote/[orderId]) - Variant 1 Native Share Sheet & Graphi
     const allText = extractAllText(renderer.root).join(' ');
     expect(allText).toContain('Смета к заказу:');
     expect(allText).toContain('ORD-777');
-    expect(allText).toContain('Торт Сникерс');
+    expect(allText).toContain('Торт «Малиновый шифон»');
     expect(allText).toContain('±150');
     expect(allText).toContain('Согласованная цена:');
     expect(allText).toContain('Задаток (50%):');
@@ -172,7 +172,7 @@ describe('QuoteScreen (/quote/[orderId]) - Variant 1 Native Share Sheet & Graphi
     expect(exportSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         orderNumber: 'ORD-777',
-        clientName: 'Екатерина',
+        clientName: 'Клиент',
         shareMessageText: expect.stringContaining('Смета к заказу #ORD-777'),
       }),
     );

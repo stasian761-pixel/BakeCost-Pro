@@ -30,6 +30,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { Platform } from 'react-native';
 
 export type DessertRecord = Dessert;
+export type CatalogDessertItem = DessertRecord;
 
 export interface CatalogSubRecipeItem extends SubRecipe {
   usedInDessertsCount: number;
@@ -914,4 +915,58 @@ export async function saveDessertCalculation(
     tx.insert(desserts).values(inserted).run();
     return inserted;
   });
+}
+
+/**
+ * Мягкое удаление десерта из каталога (установка deletedAt).
+ */
+export async function deleteDessertById(
+  dessertId: string,
+  database: AppDatabase = db,
+): Promise<boolean> {
+  const nowIso = dayjs().toISOString();
+  if (Platform.OS === 'web') {
+    const list = getWebDesserts();
+    const updated = list.map((d) => (d.id === dessertId ? { ...d, deletedAt: nowIso } : d));
+    persistWebDesserts(updated);
+    return true;
+  }
+  try {
+    database
+      .update(desserts)
+      .set({ deletedAt: nowIso, updatedAt: nowIso })
+      .where(eq(desserts.id, dessertId))
+      .run();
+    return true;
+  } catch (err) {
+    console.error('[deleteDessertById] error:', err);
+    return false;
+  }
+}
+
+/**
+ * Мягкое удаление полуфабриката из каталога (установка deletedAt).
+ */
+export async function deleteSubRecipeById(
+  subRecipeId: string,
+  database: AppDatabase = db,
+): Promise<boolean> {
+  const nowIso = dayjs().toISOString();
+  if (Platform.OS === 'web') {
+    const list = getWebSubRecipes();
+    const updated = list.map((s) => (s.id === subRecipeId ? { ...s, deletedAt: nowIso } : s));
+    persistWebSubRecipes(updated);
+    return true;
+  }
+  try {
+    database
+      .update(subRecipes)
+      .set({ deletedAt: nowIso, updatedAt: nowIso })
+      .where(eq(subRecipes.id, subRecipeId))
+      .run();
+    return true;
+  } catch (err) {
+    console.error('[deleteSubRecipeById] error:', err);
+    return false;
+  }
 }

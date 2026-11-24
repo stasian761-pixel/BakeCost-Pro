@@ -30,6 +30,7 @@ describe('SettingsScreen Component', () => {
       settings: {
         id: 'settings_default',
         userId: 'local_user',
+        chefName: 'Шеф-кондитер',
         bakeryName: 'Моя Кондитерская',
         laborHourlyRateRub: 450,
         defaultTaxRatePercent: 4,

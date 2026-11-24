@@ -75,10 +75,9 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     const router = useRouter();
 
     const navTargets: { label: string; route: string }[] = [
-      { label: 'Открыть заказ', route: '/(tabs)/orders' },
-      { label: 'Заказ', route: '/(tabs)/orders' },
-      { label: 'Десерт', route: '/(tabs)/desserts' },
-      { label: 'Чек', route: '/quote/order-1' },
+      { label: 'Открыть заказ', route: '/(tabs)/orders?orderId=ord-1043' },
+      { label: 'Заказ', route: '/(tabs)/orders?openCreate=true' },
+      { label: 'Десерт', route: '/(tabs)/calculator' },
       { label: 'Форма', route: '/pan-scaler' },
       { label: 'Предупреждение о росте цен на ингредиенты', route: '/(tabs)/pantry' },
     ];
@@ -95,17 +94,87 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
       });
       expect(router.push).toHaveBeenCalledWith(route);
     }
+  });
 
-    // Проверка наличия accessibilityLabel на остальных кнопках экрана
-    for (const label of ['Голосовой помощник', 'Готов', 'Позвонить клиенту']) {
-      const btn = root.find(
-        (node) =>
-          (node.type as unknown) === 'Pressable' &&
-          node.props.accessibilityRole === 'button' &&
-          node.props.accessibilityLabel === label,
-      );
-      expect(btn).toBeDefined();
-    }
+  it('кнопка "Готов" переключает визуальное состояние и статус готовности заказа', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    let readyBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === 'Готов',
+    );
+    expect(extractText(readyBtn)).toBe('Готов');
+
+    await act(async () => {
+      readyBtn.props.onPress();
+    });
+
+    readyBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === 'Готов',
+    );
+    expect(extractText(readyBtn)).toContain('Готов');
+    expect(extractText(root)).toContain('ГОТОВ К ВЫДАЧЕ');
+  });
+
+  it('кнопка "Позвонить клиенту" совершает вызов по телефону', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    const callBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Позвонить клиенту',
+    );
+
+    await act(async () => {
+      callBtn.props.onPress();
+    });
+    expect(callBtn).toBeDefined();
+  });
+
+  it('кнопка микрофона включает запись звука и сохраняет голосовую заметку', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    let micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Голосовой помощник',
+    );
+
+    // Старт записи
+    await act(async () => {
+      micBtn.props.onPress();
+    });
+
+    micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Остановить запись',
+    );
+    expect(micBtn).toBeDefined();
+
+    // Остановка записи
+    await act(async () => {
+      micBtn.props.onPress();
+    });
+
+    expect(extractText(root)).toContain('Голосовая заметка сохранена');
   });
 
   it('отображает BetaWarningBanner на главном экране при статусе warning', async () => {

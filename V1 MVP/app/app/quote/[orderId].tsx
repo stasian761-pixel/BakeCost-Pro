@@ -1,4 +1,8 @@
 import {
+  type DessertRecord,
+  getCatalogDesserts,
+} from '@/core/repositories/desserts-repository';
+import {
   type OrderWithInflationView,
   getOrdersWithInflation,
 } from '@/core/repositories/orders-repository';
@@ -85,6 +89,7 @@ export default function QuoteScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const router = useRouter();
   const [matchedOrder, setMatchedOrder] = useState<OrderWithInflationView | null>(null);
+  const [matchedDessert, setMatchedDessert] = useState<DessertRecord | null>(null);
   const [depositQrData, setDepositQrData] = useState<DepositQrResult | null>(null);
   const [cardTheme, setCardTheme] = useState<'light' | 'dark'>('light');
   const [isExporting, setIsExporting] = useState(false);
@@ -128,6 +133,23 @@ export default function QuoteScreen() {
         });
         if (isMounted) setDepositQrData(qr);
       } else {
+        const cleanDessertId = (orderId || '').replace(/^dessert-/, '').replace(/^order-/, '');
+        try {
+          const allDesserts = await getCatalogDesserts();
+          const foundDessert = allDesserts.find(
+            (d) => d.id === cleanDessertId || d.id === orderId || cleanDessertId.includes(d.id),
+          );
+          if (foundDessert) {
+            if (isMounted) setMatchedDessert(foundDessert);
+            const qr = await getOrderDepositQrPayload({
+              totalOrderPriceRub: foundDessert.recommendedSellingPriceRub,
+              orderNumber: 'СМЕТА',
+            });
+            if (isMounted) setDepositQrData(qr);
+            return;
+          }
+        } catch {}
+
         const qr = await getOrderDepositQrPayload({
           totalOrderPriceRub: 3950,
           orderNumber: orderId || 'ORD-042',
@@ -140,13 +162,19 @@ export default function QuoteScreen() {
     };
   }, [orderId]);
 
-  const orderNum = matchedOrder?.order.orderNumber || orderId || 'ORD-042';
-  const clientName = matchedOrder?.order.clientName || 'Екатерина';
-  const dessertTitle = matchedOrder?.dessertName ?? 'Торт Сникерс (2.0 кг)';
-  const agreedPrice = matchedOrder?.order.agreedPriceRub ?? 3950;
-  const depositRequired = matchedOrder?.order.depositRequiredRub ?? 1975;
-  const balanceDue = matchedOrder?.balanceDueRub ?? 1975;
-  const targetWeightKg = matchedOrder?.order.cakeWeightKg ?? 2.0;
+  const orderNum = matchedOrder?.order.orderNumber || (matchedDessert ? 'СМЕТА' : orderId) || 'ORD-042';
+  const clientName = matchedOrder?.order.clientName || 'Клиент';
+  const dessertTitle =
+    matchedOrder?.dessertName ??
+    (matchedDessert ? `${matchedDessert.name} (${matchedDessert.baseWeightKg} кг)` : 'Торт «Малиновый шифон»');
+  const agreedPrice =
+    matchedOrder?.order.agreedPriceRub ??
+    (matchedDessert ? matchedDessert.recommendedSellingPriceRub : 3950);
+  const depositRequired =
+    matchedOrder?.order.depositRequiredRub ?? Math.round(agreedPrice * 0.5);
+  const balanceDue = matchedOrder?.balanceDueRub ?? (agreedPrice - depositRequired);
+  const targetWeightKg =
+    matchedOrder?.order.cakeWeightKg ?? (matchedDessert ? matchedDessert.baseWeightKg : 2.0);
 
   const depositPct = Math.round((depositRequired / (agreedPrice || 1)) * 100);
 
@@ -332,7 +360,8 @@ export default function QuoteScreen() {
           diameterCm={18}
           flavorDescription={
             matchedOrder?.order.decorNotes ||
-            'Шоколадный бисквит, крем-чиз, соленая карамель и дробленый арахис'
+            matchedDessert?.flavorDescription ||
+            'Нежный бисквит, крем-чиз и натуральные ягоды'
           }
           dueDateFormatted={dueDateFormatted}
           totalPriceRub={agreedPrice}
@@ -500,7 +529,8 @@ export default function QuoteScreen() {
                   diameterCm={18}
                   flavorDescription={
                     matchedOrder?.order.decorNotes ||
-                    'Шоколадный бисквит, крем-чиз, соленая карамель и дробленый арахис'
+                    matchedDessert?.flavorDescription ||
+                    'Нежный бисквит, крем-чиз и натуральные ягоды'
                   }
                   dueDateFormatted={dueDateFormatted}
                   totalPriceRub={agreedPrice}
@@ -695,7 +725,8 @@ export default function QuoteScreen() {
                   diameterCm={18}
                   flavorDescription={
                     matchedOrder?.order.decorNotes ||
-                    'Шоколадный бисквит, крем-чиз, соленая карамель и дробленый арахис'
+                    matchedDessert?.flavorDescription ||
+                    'Нежный бисквит, крем-чиз и натуральные ягоды'
                   }
                   dueDateFormatted={dueDateFormatted}
                   totalPriceRub={agreedPrice}

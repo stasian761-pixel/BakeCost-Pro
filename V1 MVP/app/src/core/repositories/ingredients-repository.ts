@@ -1,4 +1,4 @@
-import { db } from '@/core/database/client';
+import { type AppDatabase, db } from '@/core/database/client';
 import { ingredients } from '@/core/database/schema';
 import { getWebIngredients, persistWebIngredients } from '@/core/database/web-catalog-storage';
 import {

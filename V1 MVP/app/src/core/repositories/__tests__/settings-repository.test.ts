@@ -53,6 +53,7 @@ describe('SettingsRepository (VF-001)', () => {
     useBakerySettingsStore.getState().setSettings({
       id: 'default',
       userId: 'local_user',
+      chefName: 'Шеф-кондитер',
       bakeryName: 'Моя Кондитерская',
       laborHourlyRateRub: 400.0,
       kitchenOverheadPercent: 5.0,

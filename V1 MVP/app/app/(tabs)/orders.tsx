@@ -2,6 +2,7 @@ import {
   type CatalogDessertItem,
   getCatalogDesserts,
 } from '@/core/repositories/desserts-repository';
+import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import {
   type CreateOrderDto,
   type OrderRecord,
@@ -17,7 +18,7 @@ import { formatCurrency } from '@/utils/currency';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AlertTriangle,
   Calculator,
@@ -37,7 +38,7 @@ import {
   TrendingDown,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -97,6 +98,13 @@ export default function OrdersScreen() {
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [catalogDesserts, setCatalogDesserts] = useState<CatalogDessertItem[]>([]);
+  const { templateIds, isTemplate, removeTemplate } = useOrderTemplatesStore();
+
+  const displayTemplates = useMemo(() => {
+    const marked = catalogDesserts.filter((d) => isTemplate(d.id));
+    return marked.length > 0 ? marked : catalogDesserts;
+  }, [catalogDesserts, templateIds, isTemplate]);
+
   const [newClientName, setNewClientName] = useState('');
   const [newClientPhone, setNewClientPhone] = useState('');
   const [selectedDessertId, setSelectedDessertId] = useState<string | null>(null);
@@ -346,6 +354,29 @@ export default function OrdersScreen() {
       void loadOrders();
     }, [loadOrders]),
   );
+
+  const routeParams = useLocalSearchParams<{ openCreate?: string; orderId?: string }>();
+
+  useEffect(() => {
+    if (routeParams.openCreate === 'true') {
+      void handleOpenCreateModal();
+    }
+  }, [routeParams.openCreate, handleOpenCreateModal]);
+
+  useEffect(() => {
+    if (routeParams.orderId && ordersList.length > 0) {
+      const targetId = routeParams.orderId;
+      const match = ordersList.find(
+        (item) =>
+          item.order.id === targetId ||
+          item.order.id.includes(targetId) ||
+          item.order.orderNumber === targetId,
+      );
+      if (match) {
+        void handleOpenEditModal(match);
+      }
+    }
+  }, [routeParams.orderId, ordersList, handleOpenEditModal]);
 
   const [selectedMonthDate, setSelectedMonthDate] = useState(() => dayjs().startOf('month'));
 
@@ -1029,14 +1060,14 @@ export default function OrdersScreen() {
                     Выберите десерт из каталога для автозаполнения:
                   </Text>
                 </View>
-                {catalogDesserts.length > 0 && (
+                {displayTemplates.length > 0 && (
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
                     className="mb-2.5"
                     contentContainerStyle={{ gap: 8, paddingVertical: 2, paddingRight: 8 }}
                   >
-                    {catalogDesserts.map((dessert) => {
+                    {displayTemplates.map((dessert) => {
                       const isSelected = selectedDessertId === dessert.id;
                       return (
                         <Pressable
@@ -1049,14 +1080,27 @@ export default function OrdersScreen() {
                               : 'bg-white border-[rgba(88,80,72,0.2)]'
                           }`}
                         >
-                          <Text
-                            className={`text-xs font-bold ${
-                              isSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
-                            }`}
-                            numberOfLines={1}
-                          >
-                            {dessert.name}
-                          </Text>
+                          <View className="flex-row items-center justify-between">
+                            <Text
+                              className={`text-xs font-bold flex-1 mr-1 ${
+                                isSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                              }`}
+                              numberOfLines={1}
+                            >
+                              {dessert.name}
+                            </Text>
+                            <Pressable
+                              hitSlop={8}
+                              testID={`remove-template-${dessert.id}`}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                removeTemplate(dessert.id);
+                              }}
+                              className="p-0.5 rounded-full"
+                            >
+                              <X size={12} color={isSelected ? '#FCFBF9' : '#A8A29E'} />
+                            </Pressable>
+                          </View>
                           {dessert.flavorDescription ? (
                             <Text
                               className={`text-[10px] mt-0.5 ${

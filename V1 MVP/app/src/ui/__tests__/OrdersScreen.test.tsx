@@ -1,4 +1,5 @@
 import OrdersScreen from '@/../app/(tabs)/orders';
+import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import * as ordersRepo from '@/core/repositories/orders-repository';
 import dayjs from 'dayjs';
 import { router } from 'expo-router';
@@ -366,5 +367,71 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
 
     const dateInput = renderer.root.findByProps({ testID: 'create-order-due-date' });
     expect(dateInput.props.value).toContain('-15');
+  });
+
+  it('отображает быстрые шаблоны десертов и позволяет выбрать шаблон или открепить его', async () => {
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([
+      {
+        id: 'seed_dessert_velvet_cloud',
+        userId: 'local_user',
+        name: 'Бархатное облако',
+        category: 'cake',
+        shapeType: 'round',
+        baseDiameterCm: 18,
+        baseWidthCm: null,
+        baseLengthCm: null,
+        baseWeightKg: 2.0,
+        weightBufferG: 150,
+        packagingPresetCode: 'standard_cake_d24',
+        packagingCostRub: 280,
+        customDecorCostRub: 0,
+        laborHours: 2.5,
+        laborCostRub: 1125,
+        overheadCostRub: 100,
+        targetMarginPercent: 40,
+        taxRatePercent: 4,
+        previousCostPriceRub: 2200,
+        calculatedCostPriceRub: 2200,
+        recommendedSellingPriceRub: 4200,
+        sellingPricePerKgRub: 2100,
+        netProfitRub: 1850,
+        pocketIncomeRub: 2975,
+        photoUri: null,
+        flavorDescription: 'Нежный бисквит с маскарпоне',
+        isArchived: false,
+        lastRepricedAt: '2026-11-10T10:00:00.000Z',
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-11-10T10:00:00.000Z',
+        deletedAt: null,
+      },
+    ]);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+
+    const openBtn = renderer.root.findByProps({ testID: 'open-create-order-button' });
+    await act(async () => {
+      openBtn.props.onPress();
+    });
+
+    const templateCard = renderer.root.findByProps({ testID: 'dessert-template-seed_dessert_velvet_cloud' });
+    expect(templateCard).toBeDefined();
+
+    // Нажимаем на шаблон для автозаполнения
+    await act(async () => {
+      templateCard.props.onPress();
+    });
+
+    const titleInput = renderer.root.findByProps({ testID: 'create-order-dessert-title' });
+    expect(titleInput.props.value).toBe('Бархатное облако');
+
+    // Открепляем шаблон
+    const removeBtn = renderer.root.findByProps({ testID: 'remove-template-seed_dessert_velvet_cloud' });
+    expect(removeBtn).toBeDefined();
+    await act(async () => {
+      removeBtn.props.onPress({ stopPropagation: () => {} });
+    });
   });
 });

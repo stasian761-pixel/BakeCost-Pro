@@ -16,6 +16,7 @@ import {
 const mockSettings: BakerySettingsRecord = {
   id: 'default',
   userId: 'local_user',
+  chefName: 'Мария И.',
   bakeryName: 'Кондитерская Марии',
   laborHourlyRateRub: 550.0,
   kitchenOverheadPercent: 7.5,

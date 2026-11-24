@@ -7,6 +7,7 @@ describe('payment-settings-service (VF-010)', () => {
   const baseMockSettings: BakerySettingsRecord = {
     id: 'default',
     userId: 'local_user',
+    chefName: 'Анна В.',
     bakeryName: 'Кондитерская Анны',
     laborHourlyRateRub: 450,
     kitchenOverheadPercent: 5,

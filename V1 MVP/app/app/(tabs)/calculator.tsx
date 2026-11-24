@@ -1291,15 +1291,17 @@ export default function CalculatorScreen() {
         </KitchenCard>
 
         {/* Кнопка открытия карточки десерта */}
-        <View className="mb-2">
-          <KitchenButton
-            title="Открыть карточку десерта"
-            variant="secondary"
-            size="large"
-            icon={<ArrowRight color="#34302B" size={20} />}
-            onPress={() => router.push(`/dessert/${activeDessertId ?? 'snickers-2kg'}`)}
-          />
-        </View>
+        {activeDessertId ? (
+          <View className="mb-2">
+            <KitchenButton
+              title="Открыть карточку десерта"
+              variant="secondary"
+              size="large"
+              icon={<ArrowRight color="#34302B" size={20} />}
+              onPress={() => router.push(`/dessert/${activeDessertId}`)}
+            />
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Плавающее уведомление о сохранении / ошибке (всегда видно поверх скролла над футером) */}
@@ -1333,12 +1335,15 @@ export default function CalculatorScreen() {
         recommendedRetailPriceRub={profitResult.recommendedRetailPriceRub}
         isSaving={isSaving}
         saveLabel={justSaved ? 'Сохранено ✓' : 'Сохранить'}
+        showQuoteButton={!(activeSubRecipeId && !activeDessertId)}
         onSave={() => {
           void handleSaveCalculation();
         }}
         onCreateQuote={() => {
           triggerHaptic();
-          router.push(`/quote/${routeOrderId ?? (activeDessertId ? `order-${activeDessertId}` : 'order-snickers-01')}`);
+          router.push(
+            `/quote/${routeOrderId ?? (activeDessertId ? `dessert-${activeDessertId}` : 'order-draft')}`,
+          );
         }}
       />
     </KitchenScreen>

@@ -193,9 +193,36 @@ describe('DessertsScreen (Screen 3: Каталог десертов и заго�
     await act(async () => {
       subCard.props.onPress();
     });
-    expect(router.push).toHaveBeenCalledWith({
-      pathname: '/(tabs)/calculator',
-      params: { subRecipeId: 'sub_1' },
+    // Открывается модальное окно настройки кулинарных потерь заготовки
+    const subModal = root.findByProps({ testID: 'sub-recipe-edit-modal' });
+    expect(subModal).toBeDefined();
+    const modalText = extractAllText(subModal).join(' ');
+    expect(modalText).toContain('Крем-чиз на сливках 33%');
+    expect(modalText).toContain('Упёк при выпечке');
+    expect(modalText).toContain('Сохранить и пересчитать');
+  });
+
+  it('поддерживает назначение шаблона, переход в калькулятор и удаление десерта', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DessertsScreen />);
     });
+
+    const root = renderer.root;
+
+    // Шаблон заказов
+    const templateBtn = root.findByProps({ testID: 'toggle-template-btn-d_velvet' });
+    expect(templateBtn).toBeDefined();
+    await act(async () => {
+      templateBtn.props.onPress();
+    });
+
+    // Редактирование в калькуляторе
+    const editBtn = root.findByProps({ testID: 'edit-dessert-btn-d_velvet' });
+    await act(async () => {
+      editBtn.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/calculator?dessertId=d_velvet');
   });
 });
