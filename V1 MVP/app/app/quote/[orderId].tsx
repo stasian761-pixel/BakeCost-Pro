@@ -647,6 +647,7 @@ export default function QuoteScreen() {
             <Pressable
               testID="close-zoom-modal-button"
               onPress={() => setIsZoomModalVisible(false)}
+              hitSlop={8}
               className="w-9 h-9 rounded-full bg-white/20 items-center justify-center active:scale-95"
               accessibilityRole="button"
               accessibilityLabel="Закрыть полноэкранный просмотр"
@@ -737,6 +738,7 @@ export default function QuoteScreen() {
               <Pressable
                 testID="close-share-sheet-button"
                 onPress={() => setIsShareModalVisible(false)}
+                hitSlop={10}
                 className="absolute right-0 top-0 w-8 h-8 rounded-full bg-black/5 items-center justify-center active:scale-95 z-10"
                 accessibilityRole="button"
                 accessibilityLabel="Закрыть шторку отправки"

@@ -126,4 +126,48 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     expect(fullText).toContain('Внимание: осталось 3');
     expect(fullText).toContain('Осталось 3 дня бета-теста');
   });
+
+  it('соблюдает эргономику кухни: кнопки имеют тач-таргеты >= 48 dp', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+    const root = renderer.root;
+
+    const micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Голосовой помощник',
+    );
+    expect(micBtn.props.className).toContain('w-12 h-12');
+    expect(micBtn.props.hitSlop).toBe(4);
+
+    const readyBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Готов',
+    );
+    expect(readyBtn.props.className).toContain('min-h-[48px]');
+
+    const callBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Позвонить клиенту',
+    );
+    expect(callBtn.props.className).toContain('w-12 h-12');
+
+    const openOrderBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Открыть заказ',
+    );
+    expect(openOrderBtn.props.className).toContain('min-h-[48px]');
+
+    const inflationBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Предупреждение о росте цен на ингредиенты',
+    );
+    expect(inflationBtn.props.className).toContain('min-h-[56px]');
+  });
 });

@@ -500,9 +500,10 @@ export default function OrdersScreen() {
                 onPress={handlePrevMonth}
                 accessibilityRole="button"
                 accessibilityLabel="Предыдущий месяц"
-                className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                hitSlop={6}
+                className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
               >
-                <ChevronLeft size={18} color="#34302B" />
+                <ChevronLeft size={20} color="#34302B" />
               </Pressable>
 
               <View className="items-center">
@@ -516,7 +517,8 @@ export default function OrdersScreen() {
                   onPress={handleTodayMonth}
                   accessibilityRole="button"
                   accessibilityLabel="Текущий месяц"
-                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                  hitSlop={8}
+                  className="px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
                 >
                   <Text className="text-[11px] font-semibold text-[#C4552D]">Сегодня</Text>
                 </Pressable>
@@ -524,9 +526,10 @@ export default function OrdersScreen() {
                   onPress={handleNextMonth}
                   accessibilityRole="button"
                   accessibilityLabel="Следующий месяц"
-                  className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                  hitSlop={6}
+                  className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
                 >
-                  <ChevronRight size={18} color="#34302B" />
+                  <ChevronRight size={20} color="#34302B" />
                 </Pressable>
               </View>
             </View>
@@ -570,6 +573,7 @@ export default function OrdersScreen() {
                               void handleOpenCreateModal(targetDate);
                             }}
                             testID={`calendar-day-${cellDay}`}
+                            hitSlop={4}
                             className={`w-9 h-9 rounded-lg items-center justify-center active:scale-95 ${
                               isToday
                                 ? 'bg-[#C4552D]'
@@ -818,6 +822,7 @@ export default function OrdersScreen() {
               </View>
               <Pressable
                 onPress={() => setSelectedOrderForHandover(null)}
+                hitSlop={10}
                 className="w-8 h-8 rounded-full items-center justify-center bg-[rgba(88,80,72,0.08)] active:scale-90"
                 accessibilityRole="button"
                 accessibilityLabel="Закрыть окно взвешивания"
@@ -957,6 +962,7 @@ export default function OrdersScreen() {
               </View>
               <Pressable
                 onPress={() => setIsCreateModalVisible(false)}
+                hitSlop={6}
                 className="w-10 h-10 rounded-full items-center justify-center bg-[rgba(88,80,72,0.08)] active:scale-90"
                 accessibilityRole="button"
                 accessibilityLabel="Закрыть окно заказа"

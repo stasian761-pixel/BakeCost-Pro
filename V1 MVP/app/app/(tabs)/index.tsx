@@ -39,7 +39,8 @@ export default function DashboardScreen() {
             </Text>
           </View>
           <Pressable
-            className="w-11 h-11 rounded-full border border-[rgba(88,80,72,0.12)] bg-white/70 items-center justify-center shadow-sm active:scale-95"
+            className="w-12 h-12 rounded-full border border-[rgba(88,80,72,0.12)] bg-white/70 items-center justify-center shadow-sm active:scale-95"
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel="Голосовой помощник"
           >
@@ -93,16 +94,16 @@ export default function DashboardScreen() {
             </Text>
             <Text className="text-xs text-[#7F776E] mt-1 mb-2.5">Марина • 18:30</Text>
             <Text className="text-2xl font-bold text-[#C4552D] font-display mb-3">00:24:10</Text>
-            <View className="flex-row gap-2">
+            <View className="flex-row gap-2 items-center">
               <Pressable
-                className="flex-1 h-10 bg-[#C4552D] rounded-xl items-center justify-center active:scale-[0.98]"
+                className="flex-1 min-h-[48px] bg-[#C4552D] rounded-xl items-center justify-center active:scale-[0.98]"
                 accessibilityRole="button"
                 accessibilityLabel="Готов"
               >
                 <Text className="text-white font-bold text-sm">Готов</Text>
               </Pressable>
               <Pressable
-                className="w-10 h-10 rounded-xl border border-[rgba(88,80,72,0.15)] bg-white/80 items-center justify-center active:scale-[0.98]"
+                className="w-12 h-12 rounded-xl border border-[rgba(88,80,72,0.15)] bg-white/80 items-center justify-center active:scale-[0.98]"
                 accessibilityRole="button"
                 accessibilityLabel="Позвонить клиенту"
               >
@@ -126,7 +127,7 @@ export default function DashboardScreen() {
             <Text className="text-2xl font-bold text-[#4E8657] font-display mb-3">14:00</Text>
             <Pressable
               onPress={() => router.push('/(tabs)/orders')}
-              className="w-full h-10 bg-[#4E8657] rounded-xl items-center justify-center active:scale-[0.98]"
+              className="w-full min-h-[48px] bg-[#4E8657] rounded-xl items-center justify-center active:scale-[0.98]"
               accessibilityRole="button"
               accessibilityLabel="Открыть заказ"
             >
@@ -186,11 +187,11 @@ export default function DashboardScreen() {
         {/* Inflation Alert Banner */}
         <Pressable
           onPress={() => router.push('/(tabs)/pantry')}
-          className="rounded-2xl border border-[#E8CBB5] bg-[#F9EFE7] p-3.5 flex-row items-center shadow-sm active:scale-[0.99]"
+          className="min-h-[56px] rounded-2xl border border-[#E8CBB5] bg-[#F9EFE7] p-3.5 flex-row items-center shadow-sm active:scale-[0.99]"
           accessibilityRole="button"
           accessibilityLabel="Предупреждение о росте цен на ингредиенты"
         >
-          <View className="w-11 h-11 rounded-xl bg-[#F0D5C3] items-center justify-center mr-3">
+          <View className="w-12 h-12 rounded-xl bg-[#F0D5C3] items-center justify-center mr-3">
             <Bell size={20} color="#C4552D" />
           </View>
           <View className="flex-1">

@@ -451,6 +451,9 @@ export default function SettingsScreen() {
               </View>
               <Pressable
                 onPress={closeModal}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно редактирования"
                 className="w-8 h-8 rounded-full bg-black/5 items-center justify-center active:scale-95"
               >
                 <X size={18} color="#7F776E" />
@@ -498,6 +501,7 @@ export default function SettingsScreen() {
                     <Pressable
                       key={val}
                       onPress={() => setInputValue(String(val))}
+                      hitSlop={6}
                       className={`px-3 py-1.5 rounded-lg border ${
                         inputValue === String(val)
                           ? 'bg-[#C4552D] border-[#C4552D]'
@@ -519,6 +523,7 @@ export default function SettingsScreen() {
                     <Pressable
                       key={val}
                       onPress={() => setInputValue(String(val))}
+                      hitSlop={6}
                       className={`px-3 py-1.5 rounded-lg border ${
                         inputValue === String(val)
                           ? 'bg-[#C4552D] border-[#C4552D]'
@@ -540,6 +545,7 @@ export default function SettingsScreen() {
                     <Pressable
                       key={val}
                       onPress={() => setInputValue(String(val))}
+                      hitSlop={6}
                       className={`px-3 py-1.5 rounded-lg border ${
                         inputValue === String(val)
                           ? 'bg-[#C4552D] border-[#C4552D]'
@@ -561,6 +567,7 @@ export default function SettingsScreen() {
                     <Pressable
                       key={val}
                       onPress={() => setInputValue(String(val))}
+                      hitSlop={6}
                       className={`px-3 py-1.5 rounded-lg border ${
                         inputValue === String(val)
                           ? 'bg-[#C4552D] border-[#C4552D]'

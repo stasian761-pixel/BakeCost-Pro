@@ -1156,6 +1156,7 @@ export default function CalculatorScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Уменьшить маржу на 1%"
+                hitSlop={8}
                 className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
               >
                 <Minus size={14} color="#34302B" />
@@ -1175,6 +1176,7 @@ export default function CalculatorScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Увеличить маржу на 1%"
+                hitSlop={8}
                 className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
               >
                 <Plus size={14} color="#34302B" />
