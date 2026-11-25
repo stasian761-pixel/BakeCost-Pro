@@ -224,5 +224,12 @@ describe('DessertsScreen (Screen 3: Каталог десертов и заго�
       editBtn.props.onPress();
     });
     expect(router.push).toHaveBeenCalledWith('/(tabs)/calculator?dessertId=d_velvet');
+
+    // Кнопка "+" ведет к созданию нового десерта (mode=new)
+    const addBtn = root.findByProps({ testID: 'add-dessert-header-btn' });
+    await act(async () => {
+      addBtn.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/calculator?mode=new');
   });
 });

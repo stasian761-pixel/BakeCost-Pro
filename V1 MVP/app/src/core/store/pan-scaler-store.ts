@@ -200,7 +200,7 @@ export const usePanScalerStore = create<PanScalerState>((set, get) => ({
   },
 
   loadRecipeForScaling: (items, dessertId, initialSourceD) => {
-    const nextItems = items.length > 0 ? items : DEFAULT_PAN_SCALER_RECIPE;
+    const nextItems = dessertId ? items : items.length > 0 ? items : DEFAULT_PAN_SCALER_RECIPE;
     set((state) => ({
       activeRecipeItems: nextItems,
       activeDessertId: dessertId ?? null,

@@ -1,3 +1,5 @@
+import { computeDessertFinancials, roundCurrency } from '@/core/services/pricing-math';
+
 /**
  * Движок масштабирования кондитерских форм Pan Scaler и конвертер яиц (VF-008).
  *
@@ -290,4 +292,64 @@ export function scaleRecipe(
       isEgg: false,
     };
   });
+}
+
+export interface ScaledDessertCostInput {
+  baseWeightKg: number;
+  rawIngredientsCostRub: number;
+  packagingCostRub: number;
+  customDecorCostRub: number;
+  laborCostRub: number;
+  overheadCostRub: number;
+  targetMarginPercent: number;
+  taxRatePercent: number;
+  currentSellingPriceRub: number;
+  ratio: number;
+}
+
+export interface ScaledDessertCostResult {
+  scaledWeightKg: number;
+  scaledRawIngredientsCostRub: number;
+  scaledCostPriceRub: number;
+  scaledSellingPriceRub: number;
+  priceDeltaRub: number;
+  scaledNetProfitRub: number;
+  scaledPocketIncomeRub: number;
+}
+
+/**
+ * Пересчитывает вес, себестоимость, цену продажи и прибыль десерта при изменении формы на коэффициент K.
+ * Синхронизировано с логикой расчёта в CalculatorScreen.
+ */
+export function computeScaledDessertFinancials(
+  input: ScaledDessertCostInput,
+): ScaledDessertCostResult {
+  const safeRatio = input.ratio > 0 && Number.isFinite(input.ratio) ? input.ratio : 1;
+  const scaledWeightKg = Math.max(0.1, Number((input.baseWeightKg * safeRatio).toFixed(2)));
+  const scaledRawIngredientsCostRub = roundCurrency(
+    Math.max(0, input.rawIngredientsCostRub * safeRatio),
+  );
+
+  const financials = computeDessertFinancials({
+    rawIngredientsCostRub: scaledRawIngredientsCostRub,
+    packagingCostRub: input.packagingCostRub,
+    customDecorCostRub: input.customDecorCostRub,
+    laborCostRub: input.laborCostRub,
+    overheadCostRub: input.overheadCostRub,
+    targetMarginPercent: input.targetMarginPercent,
+    taxRatePercent: input.taxRatePercent,
+    baseWeightKg: scaledWeightKg,
+  });
+
+  return {
+    scaledWeightKg,
+    scaledRawIngredientsCostRub,
+    scaledCostPriceRub: financials.calculatedCostPriceRub,
+    scaledSellingPriceRub: financials.recommendedSellingPriceRub,
+    priceDeltaRub: roundCurrency(
+      financials.recommendedSellingPriceRub - input.currentSellingPriceRub,
+    ),
+    scaledNetProfitRub: financials.netProfitRub,
+    scaledPocketIncomeRub: financials.pocketIncomeRub,
+  };
 }

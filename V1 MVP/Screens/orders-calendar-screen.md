@@ -70,8 +70,9 @@ It provides:
 
 ## 3. Quick Order Modal Workflow
 
-Tapping button `[ + Новый ]` opens a streamlined order creation modal:
-* Quick dessert template cards from catalog (with name, flavor/filling description, base weight, and price) — 1 tap auto-populates cake title, weight, price, and decor notes;
+Tapping button `[ + Новый ]` (or routing via Dashboard `/(tabs)/orders?openCreate=true` / `/(tabs)/orders?orderId=<id>`) opens the streamlined order creation / edit modal:
+* **Editable Quick Dessert Template Cards (`useOrderTemplatesStore`):** Quick template cards (with `✕` delete icon on each card) allow deleting **all** template cards via `clearTemplates()` without them re-appearing/resurrecting, leaving the template slot empty until new catalog desserts are assigned via **«Назначить»** (and persisting `templateIds` cleanly across sessions, including `bakecost_order_template_ids_v1` in Web `localStorage`).
+* **Direct Order Editing & Relevance Sync:** Tapping `[ Редактировать ]` on an order card — or opening `/(tabs)/orders?orderId=<id>` from the Dashboard urgent order widget — opens the real SQLite order for editing (e.g. changing delivery date/time or status), immediately updating its priority slot on the Dashboard.
 * Due date and pickup time (with quick presets «Сегодня», «Завтра», «Суббота», time slots, and native date picker);
 * Client name and phone number;
 * Order total and automated calculation of 50% deposit amount;

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 export interface OrderTemplatesState {
@@ -7,7 +8,10 @@ export interface OrderTemplatesState {
   addTemplate: (dessertId: string) => void;
   removeTemplate: (dessertId: string) => void;
   setTemplates: (ids: string[]) => void;
+  clearTemplates: () => void;
 }
+
+const STORAGE_KEY = 'bakecost_order_template_ids_v1';
 
 /**
  * Идентификаторы десертов стартового каталога, назначенных шаблонами по умолчанию.
@@ -19,8 +23,35 @@ export const DEFAULT_TEMPLATE_IDS = [
   'seed_dessert_cheesecake_truffle',
 ];
 
+function loadInitialTemplateIds(): string[] {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw !== null) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((id): id is string => typeof id === 'string');
+        }
+      }
+    } catch {
+      // Fallback к дефолтным шаблонам
+    }
+  }
+  return [...DEFAULT_TEMPLATE_IDS];
+}
+
+function persistTemplateIds(ids: string[]): void {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
 export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => ({
-  templateIds: [...DEFAULT_TEMPLATE_IDS],
+  templateIds: loadInitialTemplateIds(),
 
   isTemplate: (dessertId: string) => {
     return get().templateIds.includes(dessertId);
@@ -32,6 +63,7 @@ export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => 
       const next = exists
         ? state.templateIds.filter((id) => id !== dessertId)
         : [...state.templateIds, dessertId];
+      persistTemplateIds(next);
       return { templateIds: next };
     });
   },
@@ -39,15 +71,28 @@ export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => 
   addTemplate: (dessertId: string) => {
     set((state) => {
       if (state.templateIds.includes(dessertId)) return state;
-      return { templateIds: [...state.templateIds, dessertId] };
+      const next = [...state.templateIds, dessertId];
+      persistTemplateIds(next);
+      return { templateIds: next };
     });
   },
 
   removeTemplate: (dessertId: string) => {
-    set((state) => ({
-      templateIds: state.templateIds.filter((id) => id !== dessertId),
-    }));
+    set((state) => {
+      const next = state.templateIds.filter((id) => id !== dessertId);
+      persistTemplateIds(next);
+      return { templateIds: next };
+    });
   },
 
-  setTemplates: (ids: string[]) => set({ templateIds: [...ids] }),
+  setTemplates: (ids: string[]) => {
+    const next = [...ids];
+    persistTemplateIds(next);
+    set({ templateIds: next });
+  },
+
+  clearTemplates: () => {
+    persistTemplateIds([]);
+    set({ templateIds: [] });
+  },
 }));

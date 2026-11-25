@@ -1,10 +1,10 @@
 # Дизайн экрана: «Калькулятор десерта («Единый чек»)» (Screen 3)
 
 > **Статус:** ✅ Утвержденный дизайн экрана V1 MVP  
-> **Дата:** Октябрь 2026  
+> **Дата:** Октябрь 2026 / Обновлено: Ноябрь 2026  
 > **Раздел:** Design (V1 MVP)  
 > **Связанный экран:** [dessert-calculator-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/dessert-calculator-screen.md)  
-> **Роут Expo Router:** `app/(tabs)/desserts.tsx` (Третья вкладка)  
+> **Роут Expo Router:** `app/(tabs)/calculator.tsx` (поддерживает `?mode=new`, `?dessertId=...`, `scaledDiameter`, `scaledRatio`)  
 > **Стиль:** Frosted Kitchen Ledger (Serene UI)  
 > **Фичи ядра:** [VF-04](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-004-culinary-loss-shrinkage-presets.md), [VF-05](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-005-packaging-bundle-presets.md), [VF-06](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-006-net-profit-tax-simulator.md), [VF-07](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-007-handcrafted-weight-buffer.md), [VF-12](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-012-kitchen-guard-screen-wake-lock.md)  
 > **Назначение:** Полная спецификация главного расчетного ядра приложения: парадигма «Единый кухонный чек», автоматические ползунки упёка (10%) и срезки (12%), декор, упаковочный комплект (280 ₽), оплата труда, выбор налога НПД (4%/6%) и плавающий нижний подвал с симулятором чистой прибыли.

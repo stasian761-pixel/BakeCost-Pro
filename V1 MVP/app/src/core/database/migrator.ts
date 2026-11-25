@@ -266,7 +266,9 @@ export async function bootstrapDatabase(
     // Колонка уже существует в схеме
   }
   try {
-    sqliteDb.execSync("ALTER TABLE bakery_settings ADD COLUMN chef_name TEXT DEFAULT 'Анна Воронцова';");
+    sqliteDb.execSync(
+      "ALTER TABLE bakery_settings ADD COLUMN chef_name TEXT DEFAULT 'Анна Воронцова';",
+    );
   } catch {
     // Колонка уже существует в схеме
   }

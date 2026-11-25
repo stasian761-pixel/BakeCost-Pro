@@ -2,7 +2,6 @@ import {
   type CatalogDessertItem,
   getCatalogDesserts,
 } from '@/core/repositories/desserts-repository';
-import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import {
   type CreateOrderDto,
   type OrderRecord,
@@ -13,6 +12,7 @@ import {
   updateOrder,
 } from '@/core/repositories/orders-repository';
 import { calculateHandoverBalance } from '@/core/services/weight-buffer';
+import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import { KitchenButton, KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import dayjs from 'dayjs';
@@ -97,13 +97,16 @@ export default function OrdersScreen() {
   // Модальное окно создания и редактирования заказа
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editingOrderStatus, setEditingOrderStatus] = useState<OrderRecord['status']>('confirmed');
   const [catalogDesserts, setCatalogDesserts] = useState<CatalogDessertItem[]>([]);
-  const { templateIds, isTemplate, removeTemplate } = useOrderTemplatesStore();
+  const [isTemplatePickerOpen, setIsTemplatePickerOpen] = useState(false);
+  const templateIds = useOrderTemplatesStore((state) => state.templateIds);
+  const toggleTemplate = useOrderTemplatesStore((state) => state.toggleTemplate);
+  const removeTemplate = useOrderTemplatesStore((state) => state.removeTemplate);
 
   const displayTemplates = useMemo(() => {
-    const marked = catalogDesserts.filter((d) => isTemplate(d.id));
-    return marked.length > 0 ? marked : catalogDesserts;
-  }, [catalogDesserts, templateIds, isTemplate]);
+    return catalogDesserts.filter((d) => templateIds.includes(d.id));
+  }, [catalogDesserts, templateIds]);
 
   const [newClientName, setNewClientName] = useState('');
   const [newClientPhone, setNewClientPhone] = useState('');
@@ -126,6 +129,7 @@ export default function OrdersScreen() {
     }
     setCreateFormError(null);
     setEditingOrderId(null);
+    setIsTemplatePickerOpen(false);
     setNewClientName('');
     setNewClientPhone('');
     setSelectedDessertId(null);
@@ -141,8 +145,10 @@ export default function OrdersScreen() {
     try {
       const desserts = await getCatalogDesserts();
       setCatalogDesserts(desserts);
-      if (desserts.length > 0) {
-        const first = desserts[0];
+      const currentTemplateIds = useOrderTemplatesStore.getState().templateIds;
+      const activeTemplates = desserts.filter((d) => currentTemplateIds.includes(d.id));
+      if (activeTemplates.length > 0) {
+        const first = activeTemplates[0];
         setSelectedDessertId(first.id);
         setCustomDessertTitle(first.name);
         if (first.baseWeightKg) {
@@ -166,6 +172,7 @@ export default function OrdersScreen() {
     }
     setCreateFormError(null);
     setEditingOrderId(item.order.id);
+    setEditingOrderStatus(item.order.status);
     setNewClientName(item.order.clientName);
     setNewClientPhone(item.order.clientPhone ?? '');
     setSelectedDessertId(item.order.dessertId ?? null);
@@ -212,8 +219,8 @@ export default function OrdersScreen() {
   const handleSaveNewOrder = async () => {
     const trimmedName = newClientName.trim();
     const trimmedTitle = customDessertTitle.trim();
-    const parsedPrice = parseFloat(newAgreedPriceRub.replace(',', '.'));
-    const parsedWeight = parseFloat(newCakeWeightKg.replace(',', '.'));
+    const parsedPrice = Number.parseFloat(newAgreedPriceRub.replace(',', '.'));
+    const parsedWeight = Number.parseFloat(newCakeWeightKg.replace(',', '.'));
 
     if (!trimmedName) {
       setCreateFormError('Укажите имя клиента');
@@ -223,11 +230,11 @@ export default function OrdersScreen() {
       setCreateFormError('Укажите название торта или выберите десерт');
       return;
     }
-    if (isNaN(parsedPrice) || parsedPrice <= 0) {
+    if (Number.isNaN(parsedPrice) || parsedPrice <= 0) {
       setCreateFormError('Укажите корректную стоимость заказа');
       return;
     }
-    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+    if (Number.isNaN(parsedWeight) || parsedWeight <= 0) {
       setCreateFormError('Укажите вес торта (кг)');
       return;
     }
@@ -252,6 +259,7 @@ export default function OrdersScreen() {
           dueDate: dueDateIso,
           isDepositPaid: isDepositPrepaid,
           decorNotes: newDecorNotes.trim() || null,
+          status: editingOrderStatus,
         });
 
         if (Platform.OS !== 'web') {
@@ -359,9 +367,12 @@ export default function OrdersScreen() {
 
   useEffect(() => {
     if (routeParams.openCreate === 'true') {
+      if (typeof router.setParams === 'function') {
+        router.setParams({ openCreate: undefined });
+      }
       void handleOpenCreateModal();
     }
-  }, [routeParams.openCreate, handleOpenCreateModal]);
+  }, [routeParams.openCreate, handleOpenCreateModal, router]);
 
   useEffect(() => {
     if (routeParams.orderId && ordersList.length > 0) {
@@ -372,11 +383,14 @@ export default function OrdersScreen() {
           item.order.id.includes(targetId) ||
           item.order.orderNumber === targetId,
       );
+      if (typeof router.setParams === 'function') {
+        router.setParams({ orderId: undefined });
+      }
       if (match) {
         void handleOpenEditModal(match);
       }
     }
-  }, [routeParams.orderId, ordersList, handleOpenEditModal]);
+  }, [routeParams.orderId, ordersList, handleOpenEditModal, router]);
 
   const [selectedMonthDate, setSelectedMonthDate] = useState(() => dayjs().startOf('month'));
 
@@ -580,8 +594,11 @@ export default function OrdersScreen() {
 
             {/* Сетка недель (каждая неделя — отдельная строка из 7 дней) */}
             <View className="mt-2.5 gap-y-1.5">
-              {calendarWeeks.map((week, weekIdx) => (
-                <View key={`week-${weekIdx}`} className="flex-row items-center justify-between">
+              {calendarWeeks.map((week) => (
+                <View
+                  key={week.map((c) => c.key).join('_')}
+                  className="flex-row items-center justify-between"
+                >
                   {week.map((cell) => {
                     const isCurrentDeviceMonth =
                       dayjs().isSame(selectedMonthDate, 'month') &&
@@ -606,11 +623,7 @@ export default function OrdersScreen() {
                             testID={`calendar-day-${cellDay}`}
                             hitSlop={4}
                             className={`w-9 h-9 rounded-lg items-center justify-center active:scale-95 ${
-                              isToday
-                                ? 'bg-[#C4552D]'
-                                : hasOrder
-                                  ? 'bg-[#CAE6CF]'
-                                  : 'bg-[#FAF7F2]'
+                              isToday ? 'bg-[#C4552D]' : hasOrder ? 'bg-[#CAE6CF]' : 'bg-[#FAF7F2]'
                             }`}
                             accessibilityRole="button"
                             accessibilityLabel={`${cellDay} ${selectedMonthDate.format('MMMM')}${isToday ? ', сегодня' : ''}${hasOrder ? ', есть заказы' : ''}`}
@@ -955,9 +968,7 @@ export default function OrdersScreen() {
                   variant={isHandedOverSuccess ? 'success' : 'primary'}
                   size="large"
                   icon={
-                    isHandedOverSuccess ? (
-                      <CheckCircle2 color="#FFFFFF" size={20} />
-                    ) : undefined
+                    isHandedOverSuccess ? <CheckCircle2 color="#FFFFFF" size={20} /> : undefined
                   }
                   onPress={handleConfirmHandover}
                   loading={isSubmittingHandover}
@@ -1021,9 +1032,7 @@ export default function OrdersScreen() {
 
               {/* Имя клиента */}
               <View>
-                <Text className="text-xs font-semibold text-[#34302B] mb-1">
-                  Имя клиента *
-                </Text>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">Имя клиента *</Text>
                 <TextInput
                   testID="create-order-client-name"
                   value={newClientName}
@@ -1036,9 +1045,7 @@ export default function OrdersScreen() {
 
               {/* Телефон клиента */}
               <View>
-                <Text className="text-xs font-semibold text-[#34302B] mb-1">
-                  Телефон клиента
-                </Text>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">Телефон клиента</Text>
                 <TextInput
                   testID="create-order-client-phone"
                   value={newClientPhone}
@@ -1050,17 +1057,105 @@ export default function OrdersScreen() {
                 />
               </View>
 
-              {/* Выбор десерта из каталога (готовые шаблоны) */}
+              {/* Выбор десерта из каталога (быстрые шаблоны) */}
               <View>
-                <View className="mb-2">
-                  <Text className="text-xs font-semibold text-[#34302B]">
-                    Быстрые шаблоны десертов
-                  </Text>
-                  <Text className="text-[11px] text-[#7F776E] mt-0.5">
-                    Выберите десерт из каталога для автозаполнения:
-                  </Text>
+                <View className="flex-row items-center justify-between gap-2 mb-2">
+                  <View className="flex-1">
+                    <Text className="text-xs font-semibold text-[#34302B]">
+                      Быстрые шаблоны десертов
+                    </Text>
+                    <Text className="text-[11px] text-[#7F776E] mt-0.5">
+                      Выберите шаблон для автозаполнения или настройте список:
+                    </Text>
+                  </View>
+                  <Pressable
+                    testID="manage-templates-btn"
+                    onPress={() => {
+                      if (Platform.OS !== 'web') {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      }
+                      setIsTemplatePickerOpen((prev) => !prev);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Настроить быстрые шаблоны десертов"
+                    className={`min-h-[48px] px-3 rounded-xl border flex-row items-center gap-1 active:scale-95 ${
+                      isTemplatePickerOpen
+                        ? 'bg-[#34302B] border-[#34302B]'
+                        : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.18)]'
+                    }`}
+                  >
+                    <Plus size={14} color={isTemplatePickerOpen ? '#FCFBF9' : '#C4552D'} />
+                    <Text
+                      className={`text-xs font-semibold ${
+                        isTemplatePickerOpen ? 'text-[#FCFBF9]' : 'text-[#C4552D]'
+                      }`}
+                    >
+                      {isTemplatePickerOpen ? 'Готово' : 'Назначить'}
+                    </Text>
+                  </Pressable>
                 </View>
-                {displayTemplates.length > 0 && (
+
+                {isTemplatePickerOpen && (
+                  <View
+                    testID="template-picker-list"
+                    className="mb-3 rounded-xl border border-[rgba(88,80,72,0.15)] bg-[#FAF7F2] p-2.5 gap-1.5"
+                  >
+                    <Text className="text-[11px] font-bold text-[#7F776E] uppercase px-1 mb-0.5">
+                      Отметьте десерты из каталога для быстрого выбора:
+                    </Text>
+                    {catalogDesserts.length === 0 ? (
+                      <Text className="text-xs text-[#7F776E] px-1 py-1">
+                        Каталог десертов пуст
+                      </Text>
+                    ) : (
+                      catalogDesserts.map((dessert) => {
+                        const active = templateIds.includes(dessert.id);
+                        return (
+                          <Pressable
+                            key={`picker-${dessert.id}`}
+                            testID={`toggle-order-template-${dessert.id}`}
+                            onPress={() => {
+                              if (Platform.OS !== 'web') {
+                                Haptics.selectionAsync().catch(() => {});
+                              }
+                              toggleTemplate(dessert.id);
+                            }}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: active }}
+                            className={`min-h-[48px] px-3 py-2 rounded-xl border flex-row items-center justify-between active:scale-98 ${
+                              active
+                                ? 'bg-[#EEF6F0] border-[#8AC095]'
+                                : 'bg-white border-[rgba(88,80,72,0.12)]'
+                            }`}
+                          >
+                            <View className="flex-1 mr-2">
+                              <Text className="text-xs font-bold text-[#34302B]" numberOfLines={1}>
+                                {dessert.name}
+                              </Text>
+                              <Text className="text-[11px] text-[#7F776E]">
+                                {dessert.baseWeightKg} кг ·{' '}
+                                {formatCurrency(dessert.recommendedSellingPriceRub, {
+                                  decimals: 0,
+                                })}
+                              </Text>
+                            </View>
+                            <View
+                              className={`w-6 h-6 rounded-md border items-center justify-center ${
+                                active
+                                  ? 'bg-[#4E8657] border-[#4E8657]'
+                                  : 'bg-white border-[rgba(88,80,72,0.3)]'
+                              }`}
+                            >
+                              {active && <Check size={14} color="#FCFBF9" />}
+                            </View>
+                          </Pressable>
+                        );
+                      })
+                    )}
+                  </View>
+                )}
+
+                {displayTemplates.length > 0 ? (
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -1090,15 +1185,25 @@ export default function OrdersScreen() {
                               {dessert.name}
                             </Text>
                             <Pressable
-                              hitSlop={8}
+                              hitSlop={10}
                               testID={`remove-template-${dessert.id}`}
                               onPress={(e) => {
                                 e.stopPropagation?.();
+                                if (Platform.OS !== 'web') {
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                                    () => {},
+                                  );
+                                }
                                 removeTemplate(dessert.id);
+                                if (selectedDessertId === dessert.id) {
+                                  setSelectedDessertId(null);
+                                }
                               }}
-                              className="p-0.5 rounded-full"
+                              accessibilityRole="button"
+                              accessibilityLabel={`Убрать шаблон ${dessert.name}`}
+                              className="w-7 h-7 items-center justify-center rounded-full"
                             >
-                              <X size={12} color={isSelected ? '#FCFBF9' : '#A8A29E'} />
+                              <X size={14} color={isSelected ? '#FCFBF9' : '#7F776E'} />
                             </Pressable>
                           </View>
                           {dessert.flavorDescription ? (
@@ -1131,6 +1236,24 @@ export default function OrdersScreen() {
                       );
                     })}
                   </ScrollView>
+                ) : (
+                  <View
+                    testID="empty-templates-state"
+                    className="mb-2.5 rounded-xl border border-dashed border-[rgba(88,80,72,0.25)] bg-[#FAF7F2] p-3 flex-row items-center justify-between gap-2"
+                  >
+                    <Text className="text-xs text-[#7F776E] flex-1">
+                      Быстрые шаблоны не назначены. Введите название вручную или выберите новые.
+                    </Text>
+                    <Pressable
+                      testID="open-template-picker-empty-btn"
+                      onPress={() => setIsTemplatePickerOpen(true)}
+                      className="min-h-[48px] px-3 rounded-xl bg-white border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                      accessibilityRole="button"
+                      accessibilityLabel="Выбрать новые шаблоны"
+                    >
+                      <Text className="text-xs font-bold text-[#C4552D]">Выбрать</Text>
+                    </Pressable>
+                  </View>
                 )}
                 <TextInput
                   testID="create-order-dessert-title"
@@ -1148,9 +1271,7 @@ export default function OrdersScreen() {
               {/* Вес и Стоимость */}
               <View className="flex-row gap-3">
                 <View className="flex-1">
-                  <Text className="text-xs font-semibold text-[#34302B] mb-1">
-                    Вес (кг) *
-                  </Text>
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">Вес (кг) *</Text>
                   <TextInput
                     testID="create-order-cake-weight"
                     value={newCakeWeightKg}
@@ -1162,9 +1283,7 @@ export default function OrdersScreen() {
                   />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-xs font-semibold text-[#34302B] mb-1">
-                    Стоимость (₽) *
-                  </Text>
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">Стоимость (₽) *</Text>
                   <TextInput
                     testID="create-order-agreed-price"
                     value={newAgreedPriceRub}
@@ -1184,9 +1303,9 @@ export default function OrdersScreen() {
                 </Text>
                 <Text className="text-xs font-bold text-[#35633D]">
                   {formatCurrency(
-                    isNaN(parseFloat(newAgreedPriceRub.replace(',', '.')))
+                    Number.isNaN(Number.parseFloat(newAgreedPriceRub.replace(',', '.')))
                       ? 0
-                      : Math.round(parseFloat(newAgreedPriceRub.replace(',', '.')) * 0.5),
+                      : Math.round(Number.parseFloat(newAgreedPriceRub.replace(',', '.')) * 0.5),
                     { decimals: 0 },
                   )}
                 </Text>
@@ -1295,6 +1414,52 @@ export default function OrdersScreen() {
                   className="min-h-[72px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white p-3 text-sm text-[#34302B]"
                 />
               </View>
+
+              {/* Статус заказа при редактировании */}
+              {editingOrderId && (
+                <View>
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1.5">Статус заказа</Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {(
+                      [
+                        { id: 'confirmed', label: 'Подтвержден' },
+                        { id: 'baking', label: 'В работе' },
+                        { id: 'ready', label: 'Готов' },
+                        { id: 'cancelled', label: 'Отменен' },
+                      ] as const
+                    ).map((st) => {
+                      const isActive = editingOrderStatus === st.id;
+                      return (
+                        <Pressable
+                          key={st.id}
+                          testID={`edit-order-status-${st.id}`}
+                          onPress={() => {
+                            if (Platform.OS !== 'web') {
+                              Haptics.selectionAsync().catch(() => {});
+                            }
+                            setEditingOrderStatus(st.id);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isActive }}
+                          className={`min-h-[48px] px-3 rounded-xl border items-center justify-center active:scale-95 ${
+                            isActive
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.18)]'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              isActive ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {st.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
 
               {/* Кнопка создания / сохранения */}
               <KitchenButton

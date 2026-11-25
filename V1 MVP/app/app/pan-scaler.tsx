@@ -1,12 +1,26 @@
-import { type EggCategory, STANDARD_DIAMETER_PRESETS } from '@/core/services/pan-scaler';
+import {
+  type DessertRecord,
+  type DessertScalingBundle,
+  getCatalogDesserts,
+  getDessertScalingBundle,
+} from '@/core/repositories/desserts-repository';
+import {
+  type EggCategory,
+  STANDARD_DIAMETER_PRESETS,
+  computeScaledDessertFinancials,
+} from '@/core/services/pan-scaler';
 import { usePanScalerStore } from '@/core/store/pan-scaler-store';
 import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
-import { NBSP } from '@/utils/currency';
+import { NBSP, formatCurrency } from '@/utils/currency';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Cake,
   Check,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Copy,
   Egg,
@@ -16,7 +30,7 @@ import {
   Square,
   Zap,
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 
 export default function PanScalerModal() {
@@ -25,6 +39,7 @@ export default function PanScalerModal() {
     sourceDiameter?: string;
     dessertId?: string;
   }>();
+  const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
 
   const {
     sourceShape,
@@ -44,21 +59,81 @@ export default function PanScalerModal() {
     setTargetShape,
     setEggCategory,
     setEggDisplayMode,
+    loadRecipeForScaling,
   } = usePanScalerStore();
 
+  const [catalogDesserts, setCatalogDesserts] = useState<DessertRecord[]>([]);
+  const [selectedBundle, setSelectedBundle] = useState<DessertScalingBundle | null>(null);
+  const [isDessertPickerOpen, setIsDessertPickerOpen] = useState<boolean>(!routeDessertId);
+  const [pickerWarning, setPickerWarning] = useState<string | null>(null);
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const [isApplied, setIsApplied] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  // Инициализация при открытии экрана с параметрами десерта
+  const handleSelectDessert = useCallback(
+    async (dessertId: string) => {
+      try {
+        const bundle = await getDessertScalingBundle(dessertId);
+        if (bundle) {
+          setSelectedBundle(bundle);
+          setPickerWarning(null);
+          setIsDessertPickerOpen(false);
+          const initialD = bundle.dessert.baseDiameterCm ?? 18;
+          loadRecipeForScaling(bundle.recipeItems, bundle.dessert.id, initialD);
+        }
+      } catch (err) {
+        console.warn('[PanScalerModal] Ошибка загрузки десерта:', err);
+      }
+    },
+    [loadRecipeForScaling],
+  );
+
+  // Загрузка списка десертов из базы и выбранного десерта по params.dessertId
   useEffect(() => {
-    if (params.sourceDiameter) {
-      const parsedD = Number.parseFloat(params.sourceDiameter);
-      if (!Number.isNaN(parsedD) && parsedD >= 5 && parsedD <= 100) {
-        setSourceDiameter(parsedD);
+    let mounted = true;
+
+    async function hydrateDesserts() {
+      try {
+        const list = await getCatalogDesserts();
+        if (!mounted) return;
+        setCatalogDesserts(list);
+
+        if (routeDessertId) {
+          await handleSelectDessert(routeDessertId);
+        } else if (params.sourceDiameter) {
+          const parsedD = Number.parseFloat(params.sourceDiameter);
+          if (!Number.isNaN(parsedD) && parsedD >= 5 && parsedD <= 100) {
+            setSourceDiameter(parsedD);
+          }
+        }
+      } catch (err) {
+        console.warn('[PanScalerModal] Ошибка загрузки каталога:', err);
       }
     }
-  }, [params.sourceDiameter, setSourceDiameter]);
+
+    void hydrateDesserts();
+
+    return () => {
+      mounted = false;
+    };
+  }, [routeDessertId, params.sourceDiameter, setSourceDiameter, handleSelectDessert]);
+
+  const scaledFinancials = useMemo(() => {
+    if (!selectedBundle) return null;
+    const d = selectedBundle.dessert;
+    return computeScaledDessertFinancials({
+      baseWeightKg: d.baseWeightKg,
+      rawIngredientsCostRub: selectedBundle.rawIngredientsCostRub,
+      packagingCostRub: d.packagingCostRub,
+      customDecorCostRub: d.customDecorCostRub,
+      laborCostRub: d.laborCostRub,
+      overheadCostRub: d.overheadCostRub,
+      targetMarginPercent: d.targetMarginPercent,
+      taxRatePercent: d.taxRatePercent,
+      currentSellingPriceRub: d.recommendedSellingPriceRub,
+      ratio: summary.ratio,
+    });
+  }, [selectedBundle, summary.ratio]);
 
   const triggerLightHaptic = () => {
     if (Platform.OS !== 'web') {
@@ -75,7 +150,8 @@ export default function PanScalerModal() {
   // Копирование пересчитанного списка ингредиентов
   const handleCopyList = async () => {
     triggerLightHaptic();
-    const header = `📋 Рецепт для формы ${targetD}${NBSP}см (K = ${summary.ratio}):\n`;
+    const titlePrefix = selectedBundle ? `${selectedBundle.dessert.name} — ` : '';
+    const header = `📋 ${titlePrefix}Рецепт для формы ${targetD}${NBSP}см (K = ${summary.ratio}):\n`;
     const rows = scaledItems
       .map((item) => {
         if (item.isEgg && eggDisplayMode === 'melange' && item.eggRecommendation) {
@@ -92,7 +168,11 @@ export default function PanScalerModal() {
       })
       .join('\n');
 
-    const fullText = `${header}${rows}\nИтоговая масса: ~${totalScaledWeightG}${NBSP}г`;
+    const priceLine =
+      selectedBundle && scaledFinancials
+        ? `\nВес торта: ~${scaledFinancials.scaledWeightKg}${NBSP}кг · Ориент. цена: ${formatCurrency(scaledFinancials.scaledSellingPriceRub, { decimals: 0 })}`
+        : '';
+    const fullText = `${header}${rows}\nИтоговая масса замеса: ~${totalScaledWeightG}${NBSP}г${priceLine}`;
 
     setCopyToast('Список ингредиентов скопирован!');
     setIsCopied(true);
@@ -117,8 +197,17 @@ export default function PanScalerModal() {
     }
   };
 
-  // Применить пересчет к десерту / калькулятору
+  // Применить пересчет к выбранному десерту в калькуляторе
   const handleApplyToDessert = () => {
+    const resolvedDessertId = routeDessertId ?? selectedBundle?.dessert.id ?? activeDessertId;
+
+    if (!resolvedDessertId && catalogDesserts.length > 0) {
+      triggerLightHaptic();
+      setIsDessertPickerOpen(true);
+      setPickerWarning('Сначала выберите десерт из базы, к которому применить пересчет');
+      return;
+    }
+
     setIsApplied(true);
     triggerSuccessHaptic();
     router.push({
@@ -126,7 +215,7 @@ export default function PanScalerModal() {
       params: {
         scaledDiameter: targetD.toString(),
         scaledRatio: summary.ratio.toString(),
-        dessertId: params.dessertId ?? activeDessertId ?? undefined,
+        ...(resolvedDessertId ? { dessertId: resolvedDessertId } : { mode: 'new' }),
       },
     });
   };
@@ -164,6 +253,125 @@ export default function PanScalerModal() {
             <Text className="text-xl font-bold text-[#34302B] font-display">Пересчет формы</Text>
           </View>
         </View>
+
+        {/* 0. Выбор десерта из базы для пересчета стоимости и рецепта */}
+        <KitchenCard
+          testID="pan-scaler-dessert-selector"
+          className="mb-4 bg-white/90 shadow-sm border border-[rgba(88,80,72,0.12)]"
+        >
+          <View className="flex-row items-center justify-between mb-2">
+            <View className="flex-row items-center gap-2 flex-1 mr-2">
+              <Cake size={16} color="#C4552D" />
+              <Text className="text-xs font-bold text-[#7F776E] uppercase tracking-wide font-display">
+                Десерт из базы
+              </Text>
+            </View>
+            {selectedBundle && (
+              <View className="rounded-full bg-[#EEF6F0] border border-[#8AC095] px-2.5 py-0.5">
+                <Text className="text-[11px] font-bold text-[#35633D]">
+                  {formatCurrency(selectedBundle.dessert.recommendedSellingPriceRub, {
+                    decimals: 0,
+                  })}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <Pressable
+            testID="pan-scaler-dessert-picker-btn"
+            onPress={() => {
+              triggerLightHaptic();
+              setIsDessertPickerOpen((prev) => !prev);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Выбрать десерт для пересчета формы"
+            className="min-h-[48px] px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] flex-row items-center justify-between active:scale-98"
+          >
+            <View className="flex-1 mr-2">
+              <Text className="text-sm font-bold text-[#34302B] font-display" numberOfLines={1}>
+                {selectedBundle
+                  ? selectedBundle.dessert.name
+                  : 'Выберите десерт из вашего каталога'}
+              </Text>
+              <Text className="text-[11px] text-[#7F776E] mt-0.5" numberOfLines={1}>
+                {selectedBundle
+                  ? `База: ${selectedBundle.dessert.baseWeightKg} кг · d=${selectedBundle.dessert.baseDiameterCm ?? 18} см`
+                  : 'Подтянем реальные ингредиенты и пересчитаем цену'}
+              </Text>
+            </View>
+            {isDessertPickerOpen ? (
+              <ChevronUp size={18} color="#7F776E" />
+            ) : (
+              <ChevronDown size={18} color="#7F776E" />
+            )}
+          </Pressable>
+
+          {pickerWarning && (
+            <View
+              testID="pan-scaler-picker-warning"
+              className="mt-2.5 p-2.5 rounded-xl bg-[#FFF5EC] border border-[#E8CBB5] flex-row items-center gap-2"
+            >
+              <AlertTriangle size={15} color="#C4552D" />
+              <Text className="text-xs font-semibold text-[#9A3F1F] flex-1">{pickerWarning}</Text>
+            </View>
+          )}
+
+          {isDessertPickerOpen && (
+            <View testID="pan-scaler-dessert-list" className="mt-2.5 gap-1.5">
+              {catalogDesserts.length === 0 ? (
+                <Text className="text-xs text-[#7F776E] px-1 py-2">
+                  В каталоге пока нет сохранённых десертов
+                </Text>
+              ) : (
+                catalogDesserts.map((item) => {
+                  const isSelected = selectedBundle?.dessert.id === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      testID={`pan-scaler-pick-${item.id}`}
+                      onPress={() => {
+                        triggerLightHaptic();
+                        void handleSelectDessert(item.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Выбрать для пересчета: ${item.name}`}
+                      className={`min-h-[48px] px-3 py-2 rounded-xl border flex-row items-center justify-between active:scale-98 ${
+                        isSelected
+                          ? 'bg-[#C4552D] border-[#C4552D]'
+                          : 'bg-white border-[rgba(88,80,72,0.12)]'
+                      }`}
+                    >
+                      <View className="flex-1 mr-2">
+                        <Text
+                          className={`text-xs font-bold font-display ${
+                            isSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                          }`}
+                          numberOfLines={1}
+                        >
+                          {item.name}
+                        </Text>
+                        <Text
+                          className={`text-[11px] ${
+                            isSelected ? 'text-[#FCFBF9]/85' : 'text-[#7F776E]'
+                          }`}
+                        >
+                          {item.baseWeightKg} кг · d={item.baseDiameterCm ?? 18} см
+                        </Text>
+                      </View>
+                      <Text
+                        className={`text-xs font-bold font-display ${
+                          isSelected ? 'text-[#FCFBF9]' : 'text-[#4E8657]'
+                        }`}
+                      >
+                        {formatCurrency(item.recommendedSellingPriceRub, { decimals: 0 })}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
+          )}
+        </KitchenCard>
 
         {/* 1. Блок исходной формы (D₁) */}
         <KitchenCard className="mb-4 bg-white/85 shadow-sm border border-[rgba(88,80,72,0.1)]">
@@ -424,6 +632,39 @@ export default function PanScalerModal() {
               {NBSP}г
             </Text>
           </View>
+
+          {selectedBundle && scaledFinancials && (
+            <View
+              testID="pan-scaler-cost-preview"
+              className="mt-2 pt-2.5 border-t border-[rgba(88,80,72,0.12)] gap-1.5"
+            >
+              <View className="flex-row justify-between items-center">
+                <Text className="text-xs text-[#7F776E] font-sans">Вес торта заказчику:</Text>
+                <Text className="text-xs font-bold text-[#34302B] font-display">
+                  {selectedBundle.dessert.baseWeightKg}
+                  {NBSP}кг ➔ {scaledFinancials.scaledWeightKg}
+                  {NBSP}кг
+                </Text>
+              </View>
+              <View className="flex-row justify-between items-center">
+                <Text className="text-xs text-[#7F776E] font-sans">Новая себестоимость:</Text>
+                <Text className="text-xs font-bold text-[#34302B] font-display">
+                  {formatCurrency(selectedBundle.dessert.calculatedCostPriceRub, { decimals: 0 })} ➔{' '}
+                  {formatCurrency(scaledFinancials.scaledCostPriceRub, { decimals: 0 })}
+                </Text>
+              </View>
+              <View className="flex-row justify-between items-center">
+                <Text className="text-xs font-bold text-[#34302B] font-sans">
+                  Пересчет цены клиенту:
+                </Text>
+                <Text className="text-sm font-black text-[#4E8657] font-display">
+                  {formatCurrency(scaledFinancials.scaledSellingPriceRub, { decimals: 0 })} (
+                  {scaledFinancials.priceDeltaRub >= 0 ? '+' : ''}
+                  {formatCurrency(scaledFinancials.priceDeltaRub, { decimals: 0 })})
+                </Text>
+              </View>
+            </View>
+          )}
         </KitchenCard>
 
         {/* 4. Конвертер яиц Smart Egg Converter (VF-008) */}
@@ -537,48 +778,57 @@ export default function PanScalerModal() {
             </Text>
           </View>
 
-          {scaledItems.map((item) => {
-            const isMelangeMode = item.isEgg && eggDisplayMode === 'melange';
-            const displayScaled =
-              isMelangeMode && item.eggRecommendation
-                ? `${item.eggRecommendation.melangeGrams}${NBSP}г`
-                : `${item.scaledQuantity}${NBSP}${item.unit}`;
+          {scaledItems.length === 0 ? (
+            <View testID="pan-scaler-empty-items" className="py-4 items-center">
+              <Text className="text-xs text-[#7F776E] text-center font-sans">
+                У выбранного десерта не указан послойный состав — пересчитаны вес и стоимость торта
+                по коэффициенту K.
+              </Text>
+            </View>
+          ) : (
+            scaledItems.map((item) => {
+              const isMelangeMode = item.isEgg && eggDisplayMode === 'melange';
+              const displayScaled =
+                isMelangeMode && item.eggRecommendation
+                  ? `${item.eggRecommendation.melangeGrams}${NBSP}г`
+                  : `${item.scaledQuantity}${NBSP}${item.unit}`;
 
-            return (
-              <View
-                key={item.id}
-                testID={`scaled-row-${item.id}`}
-                className="py-2 border-b border-[rgba(88,80,72,0.06)]"
-              >
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-sm font-semibold text-[#34302B] font-display flex-1 mr-2">
-                    {item.name}
-                  </Text>
-                  <Text className="text-sm text-[#7F776E] font-sans w-20 text-right">
-                    {item.originalQuantity}
-                    {NBSP}
-                    {item.unit}
-                  </Text>
-                  <Text className="text-base font-bold text-[#526D4E] font-display w-24 text-right">
-                    {displayScaled}
-                  </Text>
-                </View>
-
-                {/* Умная подсказка по яйцам */}
-                {item.isEgg && item.eggRecommendation && (
-                  <View
-                    testID="egg-recommendation-badge"
-                    className="mt-1.5 p-2 rounded-lg bg-[#FAF7F2] border border-[#D97706]/30 flex-row items-center gap-1.5"
-                  >
-                    <Info size={14} color="#D97706" />
-                    <Text className="text-xs font-medium text-[#8F4E00] font-sans flex-1">
-                      💡 {item.eggRecommendation.formattedTip}
+              return (
+                <View
+                  key={item.id}
+                  testID={`scaled-row-${item.id}`}
+                  className="py-2 border-b border-[rgba(88,80,72,0.06)]"
+                >
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-sm font-semibold text-[#34302B] font-display flex-1 mr-2">
+                      {item.name}
+                    </Text>
+                    <Text className="text-sm text-[#7F776E] font-sans w-20 text-right">
+                      {item.originalQuantity}
+                      {NBSP}
+                      {item.unit}
+                    </Text>
+                    <Text className="text-base font-bold text-[#526D4E] font-display w-24 text-right">
+                      {displayScaled}
                     </Text>
                   </View>
-                )}
-              </View>
-            );
-          })}
+
+                  {/* Умная подсказка по яйцам */}
+                  {item.isEgg && item.eggRecommendation && (
+                    <View
+                      testID="egg-recommendation-badge"
+                      className="mt-1.5 p-2 rounded-lg bg-[#FAF7F2] border border-[#D97706]/30 flex-row items-center gap-1.5"
+                    >
+                      <Info size={14} color="#D97706" />
+                      <Text className="text-xs font-medium text-[#8F4E00] font-sans flex-1">
+                        💡 {item.eggRecommendation.formattedTip}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )}
         </KitchenCard>
 
         {/* Уведомление о копировании */}
@@ -600,11 +850,7 @@ export default function PanScalerModal() {
             variant={isApplied ? 'success' : 'primary'}
             size="large"
             icon={
-              isApplied ? (
-                <Check color="#FFFFFF" size={20} />
-              ) : (
-                <Scale color="#FFFFFF" size={20} />
-              )
+              isApplied ? <Check color="#FFFFFF" size={20} /> : <Scale color="#FFFFFF" size={20} />
             }
             onPress={handleApplyToDessert}
           />
@@ -615,11 +861,7 @@ export default function PanScalerModal() {
             variant={isCopied ? 'success' : 'secondary'}
             size="large"
             icon={
-              isCopied ? (
-                <Check color="#FFFFFF" size={20} />
-              ) : (
-                <Copy color="#34302B" size={20} />
-              )
+              isCopied ? <Check color="#FFFFFF" size={20} /> : <Copy color="#34302B" size={20} />
             }
             onPress={handleCopyList}
           />

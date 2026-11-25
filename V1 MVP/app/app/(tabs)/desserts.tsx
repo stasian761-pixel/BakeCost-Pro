@@ -232,14 +232,10 @@ export default function DessertsScreen() {
         void doDelete();
       }
     } else {
-      Alert.alert(
-        'Удалить заготовку?',
-        `Вы уверены, что хотите удалить «${subName}»?`,
-        [
-          { text: 'Отмена', style: 'cancel' },
-          { text: 'Удалить', style: 'destructive', onPress: () => void doDelete() },
-        ],
-      );
+      Alert.alert('Удалить заготовку?', `Вы уверены, что хотите удалить «${subName}»?`, [
+        { text: 'Отмена', style: 'cancel' },
+        { text: 'Удалить', style: 'destructive', onPress: () => void doDelete() },
+      ]);
     }
   };
 
@@ -278,7 +274,7 @@ export default function DessertsScreen() {
           </View>
           <Pressable
             testID="add-dessert-header-btn"
-            onPress={() => router.push('/(tabs)/calculator')}
+            onPress={() => router.push('/(tabs)/calculator?mode=new')}
             className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
             accessibilityRole="button"
             accessibilityLabel="Добавить рецепт"
@@ -585,8 +581,7 @@ export default function DessertsScreen() {
                     <View className="flex-row items-center gap-2 mt-2">
                       <View className="px-2 py-0.5 rounded-md bg-[#EEEAE3]">
                         <Text className="text-[11px] font-medium text-[#7F776E]">
-                          {SUB_CATEGORY_LABELS[sub.category as SubRecipeCategory] ??
-                            'Полуфабрикат'}
+                          {SUB_CATEGORY_LABELS[sub.category as SubRecipeCategory] ?? 'Полуфабрикат'}
                         </Text>
                       </View>
                       <Text className="text-xs text-[#7F776E]">

@@ -189,7 +189,9 @@ describe('QuoteScreen (/quote/[orderId]) - Variant 1 Native Share Sheet & Graphi
 
     const allText = extractAllText(renderer.root).join(' ');
     expect(allText).not.toContain('Открыть в приложении банка');
-    expect(allText).not.toContain('Нажмите кнопку для открытия в установленном банке или отсканируйте QR через банковское приложение');
+    expect(allText).not.toContain(
+      'Нажмите кнопку для открытия в установленном банке или отсканируйте QR через банковское приложение',
+    );
   });
 
   it('открывает шторку шеринга сметы с кнопками WhatsApp, Telegram, SMS и копирования', async () => {

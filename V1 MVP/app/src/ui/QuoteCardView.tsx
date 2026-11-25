@@ -74,13 +74,19 @@ export const QuoteCardView = forwardRef<View, QuoteCardProps>((props, ref) => {
 
       {/* 4. Параметры изделия: Заказчик, Выдача, Вес с допуском, Форма */}
       <View style={styles.metaRow}>
-        <Text numberOfLines={1} style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}
+        >
           👤 Заказчик:{' '}
           <Text style={[styles.boldText, { color: isDark ? '#FCFBF9' : '#34302B' }]}>
             {props.clientName}
           </Text>
         </Text>
-        <Text numberOfLines={1} style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}
+        >
           📅 Выдача:{' '}
           <Text style={[styles.boldText, { color: isDark ? '#FCFBF9' : '#34302B' }]}>
             {props.dueDateFormatted}
@@ -89,14 +95,20 @@ export const QuoteCardView = forwardRef<View, QuoteCardProps>((props, ref) => {
       </View>
 
       <View style={styles.metaRow}>
-        <Text numberOfLines={1} style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}
+        >
           ⚖️ Вес:{' '}
           <Text style={[styles.boldText, { color: isDark ? '#FCFBF9' : '#34302B' }]}>
             {`${props.baseWeightKg}${NBSP}кг (±${props.weightBufferG}${NBSP}г без доплаты)`}
           </Text>
         </Text>
         {Boolean(props.diameterCm) && (
-          <Text numberOfLines={1} style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}>
+          <Text
+            numberOfLines={1}
+            style={[styles.metaText, { color: isDark ? '#D6D3D1' : '#44403C' }]}
+          >
             📏 Форма:{' '}
             <Text style={[styles.boldText, { color: isDark ? '#FCFBF9' : '#34302B' }]}>
               {`Ø ${props.diameterCm}${NBSP}см`}

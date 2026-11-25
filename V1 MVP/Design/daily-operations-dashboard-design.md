@@ -6,7 +6,7 @@
 > **Associated Screen:** [daily-operations-dashboard-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/daily-operations-dashboard-screen.md)  
 > **Expo Router Route:** `app/(tabs)/index.tsx` (Tab 1)  
 > **Style:** Frosted Kitchen Ledger (Serene UI)  
-> **Purpose:** Визуальная и компонентная спецификация утреннего рабочего стола кондитера в 100% соответствии с дизайн-макетом serene-ui-main: сводка выручки и чистой прибыли недели (84 300 ₽), срочные заказы с таймером обратного отсчета («Малиновый шёлк», «Медовик»), круглая кнопка Hands-Free микрофона, 4 плитки быстрых действий и алерт инфляции.
+> **Purpose:** Визуальная и компонентная спецификация утреннего рабочего стола кондитера в 100% соответствии с дизайн-системой Serene UI: переключатель периода сводки («Неделя / Месяц / Полгода / Год») с отображением строго чистой прибыли и объективной динамики к прошлому периоду, карточкой «Прибыль за месяц», срочными заказами из реальной БД SQLite с редактированием по тапу, быстрыми действиями («Заказ», «+ Десерт», «Форма») и алертом инфляции.
 
 ---
 
@@ -15,11 +15,11 @@
 The dashboard serves as the daily workbench, frequently resting on a kitchen stand 0.5–1 meter away from the pastry chef. Design prioritizes high legibility and immediate data grasp.
 
 - **Ambient Lighting:** Soft peach (`bg-secondary/55`) and sage (`bg-accent/60`) glow emitters produce the feeling of diffuse daylight filtering through frosted glass.
-- **Hero Revenue Display:** Weekly revenue is rendered in **Sora** font at `text-[38px]` using the rich dark cocoa hue `text-foreground` (`#34302B`).
+- **Hero Net Profit Display:** Clean net profit for the selected period (`Revenue - Cost - Tax`) is rendered in **Sora** font at `text-[38px]` using the rich dark cocoa hue `text-foreground` (`#34302B`).
 - **Pulsing Voice Assistant Button:** Positioned in the header's top right. Displays a cycling `mic-pulse` ring in caramel amber (`bg-primary/20`), signaling hands-free readiness without visual annoyance.
 - **Urgency Markers:**
-  - 🔴 Urgent (Today): `text-primary font-bold` badge with live countdown timer in Sora.
-  - 🟢 Tomorrow: `text-success font-bold` badge in calming sage green.
+  - 🔴 Urgent (Today): `text-primary font-bold` badge with pickup deadline.
+  - 🟢 Ready / Next Relevant: `text-success font-bold` badge in calming sage green.
 
 ---
 
@@ -30,32 +30,31 @@ Dashboard View (px-5 pt-7 pb-24)
 ├── AppHeader Area (grid grid-cols-[1fr_auto] items-start)
 │   ├── Left Column: Eyebrow ("Среда, 23 сентября") + Title ("Добрый день, Анна")
 │   └── Right Column: HandsFreeButton (size-11 rounded-full outline relative with mic-pulse)
-├── Weekly Summary Card (Glass p-5 mt-6 float-in)
-│   ├── Top Row: Caption ("Сводка недели") + TrendBadge ("● +12%" text-success)
-│   ├── HeroMetric ("84 300 ₽" font-display text-[38px])
+├── Period Summary Card (Glass p-5 mt-6 float-in)
+│   ├── Top Row: PeriodSelector ("[Неделя][Месяц][Полгода][Год]") + TrendBadge ("[+Δ%]" tappable -> StatsModal)
+│   ├── HeroMetric (Net Profit Only: Выручка − Себестоимость − Налог, font-display text-[38px])
 │   └── MetricsGrid (grid grid-cols-2 gap-3 mt-5)
-│       ├── MiniMetric ("Заказов" -> "8 · 61 200 ₽")
-│       └── MiniMetric ("Чистая прибыль" -> "23 100 ₽")
-├── Urgent Orders Section (grid grid-cols-2 gap-3 mt-5)
-│   ├── TodayOrderCard (Glass p-4 border-l-4 border-l-primary)
-│   │   ├── Badge ("● СЕГОДНЯ" text-primary)
-│   │   ├── Title ("Торт «Малиновый»" font-display text-base)
-│   │   ├── Subtitle ("Марина · 18:30")
-│   │   ├── Countdown ("00:24:10" font-display text-xl text-primary)
-│   │   └── ActionRow (grid grid-cols-[1fr_auto] gap-2: [Готов] + [📞])
-│   └── TomorrowOrderCard (Glass p-4 border-l-4 border-l-success)
-│       ├── Badge ("● ЗАВТРА" text-success)
-│       ├── Title ("Медовик, 3 кг" font-display text-base)
-│       ├── Subtitle ("cafe Lume · 14:00")
-│       ├── Time ("14:00" font-display text-xl text-success)
-│       └── ActionButton ([Открыть] variant="sage" w-full)
+│       ├── MiniMetric ("Заказов" -> "N · Выручка ₽" + кнопка статистики [📊])
+│       └── MiniMetric ("Прибыль за месяц" -> "<Текущий месяц чистая прибыль ₽>")
+├── Urgent Orders Section (grid grid-cols-2 gap-3 mt-5, real SQLite data via selectUrgentDashboardOrders)
+│   ├── PrimaryOrderCard (Glass p-4 border-l-4 border-l-primary / border-l-success, tappable -> /(tabs)/orders?orderId=id)
+│   │   ├── Badge ("● СЕГОДНЯ" / "● ГОТОВ К ВЫДАЧЕ")
+│   │   ├── Title ("<Dessert Name>" font-display text-base)
+│   │   ├── Subtitle ("<Client> · <Time>")
+│   │   ├── Countdown / Status ("<Time/Status>" font-display text-xl)
+│   │   └── ActionRow (grid grid-cols-[1fr_auto] gap-2: [Готов] + [📞 tel:])
+│   └── SecondaryOrderCard (Glass p-4 border-l-4 border-l-success, tappable -> /(tabs)/orders?orderId=id)
+│       ├── Badge ("● БЛИЖАЙШИЙ / ЗАВТРА")
+│       ├── Title ("<Dessert Name>" font-display text-base)
+│       ├── Subtitle ("<Client> · <Time>")
+│       ├── Time ("<Time>" font-display text-xl text-success)
+│       └── ActionButton ([Открыть] -> /(tabs)/orders?orderId=id)
 ├── Quick Actions Section (mt-5)
 │   ├── SectionTitle ("Быстрые действия")
-│   └── QuickGrid (grid grid-cols-4 gap-2)
-│       ├── QuickItem (icon: Plus, label: "Заказ")
-│       ├── QuickItem (icon: CookingPot, label: "Десерт")
-│       ├── QuickItem (icon: Receipt, label: "Чек")
-│       └── QuickItem (icon: Maximize2, label: "Форма")
+│   └── QuickGrid (grid grid-cols-3 gap-2)
+│       ├── QuickItem (icon: Plus, label: "Заказ" -> /(tabs)/orders?openCreate=true)
+│       ├── QuickItem (icon: CookingPot, label: "+ Десерт" -> /(tabs)/calculator?mode=new)
+│       └── QuickItem (icon: Maximize2, label: "Форма" -> /pan-scaler)
 ├── Inflation Alert Banner (mt-5 rounded-lg border border-secondary bg-secondary/35 p-4)
 │   ├── IconBox (size-9 rounded-md bg-primary/12 text-primary)
 │   ├── TextBox ("Подорожало 3 ингредиента", "Сливки, масло и шоколад требуют внимания")
@@ -98,28 +97,29 @@ Dashboard View (px-5 pt-7 pb-24)
 │ Добрый день, Анна                  │ 🎙  ((•)) │ │
 │                                    └───────────┘ │
 │ ┌──────────────────────────────────────────────┐ │
-│ │ Сводка недели                        ● +12%  │ │
-│ │ 84 300 ₽                                     │ │
+│ │ [Неделя][Месяц][Полгода][Год]          ● +12% ↗ │ │
+│ │ Чистая прибыль                                 │ │
+│ │ 23 100 ₽                                     │ │
 │ │                                              │ │
 │ │ ┌──────────────────────┐ ┌─────────────────┐ │ │
-│ │ │ Заказов              │ │ Чистая прибыль  │ │ │
+│ │ │ Заказов           📊 │ │ Прибыль за месяц│ │ │
 │ │ │ 8 · 61 200 ₽         │ │ 23 100 ₽        │ │ │
 │ │ └──────────────────────┘ └─────────────────┘ │ │
 │ └──────────────────────────────────────────────┘ │
 │                                                  │
 │ ┌──────────────────────┐ ┌─────────────────────┐ │
-│ │ ● СЕГОДНЯ            │ │ ● ЗАВТРА            │ │
-│ │ Торт «Малиновый»     │ │ Медовик, 3 кг       │ │
-│ │ Марина · 18:30       │ │ cafe Lume · 14:00   │ │
-│ │ 00:24:10             │ │ 14:00               │ │
+│ │ ● СЕГОДНЯ / ГОТОВ    │ │ ● БЛИЖАЙШИЙ ЗАКАЗ   │ │
+│ │ <Заказ из БД SQLite> │ │ <Следующий заказ>   │ │
+│ │ <Клиент · Время>     │ │ <Клиент · Дата>     │ │
+│ │ 18:30                │ │ 14:00               │ │
 │ │ [Готов] [ 📞 ]       │ │ [ Открыть         ] │ │
 │ └──────────────────────┘ └─────────────────────┘ │
 │                                                  │
 │ Быстрые действия                                 │
-│ ┌───────┐   ┌───────┐   ┌───────┐   ┌───────┐    │
-│ │   ➕   │   │   🎂   │   │   🧾   │   │   📐   │    │
-│ │ Заказ │   │Десерт │   │  Чек  │   │ Форма │    │
-│ └───────┘   └───────┘   └───────┘   └───────┘    │
+│ ┌───────────────┐ ┌───────────────┐ ┌──────────┐ │
+│ │       ➕      │ │       🎂      │ │    📐    │ │
+│ │     Заказ     │ │   + Десерт    │ │  Форма   │ │
+│ └───────────────┘ └───────────────┘ └──────────┘ │
 │                                                  │
 │ ┌──────────────────────────────────────────────┐ │
 │ │ 🔔  Подорожало 3 ингредиента                 │ │

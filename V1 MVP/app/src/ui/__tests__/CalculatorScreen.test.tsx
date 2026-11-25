@@ -439,4 +439,105 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
       },
     });
   });
+
+  it('открывает чистую карточку создания нового десерта при mode=new без заглушки Сникерс и сохраняет новый рецепт', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ mode: 'new' });
+
+    const createdDessert = {
+      id: 'new_medovik_1',
+      userId: 'local_user',
+      name: 'Медовик домашний',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 20,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.5,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 0,
+      laborHours: 2.5,
+      laborCostRub: 1125,
+      overheadCostRub: 0,
+      targetMarginPercent: 50,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2055,
+      recommendedSellingPriceRub: 4500,
+      sellingPricePerKgRub: 1800,
+      netProfitRub: 2265,
+      pocketIncomeRub: 3390,
+      photoUri: null,
+      flavorDescription: 'Сметанный крем и мед',
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-11-25T10:00:00.000Z',
+      updatedAt: '2026-11-25T10:00:00.000Z',
+      deletedAt: null,
+    };
+    const saveSpy = vi
+      .spyOn(dessertsRepo, 'saveDessertCalculation')
+      .mockResolvedValue(createdDessert);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    const allTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+
+    // Не должна показываться заглушка Сникерс
+    expect(allTexts.join(' ')).not.toContain('Торт Сникерс');
+    expect(allTexts).toContain('Новый десерт');
+    expect(root.findByProps({ testID: 'dessert-creation-form' })).toBeDefined();
+
+    // Попытка сохранить с пустым названием выводит ошибку валидации
+    const saveBtn = root.findByProps({ testID: 'sticky-footer-save-btn' });
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    const errTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(errTexts).toContain('Укажите название нового десерта');
+
+    // Заполняем поля нового десерта и сохраняем
+    await act(async () => {
+      root
+        .findByProps({ testID: 'calculator-dessert-name-input' })
+        .props.onChangeText('Медовик домашний');
+      root
+        .findByProps({ testID: 'calculator-dessert-subtitle-input' })
+        .props.onChangeText('Сметанный крем и мед');
+      root.findByProps({ testID: 'calculator-weight-input' }).props.onChangeText('2.5');
+      root.findByProps({ testID: 'calculator-diameter-input' }).props.onChangeText('20');
+      root.findByProps({ testID: 'calculator-raw-cost-input' }).props.onChangeText('650');
+    });
+
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dessertId: null,
+        name: 'Медовик домашний',
+        flavorDescription: 'Сметанный крем и мед',
+        baseWeightKg: 2.5,
+        baseDiameterCm: 20,
+        rawIngredientsCostRub: 650,
+      }),
+    );
+
+    const savedTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(savedTexts).toContain('Новый десерт добавлен в каталог!');
+  });
 });

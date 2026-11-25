@@ -10,6 +10,7 @@ import {
 } from '@/core/database/web-catalog-storage';
 import {
   getDessertDetailsById,
+  getDessertScalingBundle,
   saveDessertCalculation,
 } from '@/core/repositories/desserts-repository';
 import { createInMemorySqliteAppDb } from '@/test/sqlite-test-helper';
@@ -110,6 +111,15 @@ describe('Task 08 / VF-006: Загрузка и сохранение расче�
         overheadCostRub: 90,
         targetMarginPercent: 99, // Проверка защиты margin + tax < 100
         taxRatePercent: 6,
+        components: [
+          {
+            componentType: 'sub_recipe',
+            subRecipeId: 'seed_sub_cream_cheese',
+            ingredientId: null,
+            quantityGOrUnits: 400,
+            computedCostRub: 200,
+          },
+        ],
       },
       db,
     );
@@ -119,6 +129,9 @@ describe('Task 08 / VF-006: Загрузка и сохранение расче�
 
     const inDb = db.select().from(desserts).where(eq(desserts.id, created.id)).get();
     expect(inDb?.name).toBe('Торт Медовый авторский');
+    const createdDetails = await getDessertDetailsById(created.id, db);
+    expect(createdDetails?.components).toHaveLength(1);
+    expect(createdDetails?.components[0].subRecipeId).toBe('seed_sub_cream_cheese');
   });
 
   it('сохраняет и обновляет десерты в Web localStorage режиме', async () => {
@@ -149,5 +162,21 @@ describe('Task 08 / VF-006: Загрузка и сохранение расче�
       1800,
     );
     expect(getWebOrders()).toEqual(ordersBefore);
+  });
+
+  it('извлекает развёрнутый состав ингредиентов реального десерта для Pan Scaler (SQLite)', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await seedStarterCatalog(db);
+
+    const bundle = await getDessertScalingBundle('seed_dessert_velvet_cloud', db);
+    expect(bundle).not.toBeNull();
+    expect(bundle?.dessert.id).toBe('seed_dessert_velvet_cloud');
+    expect(bundle?.rawIngredientsCostRub).toBeGreaterThan(0);
+    expect(bundle?.recipeItems.length).toBeGreaterThan(0);
+    // Яйца и мука из полуфабриката бисквита + тёмный шоколад из прямых ингредиентов
+    expect(bundle?.recipeItems.some((item) => item.name.toLowerCase().includes('яйц'))).toBe(true);
+    expect(bundle?.recipeItems.some((item) => item.name.toLowerCase().includes('шоколад'))).toBe(
+      true,
+    );
   });
 });

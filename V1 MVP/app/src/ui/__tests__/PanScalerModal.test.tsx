@@ -1,6 +1,7 @@
 import PanScalerModal from '@/../app/pan-scaler';
+import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import { usePanScalerStore } from '@/core/store/pan-scaler-store';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,8 @@ function extractText(node: ReactTestRenderer.ReactTestInstance): string {
 describe('PanScalerModal (Screen 5.1: Экспресс-скейлер форм Pan Scaler)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useLocalSearchParams).mockReturnValue({});
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([]);
     usePanScalerStore.getState().resetToDefault();
   });
 
@@ -105,7 +108,7 @@ describe('PanScalerModal (Screen 5.1: Экспресс-скейлер форм P
     expect(fullText).toContain('9 шт целых');
   });
 
-  it('передает новые параметры диаметра и коэффициента в калькулятор по кнопке «Применить к рецепту»', async () => {
+  it('при пустом каталоге передает mode=new и параметры диаметра в калькулятор по кнопке «Применить к рецепту»', async () => {
     const mockRouter = useRouter();
     let renderer!: ReactTestRenderer.ReactTestRenderer;
 
@@ -124,7 +127,95 @@ describe('PanScalerModal (Screen 5.1: Экспресс-скейлер форм P
       params: {
         scaledDiameter: '22',
         scaledRatio: '1.8906',
-        dessertId: undefined,
+        mode: 'new',
+      },
+    });
+  });
+
+  it('требует выбрать десерт из непустого каталога и пересчитывает реальный рецепт и цену для заказчика', async () => {
+    const mockRouter = useRouter();
+    const mockDessert: dessertsRepo.DessertRecord = {
+      id: 'seed_dessert_velvet_cloud',
+      userId: 'local_user',
+      name: 'Шоколадный шифон с малиной',
+      category: 'cake',
+      shapeType: 'round',
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 150,
+      laborHours: 3.0,
+      laborCostRub: 1350,
+      overheadCostRub: 120,
+      targetMarginPercent: 45,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2600,
+      recommendedSellingPriceRub: 5100,
+      sellingPricePerKgRub: 2550,
+      netProfitRub: 2296,
+      pocketIncomeRub: 3646,
+      photoUri: null,
+      flavorDescription: 'Шоколадный торт',
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-10-15T10:00:00.000Z',
+      updatedAt: '2026-10-15T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([mockDessert]);
+    vi.spyOn(dessertsRepo, 'getDessertScalingBundle').mockResolvedValue({
+      dessert: mockDessert,
+      rawIngredientsCostRub: 700,
+      recipeItems: [
+        { id: 'ing_flour', name: 'Мука пшеничная', quantity: 180, unit: 'г' },
+        { id: 'ing_eggs', name: 'Яйца C0', quantity: 4, unit: 'шт' },
+      ],
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<PanScalerModal />);
+    });
+
+    const root = renderer.root;
+    const applyBtn = root.findByProps({ testID: 'pan-scaler-apply-btn' });
+
+    // 1. Без выбора десерта из непустого каталога НЕ уводит на заглушку, а просит выбрать десерт
+    await act(async () => {
+      applyBtn.props.onPress();
+    });
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(root.findByProps({ testID: 'pan-scaler-picker-warning' })).toBeDefined();
+
+    // 2. Выбираем реальный десерт из списка
+    const pickBtn = root.findByProps({ testID: 'pan-scaler-pick-seed_dessert_velvet_cloud' });
+    expect(pickBtn.props.className).toContain('min-h-[48px]');
+    await act(async () => {
+      await pickBtn.props.onPress();
+    });
+
+    const fullText = extractText(root);
+    expect(fullText).toContain('Шоколадный шифон с малиной');
+    expect(fullText).toContain('18 см'); // подтянулся реальный диаметр десерта
+    expect(root.findByProps({ testID: 'pan-scaler-cost-preview' })).toBeDefined();
+
+    // 3. Применяем расчёт — передаётся dessertId выбранного десерта!
+    await act(async () => {
+      applyBtn.props.onPress();
+    });
+
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/calculator',
+      params: {
+        scaledDiameter: '22',
+        scaledRatio: '1.4938',
+        dessertId: 'seed_dessert_velvet_cloud',
       },
     });
   });

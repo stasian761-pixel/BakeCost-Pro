@@ -1,9 +1,9 @@
 # Screen 5.1. Pan Scaler Express Mold Engine (16 ➔ 22 cm)
 
 > **Status:** Approved (V1 MVP Screen Architecture)  
-> **Date:** September 2026  
+> **Date:** September 2026 / Updated: November 2026  
 > **Section:** Screens (Screen 5.1)  
-> **Expo Router Route:** `app/(modals)/pan-scaler.tsx` (Modal Sheet)  
+> **Expo Router Route:** `app/pan-scaler.tsx` (Modal Screen)  
 > **Feature Specifications:**  
 > * ⚙️ [VF-08: Pan Scaler Express Mold Engine](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-008-pan-scaler-ratio-engine.md)  
 > **Related Screens:**  
@@ -30,6 +30,11 @@ $$K = \frac{D_{target}^2}{D_{source}^2}$$
 ┌────────────────────────────────────────────────────────┐
 │ [ ✕ Закрыть ]      Пересчет формы (Pan Scaler)         │
 ├────────────────────────────────────────────────────────┤
+│ ДЕСЕРТ ИЗ БАЗЫ (`pan-scaler-dessert-selector`):        │
+│ [ <Выбранный торт из каталога SQLite> ▼ ]               │
+│ Подгружает базовый диаметр, состав (бисквиты+ингр.),   │
+│ себестоимость и цену из `getDessertScalingBundle`      │
+├────────────────────────────────────────────────────────┤
 │ ИСХОДНАЯ ФОРМА:                                        │
 │ Диаметр: [ (•) 16 см ]  [ ( ) 18 см ]  [ Другой: __ ]  │
 │                                                        │
@@ -38,30 +43,35 @@ $$K = \frac{D_{target}^2}{D_{source}^2}$$
 ├────────────────────────────────────────────────────────┤
 │ ┌────────────────────────────────────────────────────┐ │
 │ │ ⚡ КОЭФФИЦИЕНТ УВЕЛИЧЕНИЯ:               x1.89      │ │
-│ │ Исходный вес: 1 100 г   ➔   Новый вес: 2 080 г     │ │
+│ │ Вес: 1.10 кг   ➔   2.08 кг                         │ │
+│ │ С/С и цена клиенту (`computeScaledDessertFinancials`):│
+│ │ Новая цена: <scaledSellingPriceRub> (+<priceDeltaRub>)│
 │ └────────────────────────────────────────────────────┘ │
 ├────────────────────────────────────────────────────────┤
-│ ТАБЛИЦА ПЕРЕСЧИТАННЫХ ИНГРЕДИЕНТОВ:                    │
+│ ТАБЛИЦА ПЕРЕСЧИТАННЫХ ИНГРЕДИЕНТОВ (из рецепта базы):   │
 │                                                        │
-│ Ингредиент               Было (16см)      Стало (22см) │
+│ Ингредиент               Было (D1 см)     Стало (D2 см)│
 │ ────────────────────────────────────────────────────── │
-│ • Мука пшеничная в/с          120 г    ➔         225 г │
-│ • Сахар белый                 100 г    ➔         190 г │
-│ • Яйца куриные С0             3 шт     ➔   5.7 шт (5шт)│
-│   (Умный совет: 5 яиц + 35 г меланжа или белка)       │
-│ • Сливочное масло 82.5%        80 г    ➔         150 г │
-│ • Творожный сыр Cremette      400 г    ➔         755 г │
-│ • Сливки животные 33%         200 мл   ➔        380 мл │
+│ Реальные ингредиенты выбранного десерта и заготовок    │
+│ • Яйца куриные С0 -> умный конвертер целых яиц + г     │
 │ ────────────────────────────────────────────────────── │
 │                                                        │
 │ ══════════════ ПАНЕЛЬ ДЕЙСТВИЙ (>=56dp) ══════════════ │
-│ [ 📋 СКОПИРОВАТЬ СПИСОК ]  [ 💾 ПРИМЕНИТЬ К ДЕСЕРТУ ]  │
+│ [ 📋 СКОПИРОВАТЬ СПИСОК ]  [ 💾 ПРИМЕНИТЬ К РЕЦЕПТУ ]  │
 └────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. Smart Egg Converter Logic
+## 3. Catalog Binding & Scaling Behavior
+
+* **Real Catalog Binding (`getCatalogDesserts` & `getDessertScalingBundle`):** Loads real saved desserts from SQLite instead of defaulting to a static Snickers stub. Selecting a dessert pulls its `baseDiameterCm`, real ingredients (including sub-recipe ingredients), prime cost, and client price.
+* **Live Financial Preview (`computeScaledDessertFinancials`):** Computes `scaledWeightKg`, `scaledRawIngredientsCostRub`, `scaledCostPriceRub`, `scaledSellingPriceRub`, `priceDeltaRub`, `scaledNetProfitRub`, and `scaledPocketIncomeRub` so the pastry chef can quote an urgent pan size change to the customer on the spot.
+* **No Stub Redirect Guard:** When the catalog is non-empty and no dessert is selected yet, tapping `[ 💾 ПРИМЕНИТЬ К РЕЦЕПТУ ]` highlights the dessert picker with a validation warning rather than navigating to a stub recipe. Once selected, it passes `dessertId`, `scaledDiameter`, and `scaledRatio` back to `/(tabs)/calculator`. When the catalog is completely empty, it opens `/(tabs)/calculator?mode=new`.
+
+---
+
+## 4. Smart Egg Converter Logic
 
 The primary bottleneck when scaling culinary recipes is fractional eggs (such as $5.7$ pcs).  
 Pan Scaler incorporates an intuitive rounding algorithm:

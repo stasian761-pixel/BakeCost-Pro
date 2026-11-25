@@ -1,6 +1,7 @@
 import OrdersScreen from '@/../app/(tabs)/orders';
 import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import * as ordersRepo from '@/core/repositories/orders-repository';
+import { DEFAULT_TEMPLATE_IDS, useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import dayjs from 'dayjs';
 import { router } from 'expo-router';
 import React from 'react';
@@ -111,6 +112,7 @@ const mockOrdersView: ordersRepo.OrderWithInflationView[] = [
 describe('OrdersScreen (Screen 4: Журнал заказов и Защита цены)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useOrderTemplatesStore.setState({ templateIds: [...DEFAULT_TEMPLATE_IDS] });
     vi.spyOn(ordersRepo, 'getOrdersWithInflation').mockResolvedValue(mockOrdersView);
   });
 
@@ -369,8 +371,8 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
     expect(dateInput.props.value).toContain('-15');
   });
 
-  it('отображает быстрые шаблоны десертов и позволяет выбрать шаблон или открепить его', async () => {
-    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([
+  it('отображает быстрые шаблоны десертов, удаляет все карточки без их возврата и позволяет назначить новые', async () => {
+    const mockCatalog: dessertsRepo.CatalogDessertItem[] = [
       {
         id: 'seed_dessert_velvet_cloud',
         userId: 'local_user',
@@ -404,7 +406,41 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
         updatedAt: '2026-11-10T10:00:00.000Z',
         deletedAt: null,
       },
-    ]);
+      {
+        id: 'custom_medovik',
+        userId: 'local_user',
+        name: 'Медовик авторский',
+        category: 'cake',
+        shapeType: 'round',
+        baseDiameterCm: 20,
+        baseWidthCm: null,
+        baseLengthCm: null,
+        baseWeightKg: 2.2,
+        weightBufferG: 150,
+        packagingPresetCode: 'standard_cake_d24',
+        packagingCostRub: 280,
+        customDecorCostRub: 0,
+        laborHours: 2.0,
+        laborCostRub: 900,
+        overheadCostRub: 100,
+        targetMarginPercent: 45,
+        taxRatePercent: 4,
+        previousCostPriceRub: 1800,
+        calculatedCostPriceRub: 1800,
+        recommendedSellingPriceRub: 3600,
+        sellingPricePerKgRub: 1636,
+        netProfitRub: 1656,
+        pocketIncomeRub: 2556,
+        photoUri: null,
+        flavorDescription: 'Медовые коржи и сметанный крем',
+        isArchived: false,
+        lastRepricedAt: '2026-11-10T10:00:00.000Z',
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-11-10T10:00:00.000Z',
+        deletedAt: null,
+      },
+    ];
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue(mockCatalog);
 
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -416,8 +452,13 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
       openBtn.props.onPress();
     });
 
-    const templateCard = renderer.root.findByProps({ testID: 'dessert-template-seed_dessert_velvet_cloud' });
+    const templateCard = renderer.root.findByProps({
+      testID: 'dessert-template-seed_dessert_velvet_cloud',
+    });
     expect(templateCard).toBeDefined();
+    expect(() =>
+      renderer.root.findByProps({ testID: 'dessert-template-custom_medovik' }),
+    ).toThrow();
 
     // Нажимаем на шаблон для автозаполнения
     await act(async () => {
@@ -427,11 +468,35 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
     const titleInput = renderer.root.findByProps({ testID: 'create-order-dessert-title' });
     expect(titleInput.props.value).toBe('Бархатное облако');
 
-    // Открепляем шаблон
-    const removeBtn = renderer.root.findByProps({ testID: 'remove-template-seed_dessert_velvet_cloud' });
-    expect(removeBtn).toBeDefined();
+    // Открепляем последний видимый шаблон — карточки НЕ появляются заново, поле становится пустым!
+    const removeBtn = renderer.root.findByProps({
+      testID: 'remove-template-seed_dessert_velvet_cloud',
+    });
     await act(async () => {
       removeBtn.props.onPress({ stopPropagation: () => {} });
     });
+
+    expect(() =>
+      renderer.root.findByProps({ testID: 'dessert-template-seed_dessert_velvet_cloud' }),
+    ).toThrow();
+    expect(() =>
+      renderer.root.findByProps({ testID: 'dessert-template-custom_medovik' }),
+    ).toThrow();
+    expect(renderer.root.findByProps({ testID: 'empty-templates-state' })).toBeDefined();
+
+    // Назначаем новый шаблон из каталога через кнопку выбора
+    const emptyPickBtn = renderer.root.findByProps({ testID: 'open-template-picker-empty-btn' });
+    await act(async () => {
+      emptyPickBtn.props.onPress();
+    });
+
+    const toggleNewBtn = renderer.root.findByProps({
+      testID: 'toggle-order-template-custom_medovik',
+    });
+    await act(async () => {
+      toggleNewBtn.props.onPress();
+    });
+
+    expect(renderer.root.findByProps({ testID: 'dessert-template-custom_medovik' })).toBeDefined();
   });
 });

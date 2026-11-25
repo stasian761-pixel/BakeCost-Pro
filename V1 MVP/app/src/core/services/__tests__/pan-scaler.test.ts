@@ -5,6 +5,7 @@ import {
   calculatePanArea,
   computeEggRecommendation,
   computePanScalingSummary,
+  computeScaledDessertFinancials,
   computeScalingFactor,
   isEggIngredient,
   scaleRecipe,
@@ -184,6 +185,50 @@ describe('VF-008: Pan Scaler and Smart Egg Converter', () => {
 
       expect(result).toHaveLength(20);
       expect(durationMs).toBeLessThan(5); // Well within budget
+    });
+  });
+
+  describe('5. Scaled Dessert Financial Recalculation', () => {
+    it('пересчитывает вес, себестоимость, цену для заказчика и разницу при масштабировании формы', () => {
+      const res = computeScaledDessertFinancials({
+        baseWeightKg: 2.0,
+        rawIngredientsCostRub: 800,
+        packagingCostRub: 280,
+        customDecorCostRub: 150,
+        laborCostRub: 1350,
+        overheadCostRub: 120,
+        targetMarginPercent: 45,
+        taxRatePercent: 4,
+        currentSellingPriceRub: 5300,
+        ratio: 1.4938, // 18 -> 22 см
+      });
+
+      expect(res.scaledWeightKg).toBe(2.99);
+      expect(res.scaledRawIngredientsCostRub).toBe(1195.04);
+      expect(res.scaledCostPriceRub).toBe(3095.04);
+      expect(res.scaledSellingPriceRub).toBeGreaterThan(5300);
+      expect(res.scaledSellingPriceRub % 50).toBe(0);
+      expect(res.priceDeltaRub).toBe(res.scaledSellingPriceRub - 5300);
+      expect(res.scaledNetProfitRub).toBeGreaterThan(0);
+    });
+
+    it('защищается от нулевого/некорректного ratio без NaN', () => {
+      const res = computeScaledDessertFinancials({
+        baseWeightKg: 2.0,
+        rawIngredientsCostRub: 800,
+        packagingCostRub: 280,
+        customDecorCostRub: 0,
+        laborCostRub: 1000,
+        overheadCostRub: 100,
+        targetMarginPercent: 50,
+        taxRatePercent: 4,
+        currentSellingPriceRub: 4800,
+        ratio: 0,
+      });
+
+      expect(res.scaledWeightKg).toBe(2.0);
+      expect(res.scaledRawIngredientsCostRub).toBe(800);
+      expect(Number.isFinite(res.scaledSellingPriceRub)).toBe(true);
     });
   });
 });

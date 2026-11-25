@@ -1,9 +1,9 @@
 # Screen 3. Dessert Constructor and Cost Calculator («Единый чек»)
 
 > **Status:** Approved (V1 MVP Screen Architecture)  
-> **Date:** September 2026  
+> **Date:** September 2026 / Updated: November 2026  
 > **Section:** Screens (Screen 3)  
-> **Expo Router Route:** `app/(tabs)/desserts.tsx` (Third Tab)  
+> **Expo Router Route:** `app/(tabs)/calculator.tsx` (also reachable via catalog `app/(tabs)/desserts.tsx`)  
 > **Feature Specifications:**  
 > * ⚙️ [VF-04: Loss Coefficients (Bake Shrinkage & Trimming)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-004-culinary-loss-shrinkage-presets.md)  
 > * ⚙️ [VF-05: Packaging Bundle Preset (280 ₽)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-005-packaging-bundle-presets.md)  
@@ -95,6 +95,8 @@ All nuanced culinary realities (10% oven sponge shrinkage, 12% dome trimming, 28
 * Smooth interactive slider spanning 20% to 70% powered by [`@react-native-community/slider`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) with tactile haptic clicks (`expo-haptics`) at every 5% interval.
 * Real-time calculation of client retail price and net personal income after deducting raw materials, packaging, and NPD tax (4%).
 
-### 3.4. Bottom Sticky Action Triggers
+### 3.4. Bottom Sticky Action Triggers & Entry Modes
+* **New Dessert Mode (`?mode=new`):** Navigating from Dashboard quick action `+ Десерт` opens an empty **«Новый десерт»** creation card rather than pre-loading a default Snickers stub, enabling clean recipe creation from scratch.
+* **Catalog & Pan Scaler Params (`?dessertId=...&scaledDiameter=...&scaledRatio=...`):** Opening from catalog or [Screen 5.1 (Pan Scaler)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md) loads the selected SQLite recipe (`getDessertScalingBundle`) and applies scaled diameter/ratios directly.
 * **`[ 💬 СМЕТА В MAX С QR ]` (56 dp Height):** Instantly transfers all computed order parameters (cake title, weight $\pm 150$ g, retail price, 50% deposit) into [Screen 5.2 (Quote Generator)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md).
 * **`[ 📐 ПЕРЕСЧИТАТЬ ФОРМУ ]`:** Opens the utility modal [Screen 5.1 (Pan Scaler)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md) for proportional diameter scaling.

@@ -1,13 +1,13 @@
 # Дизайн экрана: «Скейлер форм Pan Scaler» (Screen 5.1)
 
 > **Статус:** ✅ Утвержденный дизайн экрана V1 MVP  
-> **Дата:** Октябрь 2026  
+> **Дата:** Октябрь 2026 / Обновлено: Ноябрь 2026  
 > **Раздел:** Design (V1 MVP)  
 > **Связанный экран:** [pan-scaler-screen.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md)  
-> **Роут Expo Router:** `app/(modals)/pan-scaler.tsx` (Модальное окно-шторка)  
+> **Роут Expo Router:** `app/pan-scaler.tsx` (Модальное окно-шторка)  
 > **Стиль:** Frosted Kitchen Ledger (Serene UI)  
 > **Фичи ядра:** [VF-08](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-008-pan-scaler-ratio-engine.md)  
-> **Назначение:** Экспресс-модалка пересчета пропорций рецептов при смене диаметра кондитерского кольца (16 ➔ 22 см) по формуле площади $K = D_2^2 / D_1^2$, таблица пересчитанных ингредиентов, умный совет по округлению яиц и крупные кнопки действий ($\ge 56$ dp).
+> **Назначение:** Экспресс-модалка пересчета пропорций реального десерта из каталога SQLite (`getCatalogDesserts`, `getDessertScalingBundle`) при смене диаметра кондитерского кольца ($K = D_2^2 / D_1^2$), расчет нового веса, себестоимости, цены клиенту и дельты (`computeScaledDessertFinancials`), таблица пересчитанных ингредиентов, умный совет по округлению яиц и перенос параметров (`dessertId`, `scaledDiameter`, `scaledRatio`) в калькулятор.
 
 ---
 
@@ -27,6 +27,9 @@ Pan Scaler Modal View (px-4 pt-4 pb-10)
 ├── ModalHeader (flex-row justify-between items-center)
 │   ├── CloseButton ([ ✕ Закрыть ] h-10 px-3)
 │   └── Title ("Пересчет формы (Pan Scaler)")
+├── CatalogDessertSelector (mt-3, pan-scaler-dessert-selector)
+│   ├── Label ("ДЕСЕРТ ИЗ БАЗЫ (getCatalogDesserts / getDessertScalingBundle):")
+│   └── HorizontalDessertChips ("Выбор реального торта из каталога с подгрузкой диаметра, ингредиентов и финансов")
 ├── SourceDiameterSection (mt-3)
 │   ├── Label ("ИСХОДНАЯ ФОРМА:")
 │   └── RadiosRow ("[ (•) 16 см ]  [ ( ) 18 см ]  [ Другой: __ ]")
@@ -39,19 +42,15 @@ Pan Scaler Modal View (px-4 pt-4 pb-10)
 │       └── Chip ([ 24 см ] rounded-md bg-muted)
 ├── CoefficientHighlightCard (Glass p-4 mt-4 border border-secondary bg-secondary/30)
 │   ├── FactorRow ("⚡ КОЭФФИЦИЕНТ: x1.89" font-display text-lg font-bold text-primary)
-│   └── WeightDiffRow ("Было: 1 100 г   ➔   Стало: 2 080 г" font-sans text-sm)
+│   ├── WeightDiffRow ("Вес: 1.10 кг ➔ 2.08 кг" font-sans text-sm)
+│   └── FinancialPreviewRow ("С/С, цена клиенту и дельта +Δ ₽ из computeScaledDessertFinancials")
 ├── ScaledIngredientsTable (Glass p-4 mt-4)
-│   ├── TableHeader ("Ингредиент • Было (16см) ➔ Стало (22см)")
+│   ├── TableHeader ("Реальные ингредиенты выбранного рецепта • Было ➔ Стало")
 │   ├── Rows (divide-y divide-border/30)
-│   │   ├── Row ("Мука пшеничная" • "120 г ➔ 225 г")
-│   │   ├── Row ("Сахар белый" • "100 г ➔ 190 г")
-│   │   ├── Row ("Яйца C0" • "3 шт ➔ 5.7 шт (5 шт)")
-│   │   │   └── EggTipBadge ("💡 5 яиц + 35 г меланжа")
-│   │   ├── Row ("Масло сливочное" • "80 г ➔ 150 г")
-│   │   └── Row ("Творожный сыр" • "400 г ➔ 755 г")
+│   │   └── Dynamic IngredientRows + EggTipBadge
 └── ActionButtonsBar (flex-row gap-3 mt-5)
     ├── CopyButton ([ 📋 СКОПИРОВАТЬ ] h-14 flex-1 border border-border bg-surface)
-    └── ApplyButton ([ 💾 ПРИМЕНИТЬ К ДЕСЕРТУ ] h-14 flex-1 bg-primary text-primary-foreground)
+    └── ApplyButton ([ 💾 ПРИМЕНИТЬ К РЕЦЕПТУ ] -> требует выбор десерта при непустом каталоге; передает dessertId, scaledDiameter, scaledRatio в /(tabs)/calculator)
 ```
 
 ---

@@ -9,7 +9,8 @@ import { NBSP, withNonBreakingRuble } from '@/utils/currency';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
 import { Flame, Minus, Plus } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 export interface KitchenLossSlidersProps {

@@ -1,7 +1,10 @@
 import {
+  type CatalogSubRecipeItem,
   type DessertDetailsView,
   type DessertRecord,
+  type SaveDessertComponentInput,
   getCatalogDesserts,
+  getCatalogSubRecipes,
   getDessertDetailsById,
   getSubRecipeById,
   saveDessertCalculation,
@@ -55,14 +58,33 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Edit3,
+  Layers,
   Minus,
   Plus,
   Save,
   Scale,
+  Trash2,
   TrendingUp,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+
+const DESSERT_CATEGORIES: readonly { id: DessertRecord['category']; label: string }[] = [
+  { id: 'cake', label: 'Торт' },
+  { id: 'bento', label: 'Бенто' },
+  { id: 'cupcakes', label: 'Капкейки' },
+  { id: 'cheesecake', label: 'Чизкейк' },
+  { id: 'tart', label: 'Тарт' },
+  { id: 'other', label: 'Другое' },
+] as const;
+
+interface DraftSubComponent {
+  subRecipeId: string;
+  name: string;
+  quantityG: number;
+  costPer100gRub: number;
+}
 
 const DEFAULT_TEMPLATE_DESSERT = {
   name: `Торт Сникерс (2.0${NBSP}кг, d=18${NBSP}см)`,
@@ -93,35 +115,61 @@ export default function CalculatorScreen() {
     subRecipeId?: string;
     scaledDiameter?: string;
     scaledRatio?: string;
+    mode?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
   const routeOrderId = typeof params.orderId === 'string' ? params.orderId : undefined;
   const routeSubRecipeId = typeof params.subRecipeId === 'string' ? params.subRecipeId : undefined;
+  const routeMode = typeof params.mode === 'string' ? params.mode : undefined;
+  const routeScaledDiameter =
+    typeof params.scaledDiameter === 'string' ? params.scaledDiameter : undefined;
+  const routeScaledRatio = typeof params.scaledRatio === 'string' ? params.scaledRatio : undefined;
 
   // Настройки пекарни из SQLite/Zustand
   const settings = useBakerySettingsStore((state) => state.settings);
   const hourlyRate = settings?.laborHourlyRateRub ?? 450.0;
   const defaultNpdRate = settings?.defaultTaxRatePercent ?? 4.0;
 
-  // 0. Метаданные загруженного десерта или шаблона (VF-006 / Task 08)
+  const isInitialNewMode =
+    routeMode === 'new' && !routeDessertId && !routeOrderId && !routeSubRecipeId;
+
+  // 0. Метаданные загруженного десерта или карточки создания (VF-006 / Task 08)
+  const [isCreateMode, setIsCreateMode] = useState<boolean>(isInitialNewMode);
+  const [isEditingCard, setIsEditingCard] = useState<boolean>(isInitialNewMode);
   const [activeDessertId, setActiveDessertId] = useState<string | null>(null);
-  const [dessertName, setDessertName] = useState<string>(DEFAULT_TEMPLATE_DESSERT.name);
-  const [dessertSubtitle, setDessertSubtitle] = useState<string>(DEFAULT_TEMPLATE_DESSERT.subtitle);
+  const [dessertName, setDessertName] = useState<string>(
+    isInitialNewMode ? '' : DEFAULT_TEMPLATE_DESSERT.name,
+  );
+  const [dessertSubtitle, setDessertSubtitle] = useState<string>(
+    isInitialNewMode ? '' : DEFAULT_TEMPLATE_DESSERT.subtitle,
+  );
   const [dessertCategory, setDessertCategory] = useState<DessertRecord['category']>('cake');
   const [baseWeightKg, setBaseWeightKg] = useState<number>(DEFAULT_TEMPLATE_DESSERT.baseWeightKg);
+  const [weightInput, setWeightInput] = useState<string>(
+    String(DEFAULT_TEMPLATE_DESSERT.baseWeightKg),
+  );
   const [weightBufferG, setWeightBufferG] = useState<number>(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
   const [baseDiameterCm, setBaseDiameterCm] = useState<number>(
     DEFAULT_TEMPLATE_DESSERT.baseDiameterCm,
   );
+  const [diameterInput, setDiameterInput] = useState<string>(
+    String(DEFAULT_TEMPLATE_DESSERT.baseDiameterCm),
+  );
   const [loadedRawIngredientsCost, setLoadedRawIngredientsCost] = useState<number>(
-    DEFAULT_TEMPLATE_DESSERT.baseRawIngredientsCost,
+    isInitialNewMode ? 0 : DEFAULT_TEMPLATE_DESSERT.baseRawIngredientsCost,
+  );
+  const [rawCostInput, setRawCostInput] = useState<string>(
+    isInitialNewMode ? '0' : String(DEFAULT_TEMPLATE_DESSERT.baseRawIngredientsCost),
   );
   const [customDecorCostRub, setCustomDecorCostRub] = useState<number>(0);
   const [overheadCostRub, setOverheadCostRub] = useState<number>(0);
 
-  // Каталог рецептов для быстрого переключения прямо в калькуляторе
+  // Каталог рецептов и полуфабрикатов для быстрого выбора и создания с нуля
   const [isCatalogPickerOpen, setIsCatalogPickerOpen] = useState<boolean>(false);
   const [catalogDesserts, setCatalogDesserts] = useState<DessertRecord[]>([]);
+  const [availableSubRecipes, setAvailableSubRecipes] = useState<CatalogSubRecipeItem[]>([]);
+  const [isSubRecipePickerOpen, setIsSubRecipePickerOpen] = useState<boolean>(false);
+  const [draftComponents, setDraftComponents] = useState<DraftSubComponent[]>([]);
 
   // 1. Состояние потерь выпечки и привязанного полуфабриката (VF-004)
   const [activeSubRecipeId, setActiveSubRecipeId] = useState<string | null>(null);
@@ -163,17 +211,60 @@ export default function CalculatorScreen() {
     setDisplayMarginPct(targetMarginPct);
   }, [targetMarginPct]);
 
+  const [isEditedDraft, setIsEditedDraft] = useState<boolean>(isInitialNewMode);
+
+  const resetToNewDessertMode = useCallback(() => {
+    setIsCreateMode(true);
+    setIsEditingCard(true);
+    setIsEditedDraft(true);
+    setActiveDessertId(null);
+    setActiveSubRecipeId(null);
+    setInitialSubLoss(null);
+    setDessertName('');
+    setDessertSubtitle('');
+    setDessertCategory('cake');
+    setBaseWeightKg(2.0);
+    setWeightInput('2.0');
+    setWeightBufferG(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
+    setBaseDiameterCm(18);
+    setDiameterInput('18');
+    setLoadedRawIngredientsCost(0);
+    setRawCostInput('0');
+    setCustomDecorCostRub(0);
+    setOverheadCostRub(0);
+    setDraftComponents([]);
+    setIsCatalogPickerOpen(false);
+    setIsSubRecipePickerOpen(false);
+    setLaborHours(2.5);
+    setTargetMarginPct(50);
+    setTaxMode(resolveTaxMode(defaultNpdRate));
+    setSelectedPresetId('standard_cake_d24');
+    const preset = getPackagingPreset('standard_cake_d24');
+    setCustomPackagingItems([]);
+    setActivePackagingItemIds(preset.items.map((i) => i.id));
+    setSaveToast(null);
+    setSaveErrorToast(null);
+  }, [defaultNpdRate]);
+
   const applyDessertDetails = useCallback(
     (details: DessertDetailsView, presetsList: readonly PackagingBundlePreset[]) => {
       const { dessert, components, rawIngredientsCostRub, primarySubRecipe } = details;
+      setIsCreateMode(false);
+      setIsEditingCard(false);
+      setIsEditedDraft(false);
+      setDraftComponents([]);
       setActiveDessertId(dessert.id);
       setDessertName(dessert.name);
       setDessertSubtitle(dessert.flavorDescription ?? 'Рецепт из каталога');
       setDessertCategory(dessert.category);
       setBaseWeightKg(dessert.baseWeightKg);
+      setWeightInput(String(dessert.baseWeightKg));
       setWeightBufferG(dessert.weightBufferG ?? getDefaultToleranceForCategory(dessert.category));
-      setBaseDiameterCm(dessert.baseDiameterCm ?? 18);
+      const dCm = dessert.baseDiameterCm ?? 18;
+      setBaseDiameterCm(dCm);
+      setDiameterInput(String(dCm));
       setLoadedRawIngredientsCost(rawIngredientsCostRub);
+      setRawCostInput(String(rawIngredientsCostRub));
       setCustomDecorCostRub(dessert.customDecorCostRub);
       setOverheadCostRub(dessert.overheadCostRub);
       setLaborHours(dessert.laborHours);
@@ -236,6 +327,28 @@ export default function CalculatorScreen() {
   useEffect(() => {
     let mounted = true;
 
+    const applyPanScalingFromRoute = (baseWeight: number, baseRawCost: number) => {
+      if (!routeScaledDiameter || !routeScaledRatio) return;
+      const newD = Number.parseFloat(routeScaledDiameter);
+      const ratio = Number.parseFloat(routeScaledRatio);
+      if (!Number.isNaN(newD) && !Number.isNaN(ratio) && ratio > 0) {
+        const scaledW = Number((baseWeight * ratio).toFixed(2));
+        const scaledCost = roundCurrency(baseRawCost * ratio);
+        setBaseDiameterCm(newD);
+        setDiameterInput(String(newD));
+        setBaseWeightKg(scaledW);
+        setWeightInput(String(scaledW));
+        setLoadedRawIngredientsCost(scaledCost);
+        setRawCostInput(String(scaledCost));
+        setSaveToast(`Форма масштабирована до ${newD} см (K = ${ratio})`);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => {
+          setSaveToast(null);
+          toastTimerRef.current = null;
+        }, 3000);
+      }
+    };
+
     async function hydrateCalculator() {
       let currentPresets = getAllPackagingPresets();
       try {
@@ -248,10 +361,20 @@ export default function CalculatorScreen() {
         // Fallback на статические пресеты
       }
 
+      if (routeMode === 'new' && !routeDessertId && !routeOrderId && !routeSubRecipeId) {
+        if (mounted) {
+          resetToNewDessertMode();
+        }
+        return;
+      }
+
       if (routeDessertId) {
         const details = await getDessertDetailsById(routeDessertId);
         if (mounted && details) {
           applyDessertDetails(details, currentPresets);
+          if (routeScaledDiameter && routeScaledRatio) {
+            applyPanScalingFromRoute(details.dessert.baseWeightKg, details.rawIngredientsCostRub);
+          }
         }
         return;
       }
@@ -266,6 +389,7 @@ export default function CalculatorScreen() {
               applyDessertDetails(details, currentPresets);
               if (found.order.cakeWeightKg) {
                 setBaseWeightKg(found.order.cakeWeightKg);
+                setWeightInput(String(found.order.cakeWeightKg));
               }
               return;
             }
@@ -273,6 +397,7 @@ export default function CalculatorScreen() {
           setDessertName(found.order.dessertTitleSnapshot ?? found.dessertName);
           if (found.order.cakeWeightKg) {
             setBaseWeightKg(found.order.cakeWeightKg);
+            setWeightInput(String(found.order.cakeWeightKg));
           }
           if (found.order.decorNotes) {
             setDessertSubtitle(found.order.decorNotes);
@@ -291,6 +416,7 @@ export default function CalculatorScreen() {
               sub.trimLossPct,
             ),
           );
+          setIsCreateMode(false);
           setActiveDessertId(null);
           setActiveSubRecipeId(sub.id);
           setSubRecipeCategory(sub.category);
@@ -299,6 +425,7 @@ export default function CalculatorScreen() {
           setDessertName(sub.name);
           setDessertSubtitle('Режим настройки кулинарных потерь заготовки');
           setLoadedRawIngredientsCost(sub.computedCostRub);
+          setRawCostInput(String(sub.computedCostRub));
           setInitialSubLoss({
             bake: sub.bakeLossPct,
             trim: sub.trimLossPct,
@@ -308,6 +435,14 @@ export default function CalculatorScreen() {
             loadedContributionRub: sub.computedCostRub,
           });
         }
+        return;
+      }
+
+      if (routeScaledDiameter && routeScaledRatio) {
+        applyPanScalingFromRoute(
+          DEFAULT_TEMPLATE_DESSERT.baseWeightKg,
+          DEFAULT_TEMPLATE_DESSERT.baseRawIngredientsCost,
+        );
         return;
       }
 
@@ -356,25 +491,16 @@ export default function CalculatorScreen() {
     return () => {
       mounted = false;
     };
-  }, [routeDessertId, routeOrderId, routeSubRecipeId, applyDessertDetails]);
-
-  // Обработка параметров масштабирования формы из Pan Scaler (VF-008)
-  useEffect(() => {
-    if (params.scaledDiameter && params.scaledRatio) {
-      const newD = Number.parseFloat(params.scaledDiameter);
-      const ratio = Number.parseFloat(params.scaledRatio);
-      if (!Number.isNaN(newD) && !Number.isNaN(ratio) && ratio > 0) {
-        setBaseDiameterCm(newD);
-        setBaseWeightKg((prev) => Number((prev * ratio).toFixed(2)));
-        setLoadedRawIngredientsCost((prev) => roundCurrency(prev * ratio));
-        setSaveToast(`Форма масштабирована до ${newD} см (K = ${ratio})`);
-        toastTimerRef.current = setTimeout(() => {
-          setSaveToast(null);
-          toastTimerRef.current = null;
-        }, 3000);
-      }
-    }
-  }, [params.scaledDiameter, params.scaledRatio]);
+  }, [
+    routeMode,
+    routeDessertId,
+    routeOrderId,
+    routeSubRecipeId,
+    routeScaledDiameter,
+    routeScaledRatio,
+    applyDessertDetails,
+    resetToNewDessertMode,
+  ]);
 
   // Тактильный отклик
   const triggerHaptic = () => {
@@ -516,6 +642,68 @@ export default function CalculatorScreen() {
     }
   };
 
+  const syncDraftRawCost = (nextDrafts: DraftSubComponent[]) => {
+    const sum = roundCurrency(
+      nextDrafts.reduce((acc, item) => acc + (item.costPer100gRub / 100) * item.quantityG, 0),
+    );
+    setLoadedRawIngredientsCost(sum);
+    setRawCostInput(String(sum));
+    setIsEditedDraft(true);
+  };
+
+  const handleToggleSubRecipePicker = async () => {
+    triggerHaptic();
+    const nextOpen = !isSubRecipePickerOpen;
+    setIsSubRecipePickerOpen(nextOpen);
+    if (nextOpen && availableSubRecipes.length === 0) {
+      try {
+        const list = await getCatalogSubRecipes();
+        setAvailableSubRecipes(list);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleAddDraftSubRecipe = (sub: CatalogSubRecipeItem) => {
+    triggerHaptic();
+    const existingIdx = draftComponents.findIndex((c) => c.subRecipeId === sub.id);
+    let nextDrafts: DraftSubComponent[];
+    if (existingIdx !== -1) {
+      nextDrafts = draftComponents.map((c, idx) =>
+        idx === existingIdx ? { ...c, quantityG: c.quantityG + 200 } : c,
+      );
+    } else {
+      nextDrafts = [
+        ...draftComponents,
+        {
+          subRecipeId: sub.id,
+          name: sub.name,
+          quantityG: Math.min(500, Math.max(100, sub.outputNetWeightG)),
+          costPer100gRub: sub.costPer100gRub,
+        },
+      ];
+    }
+    setDraftComponents(nextDrafts);
+    syncDraftRawCost(nextDrafts);
+  };
+
+  const handleUpdateDraftSubQty = (subRecipeId: string, deltaG: number) => {
+    triggerHaptic();
+    const nextDrafts = draftComponents.map((c) =>
+      c.subRecipeId === subRecipeId ? { ...c, quantityG: Math.max(50, c.quantityG + deltaG) } : c,
+    );
+    setDraftComponents(nextDrafts);
+    syncDraftRawCost(nextDrafts);
+  };
+
+  const handleRemoveDraftSub = (subRecipeId: string) => {
+    triggerHaptic();
+    const nextDrafts = draftComponents.filter((c) => c.subRecipeId !== subRecipeId);
+    setDraftComponents(nextDrafts);
+    syncDraftRawCost(nextDrafts);
+  };
+
   const handleSaveCalculation = async () => {
     if (isSaving) return;
     setIsSaving(true);
@@ -529,17 +717,43 @@ export default function CalculatorScreen() {
       justSavedTimerRef.current = null;
     }
 
+    const trimmedName = dessertName.trim();
+    if ((isCreateMode || isEditedDraft) && !activeDessertId && !activeSubRecipeId && !trimmedName) {
+      setSaveErrorToast('Укажите название нового десерта');
+      toastTimerRef.current = setTimeout(() => {
+        setSaveErrorToast(null);
+        toastTimerRef.current = null;
+      }, 3500);
+      setIsSaving(false);
+      return;
+    }
+
     try {
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
 
-      if (activeDessertId) {
+      let createdNewDessert = false;
+      let resolvedDessertId = activeDessertId;
+
+      if (activeDessertId || isCreateMode || isEditedDraft) {
+        const wasCreatingNew = !activeDessertId;
+        const componentInputs: SaveDessertComponentInput[] | undefined =
+          draftComponents.length > 0
+            ? draftComponents.map((c) => ({
+                componentType: 'sub_recipe',
+                subRecipeId: c.subRecipeId,
+                ingredientId: null,
+                quantityGOrUnits: c.quantityG,
+                computedCostRub: roundCurrency((c.costPer100gRub / 100) * c.quantityG),
+              }))
+            : undefined;
+
         const saved = await saveDessertCalculation({
           dessertId: activeDessertId,
-          name: dessertName,
+          name: trimmedName || 'Авторский десерт',
           category: dessertCategory,
-          flavorDescription: dessertSubtitle,
+          flavorDescription: dessertSubtitle.trim() || null,
           baseWeightKg,
           weightBufferG,
           baseDiameterCm,
@@ -552,6 +766,7 @@ export default function CalculatorScreen() {
           overheadCostRub,
           targetMarginPercent: targetMarginPct,
           taxRatePercent: taxRateFromMode(taxMode),
+          components: componentInputs,
           subRecipeLossUpdate: activeSubRecipeId
             ? {
                 subRecipeId: activeSubRecipeId,
@@ -561,6 +776,15 @@ export default function CalculatorScreen() {
               }
             : null,
         });
+
+        resolvedDessertId = saved.id;
+        createdNewDessert = wasCreatingNew;
+        setActiveDessertId(saved.id);
+        setDessertName(saved.name);
+        setIsCreateMode(false);
+        setIsEditingCard(false);
+        setIsEditedDraft(false);
+
         setLoadedRawIngredientsCost(
           roundCurrency(
             Math.max(
@@ -614,7 +838,9 @@ export default function CalculatorScreen() {
         justSavedTimerRef.current = null;
       }, 2200);
 
-      setSaveToast('Расчет десерта успешно сохранен!');
+      setSaveToast(
+        createdNewDessert ? 'Новый десерт добавлен в каталог!' : 'Расчет десерта успешно сохранен!',
+      );
       toastTimerRef.current = setTimeout(() => {
         setSaveToast(null);
         toastTimerRef.current = null;
@@ -624,7 +850,7 @@ export default function CalculatorScreen() {
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
         try {
           const savedCalc = {
-            activeDessertId,
+            activeDessertId: resolvedDessertId,
             weightBufferG,
             subRecipeCategory,
             bakeLossPct,
@@ -683,10 +909,10 @@ export default function CalculatorScreen() {
 
           <View className="flex-1 px-3">
             <Text className="text-[11px] font-semibold text-[#526D4E] uppercase tracking-wider font-display">
-              Расчет себестоимости
+              {isCreateMode && !activeDessertId ? 'Создание карточки' : 'Расчет себестоимости'}
             </Text>
             <Text className="text-xl font-bold text-[#34302B] font-display">
-              Калькулятор десерта
+              {isCreateMode && !activeDessertId ? 'Новый десерт' : 'Калькулятор десерта'}
             </Text>
           </View>
 
@@ -706,22 +932,318 @@ export default function CalculatorScreen() {
         {/* Ненавязчивый баннер срока бета-теста (за 5 дней до окончания) */}
         <BetaWarningBanner />
 
-        {/* Сводная карточка десерта */}
+        {/* Сводная карточка создания / редактирования десерта */}
         <KitchenCard className="mb-4 bg-white/85 shadow-sm border border-[rgba(88,80,72,0.1)]">
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 mr-2">
-              <Text className="text-lg font-bold text-[#34302B] font-display">{dessertName}</Text>
-              <Text className="text-xs text-[#7F776E] mt-0.5 font-sans">{dessertSubtitle}</Text>
+          {isEditingCard ? (
+            <View testID="dessert-creation-form" className="gap-3 mb-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs font-bold text-[#C4552D] uppercase tracking-wider font-display">
+                  {activeDessertId ? 'Редактирование карточки' : 'Карточка нового десерта'}
+                </Text>
+                {!isCreateMode && (
+                  <Pressable
+                    testID="calculator-done-editing-btn"
+                    onPress={() => {
+                      triggerHaptic();
+                      setIsEditingCard(false);
+                    }}
+                    className="min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                    accessibilityRole="button"
+                    accessibilityLabel="Свернуть параметры десерта"
+                  >
+                    <Text className="text-xs font-bold text-[#34302B]">Готово</Text>
+                  </Pressable>
+                )}
+              </View>
+
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                  Название десерта *
+                </Text>
+                <TextInput
+                  testID="calculator-dessert-name-input"
+                  value={dessertName}
+                  onChangeText={(val) => {
+                    setDessertName(val);
+                    setIsEditedDraft(true);
+                  }}
+                  placeholder="Например: Медовик классический"
+                  placeholderTextColor="#9CA3AF"
+                  className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                />
+              </View>
+
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                  Описание вкуса и начинки
+                </Text>
+                <TextInput
+                  testID="calculator-dessert-subtitle-input"
+                  value={dessertSubtitle}
+                  onChangeText={(val) => {
+                    setDessertSubtitle(val);
+                    setIsEditedDraft(true);
+                  }}
+                  placeholder="Медовые коржи, сметанный крем, чернослив"
+                  placeholderTextColor="#9CA3AF"
+                  className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm text-[#34302B]"
+                />
+              </View>
+
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1.5">Категория</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
+                  {DESSERT_CATEGORIES.map((cat) => {
+                    const isCatSelected = dessertCategory === cat.id;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        testID={`calculator-category-chip-${cat.id}`}
+                        onPress={() => {
+                          triggerHaptic();
+                          setDessertCategory(cat.id);
+                          setWeightBufferG(getDefaultToleranceForCategory(cat.id));
+                          setIsEditedDraft(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isCatSelected }}
+                        className={`min-h-[48px] px-3.5 rounded-xl border items-center justify-center active:scale-95 ${
+                          isCatSelected
+                            ? 'bg-[#C4552D] border-[#C4552D]'
+                            : 'bg-[#FAF7F2] border-[rgba(88,80,72,0.15)]'
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            isCatSelected ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                          }`}
+                        >
+                          {cat.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">Вес (кг)</Text>
+                  <TextInput
+                    testID="calculator-weight-input"
+                    value={weightInput}
+                    onChangeText={(val) => {
+                      setWeightInput(val);
+                      const parsed = Number.parseFloat(val.replace(',', '.'));
+                      if (!Number.isNaN(parsed) && parsed > 0) {
+                        setBaseWeightKg(parsed);
+                        setIsEditedDraft(true);
+                      }
+                    }}
+                    keyboardType="numeric"
+                    placeholder="2.0"
+                    placeholderTextColor="#9CA3AF"
+                    className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
+                  />
+                </View>
+
+                <View className="flex-1">
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">Диаметр (см)</Text>
+                  <TextInput
+                    testID="calculator-diameter-input"
+                    value={diameterInput}
+                    onChangeText={(val) => {
+                      setDiameterInput(val);
+                      const parsed = Number.parseFloat(val.replace(',', '.'));
+                      if (!Number.isNaN(parsed) && parsed >= 6) {
+                        setBaseDiameterCm(parsed);
+                        setIsEditedDraft(true);
+                      }
+                    }}
+                    keyboardType="numeric"
+                    placeholder="18"
+                    placeholderTextColor="#9CA3AF"
+                    className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
+                  />
+                </View>
+              </View>
+
+              {/* Состав из заготовок (опционально) + Прямой ввод стоимости сырья */}
+              <View className="rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.12)] p-3 gap-2.5">
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-row items-center gap-1.5 flex-1">
+                    <Layers size={15} color="#C4552D" />
+                    <Text className="text-xs font-bold text-[#34302B]">
+                      Сырье и заготовки из базы
+                    </Text>
+                  </View>
+                  <Pressable
+                    testID="calculator-add-subrecipe-btn"
+                    onPress={() => {
+                      void handleToggleSubRecipePicker();
+                    }}
+                    className="min-h-[48px] px-3 rounded-xl bg-white border border-[rgba(88,80,72,0.15)] flex-row items-center gap-1 active:scale-95"
+                    accessibilityRole="button"
+                    accessibilityLabel="Добавить заготовку из базы"
+                  >
+                    <Plus size={14} color="#C4552D" />
+                    <Text className="text-xs font-semibold text-[#C4552D]">Заготовка</Text>
+                  </Pressable>
+                </View>
+
+                {isSubRecipePickerOpen && (
+                  <View className="gap-1.5">
+                    {availableSubRecipes.length === 0 ? (
+                      <Text className="text-xs text-[#7F776E]">Заготовки не найдены</Text>
+                    ) : (
+                      availableSubRecipes.map((sub) => (
+                        <Pressable
+                          key={sub.id}
+                          testID={`pick-subrecipe-${sub.id}`}
+                          onPress={() => handleAddDraftSubRecipe(sub)}
+                          className="min-h-[48px] px-3 py-2 rounded-xl bg-white border border-[rgba(88,80,72,0.12)] flex-row items-center justify-between active:scale-98"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Добавить заготовку ${sub.name}`}
+                        >
+                          <Text className="text-xs font-semibold text-[#34302B] flex-1 mr-2">
+                            {sub.name}
+                          </Text>
+                          <Text className="text-xs font-bold text-[#4E8657]">
+                            {formatCurrency(sub.costPer100gRub, { decimals: 'auto' })}/100г
+                          </Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </View>
+                )}
+
+                {draftComponents.map((comp) => (
+                  <View
+                    key={comp.subRecipeId}
+                    className="rounded-xl bg-white border border-[rgba(88,80,72,0.12)] p-2.5 flex-row items-center justify-between gap-2"
+                  >
+                    <View className="flex-1">
+                      <Text className="text-xs font-semibold text-[#34302B]" numberOfLines={1}>
+                        {comp.name}
+                      </Text>
+                      <Text className="text-[11px] text-[#7F776E]">
+                        {comp.quantityG} г ·{' '}
+                        {formatCurrency((comp.costPer100gRub / 100) * comp.quantityG, {
+                          decimals: 0,
+                        })}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center gap-1.5">
+                      <Pressable
+                        onPress={() => handleUpdateDraftSubQty(comp.subRecipeId, -50)}
+                        className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Уменьшить ${comp.name}`}
+                      >
+                        <Minus size={14} color="#34302B" />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => handleUpdateDraftSubQty(comp.subRecipeId, 50)}
+                        className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Увеличить ${comp.name}`}
+                      >
+                        <Plus size={14} color="#34302B" />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => handleRemoveDraftSub(comp.subRecipeId)}
+                        className="w-12 h-12 rounded-xl bg-[#FFF5EC] border border-[#E8CBB5] items-center justify-center"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Удалить ${comp.name}`}
+                      >
+                        <Trash2 size={14} color="#C4552D" />
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+
+                <View>
+                  <Text className="text-xs font-semibold text-[#34302B] mb-1">
+                    Стоимость сырья (₽)
+                  </Text>
+                  <TextInput
+                    testID="calculator-raw-cost-input"
+                    value={rawCostInput}
+                    onChangeText={(val) => {
+                      setRawCostInput(val);
+                      const parsed = Number.parseFloat(val.replace(',', '.'));
+                      if (!Number.isNaN(parsed) && parsed >= 0) {
+                        setLoadedRawIngredientsCost(roundCurrency(parsed));
+                        setIsEditedDraft(true);
+                      } else if (val.trim() === '') {
+                        setLoadedRawIngredientsCost(0);
+                      }
+                    }}
+                    keyboardType="numeric"
+                    placeholder="Например: 850"
+                    placeholderTextColor="#9CA3AF"
+                    className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
+                  />
+                </View>
+              </View>
             </View>
-            <View
-              className="rounded-full bg-[#FAF7F2] px-2.5 py-1 border border-[rgba(88,80,72,0.12)] shrink-0"
-              style={{ flexShrink: 0 }}
-            >
-              <Text className="text-xs font-semibold text-[#526D4E] font-display">
-                {withNonBreakingRuble(`${profitResult.pricePerKgRub} ₽/кг`)}
-              </Text>
+          ) : (
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 mr-1">
+                <Text className="text-lg font-bold text-[#34302B] font-display">{dessertName}</Text>
+                <Text className="text-xs text-[#7F776E] mt-0.5 font-sans">{dessertSubtitle}</Text>
+              </View>
+              <View className="items-end gap-1.5 shrink-0" style={{ flexShrink: 0 }}>
+                <View
+                  className="rounded-full bg-[#FAF7F2] px-2.5 py-1 border border-[rgba(88,80,72,0.12)] shrink-0"
+                  style={{ flexShrink: 0 }}
+                >
+                  <Text className="text-xs font-semibold text-[#526D4E] font-display">
+                    {withNonBreakingRuble(`${profitResult.pricePerKgRub} ₽/кг`)}
+                  </Text>
+                </View>
+              </View>
             </View>
-          </View>
+          )}
+
+          {!isEditingCard && (
+            <View className="flex-row gap-2 mt-3">
+              <Pressable
+                testID="calculator-edit-card-btn"
+                onPress={() => {
+                  triggerHaptic();
+                  setIsEditingCard(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Редактировать параметры десерта"
+                className="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.12)] flex-row items-center justify-center gap-1.5 active:scale-95"
+              >
+                <Edit3 size={15} color="#34302B" />
+                <Text className="text-xs font-semibold text-[#34302B] font-display">
+                  Редактировать
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="calculator-new-dessert-btn"
+                onPress={() => {
+                  triggerHaptic();
+                  resetToNewDessertMode();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Создать новый десерт с нуля"
+                className="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FFF5EC] border border-[#E8CBB5] flex-row items-center justify-center gap-1.5 active:scale-95"
+              >
+                <Plus size={15} color="#C4552D" />
+                <Text className="text-xs font-semibold text-[#C4552D] font-display">
+                  Новый десерт
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
           {/* Кнопка быстрого выбора реального рецепта из каталога SQLite/Web */}
           <Pressable
@@ -1162,7 +1684,10 @@ export default function CalculatorScreen() {
                 <Minus size={14} color="#34302B" />
               </Pressable>
               <View className="rounded-full bg-[#4E8657]/15 px-2.5 py-0.5 border border-[#4E8657]/30 min-w-[46px] items-center">
-                <Text testID="margin-badge" className="text-xs font-bold text-[#4E8657] font-display">
+                <Text
+                  testID="margin-badge"
+                  className="text-xs font-bold text-[#4E8657] font-display"
+                >
                   {Math.round(displayMarginPct)}%
                 </Text>
               </View>

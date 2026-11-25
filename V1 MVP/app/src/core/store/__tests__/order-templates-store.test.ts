@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  DEFAULT_TEMPLATE_IDS,
-  useOrderTemplatesStore,
-} from '../order-templates-store';
+import { DEFAULT_TEMPLATE_IDS, useOrderTemplatesStore } from '../order-templates-store';
 
 describe('OrderTemplatesStore (Быстрые шаблоны заказов)', () => {
   beforeEach(() => {
@@ -47,9 +44,20 @@ describe('OrderTemplatesStore (Быстрые шаблоны заказов)', (
     expect(useOrderTemplatesStore.getState().isTemplate('dessert_99')).toBe(false);
   });
 
-  it('setTemplates полностью перезаписывает список', () => {
+  it('setTemplates полностью перезаписывает список, а clearTemplates полностью очищает его', () => {
     const store = useOrderTemplatesStore.getState();
     store.setTemplates(['id_1', 'id_2']);
     expect(useOrderTemplatesStore.getState().templateIds).toEqual(['id_1', 'id_2']);
+
+    store.clearTemplates();
+    expect(useOrderTemplatesStore.getState().templateIds).toEqual([]);
+  });
+
+  it('удаление всех 4 дефолтных шаблонов оставляет массив пустым (без восстановления)', () => {
+    const store = useOrderTemplatesStore.getState();
+    for (const id of DEFAULT_TEMPLATE_IDS) {
+      store.removeTemplate(id);
+    }
+    expect(useOrderTemplatesStore.getState().templateIds).toEqual([]);
   });
 });

@@ -276,6 +276,25 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
       expect(webOrders.some((o) => o.id === created.id)).toBe(true);
     });
 
+    it('подтягивает реальную себестоимость десерта при передаче dessertId', async () => {
+      const { db } = createInMemorySqliteAppDb();
+      await seedStarterCatalog(db);
+
+      const created = await createOrder(
+        {
+          clientName: 'Светлана',
+          dessertId: 'seed_dessert_velvet_cloud',
+          cakeWeightKg: 4.0, // x2 от базовых 2.0 кг
+          agreedPriceRub: 10000,
+          dueDate: '2026-11-28T15:00:00Z',
+        },
+        db,
+      );
+
+      expect(created.costPriceSnapshotRub).toBeGreaterThan(0);
+      expect(created.costPriceSnapshotRub).not.toBe(4500);
+    });
+
     it('выбрасывает ошибку при пустом имени клиента или нулевой цене', async () => {
       const { db } = createInMemorySqliteAppDb();
       await expect(

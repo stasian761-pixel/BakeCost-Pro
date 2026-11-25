@@ -232,7 +232,36 @@ export async function createOrder(
   const nowIso = dayjs().toISOString();
   const safeWeight = Math.max(0.1, dto.cakeWeightKg ?? 2.0);
   const safeAgreedPrice = roundCurrency(dto.agreedPriceRub);
-  const safeCostPrice = roundCurrency(dto.costPriceSnapshotRub ?? safeAgreedPrice * 0.45);
+  let resolvedCostPrice = dto.costPriceSnapshotRub;
+
+  if (resolvedCostPrice === undefined && dto.dessertId) {
+    if (Platform.OS === 'web') {
+      const linked = getWebDesserts().find((d) => d.id === dto.dessertId && !d.deletedAt);
+      if (linked) {
+        const scale = linked.baseWeightKg > 0 ? safeWeight / linked.baseWeightKg : 1;
+        resolvedCostPrice = roundCurrency(linked.calculatedCostPriceRub * scale);
+      }
+    } else {
+      try {
+        const linked = database
+          .select({
+            calculatedCostPriceRub: desserts.calculatedCostPriceRub,
+            baseWeightKg: desserts.baseWeightKg,
+          })
+          .from(desserts)
+          .where(eq(desserts.id, dto.dessertId))
+          .get();
+        if (linked) {
+          const scale = linked.baseWeightKg > 0 ? safeWeight / linked.baseWeightKg : 1;
+          resolvedCostPrice = roundCurrency(linked.calculatedCostPriceRub * scale);
+        }
+      } catch {
+        // Fallback ниже при отсутствии доступа к таблице desserts
+      }
+    }
+  }
+
+  const safeCostPrice = roundCurrency(resolvedCostPrice ?? safeAgreedPrice * 0.45);
   const safeDepositRequired = roundCurrency(dto.depositRequiredRub ?? safeAgreedPrice * 0.5);
   const safeDepositPaid = roundCurrency(
     dto.depositPaidRub ?? (dto.isDepositPaid ? safeDepositRequired : 0),
