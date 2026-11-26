@@ -10,6 +10,8 @@ import {
   resetWebCatalogStorageForTests,
 } from '@/core/database/web-catalog-storage';
 import {
+  createSubRecipe,
+  getCatalogSubRecipes,
   getSubRecipeById,
   updateSubRecipeLossesAndCascade,
 } from '@/core/repositories/desserts-repository';
@@ -152,5 +154,108 @@ describe('Task 06 / VF-004: Персистентность кулинарных 
       beforeDessert?.calculatedCostPriceRub ?? Number.POSITIVE_INFINITY,
     );
     expect(getWebOrders()).toEqual(ordersBefore);
+  });
+
+  it('createSubRecipe создает новую заготовку в SQLite и Web с расчетом чистого выхода и цены за 100 г', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await ensureStarterCatalogSeeded(db);
+
+    const created = await createSubRecipe(
+      {
+        name: 'Ванильный бисквит',
+        category: 'sponge',
+        rawBatchWeightGrams: 1000,
+        rawBatchCostRub: 400,
+        bakeLossPct: 10,
+        trimLossPct: 12,
+      },
+      db,
+    );
+
+    expect(created.name).toBe('Ванильный бисквит');
+    expect(created.category).toBe('sponge');
+    // 1000 * 0.9 * 0.88 = 792 г
+    expect(created.outputNetWeightG).toBe(792);
+    expect(created.computedCostRub).toBe(400);
+    expect(created.costPer100gRub).toBe(50.51);
+
+    const catalog = await getCatalogSubRecipes('Ванильный', db);
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0].id).toBe(created.id);
+
+    // Валидация некорректных параметров
+    await expect(
+      createSubRecipe(
+        {
+          name: '   ',
+          category: 'cream',
+          rawBatchWeightGrams: 500,
+          rawBatchCostRub: 300,
+          bakeLossPct: 0,
+          trimLossPct: 0,
+        },
+        db,
+      ),
+    ).rejects.toThrow('Укажите название заготовки');
+
+    await expect(
+      createSubRecipe(
+        {
+          name: 'Крем',
+          category: 'cream',
+          rawBatchWeightGrams: 0,
+          rawBatchCostRub: 300,
+          bakeLossPct: 0,
+          trimLossPct: 0,
+        },
+        db,
+      ),
+    ).rejects.toThrow('Вес замеса заготовки должен быть больше 0 г');
+
+    // Web режим
+    Platform.OS = 'web';
+    const webCreated = await createSubRecipe({
+      name: 'Фисташковый ганаш',
+      category: 'cream',
+      rawBatchWeightGrams: 500,
+      rawBatchCostRub: 750,
+      bakeLossPct: 0,
+      trimLossPct: 0,
+    });
+    expect(webCreated.outputNetWeightG).toBe(500);
+    expect(webCreated.costPer100gRub).toBe(150);
+    expect(getWebSubRecipes().some((sr) => sr.id === webCreated.id)).toBe(true);
+  });
+
+  it('позволяет редактировать все параметры крема/начинки (название, вес замеса, стоимость сырья и влагопотери 9% / 14%)', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await ensureStarterCatalogSeeded(db);
+
+    const updated = await updateSubRecipeLossesAndCascade(
+      {
+        subRecipeId: 'seed_sub_cream_cheese',
+        name: 'Крем-чиз заварной (термостабильный)',
+        category: 'cream',
+        rawBatchWeightGrams: 1000,
+        rawBatchCostRub: 500,
+        bakeLossPct: 9,
+        trimLossPct: 14,
+      },
+      db,
+    );
+
+    expect(updated.subRecipe.name).toBe('Крем-чиз заварной (термостабильный)');
+    expect(updated.subRecipe.computedCostRub).toBe(500);
+    expect(updated.subRecipe.bakeLossPct).toBe(9);
+    expect(updated.subRecipe.trimLossPct).toBe(14);
+    // 1000 * 0.91 * 0.86 = 782.6 -> 783 г
+    expect(updated.subRecipe.outputNetWeightG).toBe(783);
+    expect(updated.subRecipe.costPer100gRub).toBe(63.86);
+    expect(updated.updatedDessertsCount).toBeGreaterThanOrEqual(2);
+
+    const persisted = await getSubRecipeById('seed_sub_cream_cheese', db);
+    expect(persisted?.name).toBe('Крем-чиз заварной (термостабильный)');
+    expect(persisted?.bakeLossPct).toBe(9);
+    expect(persisted?.trimLossPct).toBe(14);
   });
 });

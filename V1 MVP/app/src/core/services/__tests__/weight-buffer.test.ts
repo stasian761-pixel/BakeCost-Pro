@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BENTO_WEIGHT_TOLERANCE_GRAMS,
   DEFAULT_WEIGHT_TOLERANCE_GRAMS,
+  PASTRY_WEIGHT_TOLERANCE_GRAMS,
   TIERED_CAKE_WEIGHT_TOLERANCE_GRAMS,
   WEIGHT_TOLERANCE_PRESETS,
   calculateHandoverBalance,
@@ -11,16 +12,17 @@ import {
 
 describe('weight-buffer service (VF-007)', () => {
   describe('константы и пресеты', () => {
-    it('содержит стандартные значения допуска для кухни', () => {
+    it('содержит стандартные значения допуска для кухни (включая 10 г для пирожных/капкейков)', () => {
+      expect(PASTRY_WEIGHT_TOLERANCE_GRAMS).toBe(10);
       expect(DEFAULT_WEIGHT_TOLERANCE_GRAMS).toBe(150);
       expect(BENTO_WEIGHT_TOLERANCE_GRAMS).toBe(50);
       expect(TIERED_CAKE_WEIGHT_TOLERANCE_GRAMS).toBe(200);
-      expect(WEIGHT_TOLERANCE_PRESETS).toEqual([100, 150, 200]);
+      expect(WEIGHT_TOLERANCE_PRESETS).toEqual([10, 50, 100, 150, 200]);
     });
 
     it('возвращает корректный допуск для разных категорий десертов', () => {
       expect(getDefaultToleranceForCategory('bento')).toBe(50);
-      expect(getDefaultToleranceForCategory('cupcakes')).toBe(0);
+      expect(getDefaultToleranceForCategory('cupcakes')).toBe(10);
       expect(getDefaultToleranceForCategory('cake')).toBe(150);
       expect(getDefaultToleranceForCategory('cheesecake')).toBe(150);
       expect(getDefaultToleranceForCategory('tart')).toBe(150);
@@ -48,6 +50,26 @@ describe('weight-buffer service (VF-007)', () => {
       expect(summary.maxWeightKg).toBe(0.55);
       expect(summary.costEvaluationWeightKg).toBe(0.525);
       expect(summary.displayToleranceText).toBe('Вес: 0.5 кг (±50 г без доплаты)');
+    });
+
+    it('не искажает округлением дробный вес 0.45 кг с допуском 100 г', () => {
+      const summary = computeWeightToleranceSummary(0.45, 100, 5.0);
+      expect(summary.minWeightKg).toBe(0.35);
+      expect(summary.maxWeightKg).toBe(0.55);
+      expect(summary.costEvaluationWeightKg).toBe(0.473);
+      expect(summary.displayToleranceText).toBe('Вес: 0.45 кг (±100 г без доплаты)');
+    });
+
+    it('рассчитывает диапазон для пирожных и капкейков с допуском 10 г и ярусного торта с 200 г', () => {
+      const pastrySummary = computeWeightToleranceSummary(0.6, 10, 5.0);
+      expect(pastrySummary.minWeightKg).toBe(0.59);
+      expect(pastrySummary.maxWeightKg).toBe(0.61);
+      expect(pastrySummary.displayToleranceText).toBe('Вес: 0.6 кг (±10 г без доплаты)');
+
+      const tieredSummary = computeWeightToleranceSummary(4.0, 200, 5.0);
+      expect(tieredSummary.minWeightKg).toBe(3.8);
+      expect(tieredSummary.maxWeightKg).toBe(4.2);
+      expect(tieredSummary.displayToleranceText).toBe('Вес: 4.0 кг (±200 г без доплаты)');
     });
 
     it('корректно обрабатывает штучные изделия с допуском 0 г', () => {
@@ -197,6 +219,17 @@ describe('weight-buffer service (VF-007)', () => {
       const result = calculateHandoverBalance(agreedPrice, agreedPrice, targetWeight, 2.05, 150);
 
       expect(result.remainingBalanceRub).toBe(0);
+    });
+
+    it('корректно применяет допуск 10 г для пирожных/капкейков при выдаче заказа', () => {
+      const within = calculateHandoverBalance(2550, 1275, 0.6, 0.608, 10, 4250);
+      expect(within.isWithinTolerance).toBe(true);
+      expect(within.excessSurchargeRub).toBe(0);
+
+      const excess = calculateHandoverBalance(2550, 1275, 0.6, 0.625, 10, 4000);
+      expect(excess.isWithinTolerance).toBe(false);
+      expect(excess.excessGrams).toBe(15); // 25 г - 10 г
+      expect(excess.excessSurchargeRub).toBe(60); // 0.015 * 4000
     });
   });
 });

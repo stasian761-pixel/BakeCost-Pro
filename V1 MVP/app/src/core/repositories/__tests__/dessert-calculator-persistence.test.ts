@@ -179,4 +179,60 @@ describe('Task 08 / VF-006: Загрузка и сохранение расче�
       true,
     );
   });
+
+  it('сохраняет bakingLosses локально за конкретным десертом без изменения общей заготовки и соседних рецептов', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await seedStarterCatalog(db);
+
+    const beforeSub = db
+      .select()
+      .from(subRecipes)
+      .where(eq(subRecipes.id, 'seed_sub_sponge_choc'))
+      .get();
+    const siblingBefore = db
+      .select()
+      .from(desserts)
+      .where(eq(desserts.id, 'seed_dessert_cupcakes_choc'))
+      .get();
+
+    const saved = await saveDessertCalculation(
+      {
+        dessertId: 'seed_dessert_velvet_cloud',
+        name: 'Шоколадный шифон с малиной',
+        baseWeightKg: 2.0,
+        rawIngredientsCostRub: 680,
+        packagingPresetCode: 'standard_cake_d24',
+        packagingCostRub: 280,
+        customDecorCostRub: 150,
+        laborHours: 3.0,
+        laborCostRub: 1350,
+        overheadCostRub: 120,
+        targetMarginPercent: 45,
+        taxRatePercent: 4,
+        bakingLosses: {
+          bakeLossPct: 16,
+          trimLossPct: 14,
+        },
+      },
+      db,
+    );
+
+    const reloaded = await getDessertDetailsById(saved.id, db);
+    expect(reloaded?.dessertBakingLosses).toEqual({ bakeLossPct: 16, trimLossPct: 14 });
+    expect(reloaded?.linkedSubRecipes?.length).toBeGreaterThanOrEqual(2);
+
+    // Общая заготовка и соседние торты (Капкейки) остались с прежними параметрами
+    const afterSub = db
+      .select()
+      .from(subRecipes)
+      .where(eq(subRecipes.id, 'seed_sub_sponge_choc'))
+      .get();
+    const siblingAfter = db
+      .select()
+      .from(desserts)
+      .where(eq(desserts.id, 'seed_dessert_cupcakes_choc'))
+      .get();
+    expect(afterSub?.bakeLossPct).toBe(beforeSub?.bakeLossPct);
+    expect(siblingAfter?.calculatedCostPriceRub).toBe(siblingBefore?.calculatedCostPriceRub);
+  });
 });

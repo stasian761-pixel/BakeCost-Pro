@@ -1,6 +1,7 @@
 import {
   type CatalogSubRecipeItem,
   type DessertRecord,
+  createSubRecipe,
   deleteDessertById,
   deleteSubRecipeById,
   getCatalogDesserts,
@@ -10,6 +11,7 @@ import {
 import {
   type SubRecipeCategory,
   computeCulinaryLosses,
+  getDefaultLossConfigForCategory,
   inferRawBatchWeightFromNetOutput,
 } from '@/core/services/culinary-loss-engine';
 import { roundCurrency } from '@/core/services/pricing-math';
@@ -17,8 +19,9 @@ import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import { KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import { formatCountRu } from '@/utils/pluralize';
+import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Check,
   CookingPot,
@@ -34,7 +37,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -95,21 +98,47 @@ function formatWeightLabel(weightKg: number): string {
 
 export default function DessertsScreen() {
   const router = useRouter();
-  const [segment, setSegment] = useState<'desserts' | 'prep'>('desserts');
+  const params = useLocalSearchParams<{
+    segment?: string;
+    editSubRecipeId?: string;
+    returnDessertId?: string;
+    returnTab?: string;
+    openToken?: string;
+  }>();
+  const routeSegment = typeof params.segment === 'string' ? params.segment : undefined;
+  const routeEditSubRecipeId =
+    typeof params.editSubRecipeId === 'string' ? params.editSubRecipeId : undefined;
+  const routeReturnDessertId =
+    typeof params.returnDessertId === 'string' ? params.returnDessertId : undefined;
+  const routeReturnTab = typeof params.returnTab === 'string' ? params.returnTab : undefined;
+  const routeOpenToken = typeof params.openToken === 'string' ? params.openToken : undefined;
+  const handledEditTokenRef = useRef<string | null>(null);
+
+  const [segment, setSegment] = useState<'desserts' | 'prep'>(
+    routeSegment === 'prep' || routeEditSubRecipeId ? 'prep' : 'desserts',
+  );
   const [activeCategory, setActiveCategory] = useState<CategoryFilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [dessertsList, setDessertsList] = useState<DessertRecord[]>([]);
   const [subRecipesList, setSubRecipesList] = useState<CatalogSubRecipeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Хранилище быстрых шаблонов заказов
-  const isTemplate = useOrderTemplatesStore((state) => state.isTemplate);
+  // Хранилище быстрых шаблонов заказов (подписка на массив для реактивного перерендера)
+  const templateIds = useOrderTemplatesStore((state) => state.templateIds);
   const toggleTemplate = useOrderTemplatesStore((state) => state.toggleTemplate);
+  const removeTemplate = useOrderTemplatesStore((state) => state.removeTemplate);
 
-  // Состояние модального окна редактирования заготовки
+  // Состояние модального окна создания / редактирования заготовки
   const [editingSubRecipe, setEditingSubRecipe] = useState<CatalogSubRecipeItem | null>(null);
+  const [isCreatingSubRecipe, setIsCreatingSubRecipe] = useState<boolean>(false);
+  const [newSubName, setNewSubName] = useState<string>('');
+  const [newSubRawWeight, setNewSubRawWeight] = useState<string>('500');
+  const [newSubRawCost, setNewSubRawCost] = useState<string>('350');
+  const [subFormError, setSubFormError] = useState<string | null>(null);
   const [subBakeLoss, setSubBakeLoss] = useState<number>(0);
+  const [displaySubBakeLoss, setDisplaySubBakeLoss] = useState<number>(0);
   const [subTrimLoss, setSubTrimLoss] = useState<number>(0);
+  const [displaySubTrimLoss, setDisplaySubTrimLoss] = useState<number>(0);
   const [subCategory, setSubCategory] = useState<SubRecipeCategory>('cream');
   const [subToast, setSubToast] = useState<string | null>(null);
   const [isSavingSub, setIsSavingSub] = useState<boolean>(false);
@@ -151,6 +180,7 @@ export default function DessertsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       }
       await deleteDessertById(dessertId);
+      removeTemplate(dessertId);
       await loadCatalog();
     };
 
@@ -170,32 +200,177 @@ export default function DessertsScreen() {
     }
   };
 
-  const handleOpenSubModal = (sub: CatalogSubRecipeItem) => {
+  const navigateBackToCaller = useCallback(() => {
+    if (routeReturnDessertId) {
+      router.replace({
+        pathname: '/(tabs)/calculator',
+        params: { dessertId: routeReturnDessertId },
+      });
+      return true;
+    }
+    if (routeReturnTab === 'calculator') {
+      router.replace('/(tabs)/calculator');
+      return true;
+    }
+    return false;
+  }, [routeReturnDessertId, routeReturnTab, router]);
+
+  const closeSubModal = () => {
+    setEditingSubRecipe(null);
+    setIsCreatingSubRecipe(false);
+    setSubFormError(null);
+    setSubToast(null);
+    handledEditTokenRef.current = null;
+    if (routeEditSubRecipeId || routeReturnDessertId || routeReturnTab || routeOpenToken) {
+      router.setParams?.({
+        editSubRecipeId: undefined,
+        returnDessertId: undefined,
+        returnTab: undefined,
+        openToken: undefined,
+      });
+    }
+    navigateBackToCaller();
+  };
+
+  const handleOpenSubModal = useCallback((sub: CatalogSubRecipeItem) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
+    const inferredRawWeight = Math.round(
+      inferRawBatchWeightFromNetOutput(sub.outputNetWeightG, sub.bakeLossPct, sub.trimLossPct),
+    );
+    setIsCreatingSubRecipe(false);
+    setSubFormError(null);
+    setSubToast(null);
     setEditingSubRecipe(sub);
+    setNewSubName(sub.name);
+    setNewSubRawWeight(String(inferredRawWeight));
+    setNewSubRawCost(String(sub.computedCostRub));
     setSubBakeLoss(sub.bakeLossPct);
+    setDisplaySubBakeLoss(sub.bakeLossPct);
     setSubTrimLoss(sub.trimLossPct);
+    setDisplaySubTrimLoss(sub.trimLossPct);
     setSubCategory(sub.category as SubRecipeCategory);
+  }, []);
+
+  useEffect(() => {
+    if (routeSegment === 'prep' || routeEditSubRecipeId) {
+      setSegment('prep');
+    }
+  }, [routeSegment, routeEditSubRecipeId]);
+
+  useEffect(() => {
+    if (!routeEditSubRecipeId) {
+      handledEditTokenRef.current = null;
+      return;
+    }
+    const currentToken = routeOpenToken
+      ? `${routeEditSubRecipeId}_${routeOpenToken}`
+      : routeEditSubRecipeId;
+    if (handledEditTokenRef.current === currentToken) {
+      return;
+    }
+    const targetSub = subRecipesList.find((sr) => sr.id === routeEditSubRecipeId);
+    if (targetSub) {
+      handledEditTokenRef.current = currentToken;
+      handleOpenSubModal(targetSub);
+    }
+  }, [routeEditSubRecipeId, routeOpenToken, subRecipesList, handleOpenSubModal]);
+
+  const handleOpenNewSubModal = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    const defaults = getDefaultLossConfigForCategory('cream');
+    setEditingSubRecipe(null);
+    setIsCreatingSubRecipe(true);
+    setNewSubName('');
+    setNewSubRawWeight('500');
+    setNewSubRawCost('350');
+    setSubCategory('cream');
+    setSubBakeLoss(defaults.bakeLossPct);
+    setDisplaySubBakeLoss(defaults.bakeLossPct);
+    setSubTrimLoss(defaults.trimLossPct);
+    setDisplaySubTrimLoss(defaults.trimLossPct);
+    setSubFormError(null);
+    setSubToast(null);
+  };
+
+  const handleSelectSubCategory = (cat: SubRecipeCategory) => {
+    setSubCategory(cat);
+    if (isCreatingSubRecipe) {
+      const defaults = getDefaultLossConfigForCategory(cat);
+      setSubBakeLoss(defaults.bakeLossPct);
+      setDisplaySubBakeLoss(defaults.bakeLossPct);
+      setSubTrimLoss(defaults.trimLossPct);
+      setDisplaySubTrimLoss(defaults.trimLossPct);
+    }
   };
 
   const handleSaveSubRecipe = async () => {
-    if (!editingSubRecipe) return;
-    setIsSavingSub(true);
-    try {
-      const rawBatchWeightG = inferRawBatchWeightFromNetOutput(
-        editingSubRecipe.outputNetWeightG,
-        editingSubRecipe.bakeLossPct,
-        editingSubRecipe.trimLossPct,
-      );
+    const trimmedName = newSubName.trim();
+    const parsedWeight = Number.parseFloat(newSubRawWeight.replace(',', '.'));
+    const parsedCost = Number.parseFloat(newSubRawCost.replace(',', '.'));
 
+    if (!trimmedName) {
+      setSubFormError('Укажите название заготовки');
+      return;
+    }
+    if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
+      setSubFormError('Укажите вес замеса больше 0 г');
+      return;
+    }
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      setSubFormError('Укажите корректную стоимость сырья');
+      return;
+    }
+
+    setSubFormError(null);
+    setIsSavingSub(true);
+
+    if (isCreatingSubRecipe) {
+      try {
+        await createSubRecipe({
+          name: trimmedName,
+          category: subCategory,
+          rawBatchWeightGrams: Math.round(parsedWeight),
+          rawBatchCostRub: roundCurrency(parsedCost),
+          bakeLossPct: displaySubBakeLoss,
+          trimLossPct: displaySubTrimLoss,
+        });
+
+        if (Platform.OS !== 'web') {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        }
+
+        setSubToast('✓ Заготовка создана и добавлена в каталог!');
+        await loadCatalog();
+        setTimeout(() => {
+          closeSubModal();
+        }, 900);
+      } catch (e) {
+        console.error('[DessertsScreen] Ошибка создания заготовки:', e);
+        setSubFormError(e instanceof Error ? e.message : 'Не удалось создать заготовку');
+      } finally {
+        setIsSavingSub(false);
+      }
+      return;
+    }
+
+    if (!editingSubRecipe) {
+      setIsSavingSub(false);
+      return;
+    }
+
+    try {
       await updateSubRecipeLossesAndCascade({
         subRecipeId: editingSubRecipe.id,
-        bakeLossPct: subBakeLoss,
-        trimLossPct: subTrimLoss,
+        name: trimmedName,
+        bakeLossPct: displaySubBakeLoss,
+        trimLossPct: displaySubTrimLoss,
         category: subCategory,
-        rawBatchWeightGrams: rawBatchWeightG,
+        rawBatchWeightGrams: Math.round(parsedWeight),
+        rawBatchCostRub: roundCurrency(parsedCost),
       });
 
       if (Platform.OS !== 'web') {
@@ -204,8 +379,7 @@ export default function DessertsScreen() {
 
       setSubToast('✓ Заготовка сохранена, связанные десерты пересчитаны!');
       setTimeout(() => {
-        setSubToast(null);
-        setEditingSubRecipe(null);
+        closeSubModal();
       }, 1200);
 
       await loadCatalog();
@@ -239,19 +413,27 @@ export default function DessertsScreen() {
     }
   };
 
-  // Расчет на лету себестоимости и выхода для редактируемой заготовки
+  // Расчет на лету себестоимости и выхода для создаваемой или редактируемой заготовки
   const subLiveCalculation = useMemo(() => {
-    if (!editingSubRecipe) return null;
-    const rawBatchWeightG = inferRawBatchWeightFromNetOutput(
-      editingSubRecipe.outputNetWeightG,
-      editingSubRecipe.bakeLossPct,
-      editingSubRecipe.trimLossPct,
-    );
-    return computeCulinaryLosses(editingSubRecipe.computedCostRub, rawBatchWeightG, {
-      bakeLossPct: subBakeLoss,
-      trimLossPct: subTrimLoss,
+    if (!isCreatingSubRecipe && !editingSubRecipe) return null;
+    const parsedWeight = Number.parseFloat(newSubRawWeight.replace(',', '.'));
+    const parsedCost = Number.parseFloat(newSubRawCost.replace(',', '.'));
+    const safeWeight = Number.isFinite(parsedWeight) && parsedWeight > 0 ? parsedWeight : 0;
+    const safeCost = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 0;
+    return computeCulinaryLosses(safeCost, safeWeight, {
+      bakeLossPct: displaySubBakeLoss,
+      trimLossPct: displaySubTrimLoss,
     });
-  }, [editingSubRecipe, subBakeLoss, subTrimLoss]);
+  }, [
+    isCreatingSubRecipe,
+    newSubRawWeight,
+    newSubRawCost,
+    editingSubRecipe,
+    displaySubBakeLoss,
+    displaySubTrimLoss,
+  ]);
+
+  const isSpongeSubCategory = subCategory === 'sponge';
 
   const headerSubtitle =
     segment === 'desserts'
@@ -273,11 +455,17 @@ export default function DessertsScreen() {
             </Text>
           </View>
           <Pressable
-            testID="add-dessert-header-btn"
-            onPress={() => router.push('/(tabs)/calculator?mode=new')}
-            className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
+            testID={segment === 'prep' ? 'add-sub-recipe-header-btn' : 'add-dessert-header-btn'}
+            onPress={() => {
+              if (segment === 'prep') {
+                handleOpenNewSubModal();
+              } else {
+                router.push('/(tabs)/calculator?mode=new');
+              }
+            }}
+            className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[#C4552D] items-center justify-center active:scale-95 shadow-sm"
             accessibilityRole="button"
-            accessibilityLabel="Добавить рецепт"
+            accessibilityLabel={segment === 'prep' ? 'Добавить заготовку' : 'Добавить рецепт'}
           >
             <Plus size={20} color="#FCFBF9" />
           </Pressable>
@@ -403,7 +591,7 @@ export default function DessertsScreen() {
                   const isPriceIncrease = delta > 0;
                   const toneBg = TONE_BG_BY_CATEGORY[d.category] ?? 'bg-[#E8CBB5]';
                   const categoryLabel = CATEGORY_LABELS[d.category] ?? 'Десерт';
-                  const isMarkedAsTemplate = isTemplate(d.id);
+                  const isMarkedAsTemplate = templateIds.includes(d.id);
 
                   return (
                     <View
@@ -486,18 +674,19 @@ export default function DessertsScreen() {
                       </Pressable>
 
                       {/* Панель действий десерта: Шаблон для заказов, Редактировать, Удалить */}
-                      <View className="flex-row items-center justify-between px-3.5 py-2 bg-[#F9F7F4] border-t border-[rgba(88,80,72,0.08)]">
+                      <View className="flex-row items-center justify-between px-3.5 py-2 bg-[#F9F7F4] border-t border-[rgba(88,80,72,0.08)] gap-2">
                         {/* Кнопка быстрого шаблона заказа */}
                         <Pressable
                           testID={`toggle-template-btn-${d.id}`}
                           onPress={() => handleToggleTemplate(d.id)}
-                          hitSlop={6}
-                          className={`flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg border active:scale-95 ${
+                          hitSlop={4}
+                          className={`min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg border active:scale-95 ${
                             isMarkedAsTemplate
                               ? 'bg-[#FEF3C7] border-[#F59E0B]/50'
                               : 'bg-white border-[rgba(88,80,72,0.15)]'
                           }`}
                           accessibilityRole="button"
+                          accessibilityState={{ selected: isMarkedAsTemplate }}
                           accessibilityLabel={
                             isMarkedAsTemplate ? 'Убрать из шаблонов заказов' : 'В шаблоны заказов'
                           }
@@ -508,11 +697,11 @@ export default function DessertsScreen() {
                             fill={isMarkedAsTemplate ? '#D97706' : 'transparent'}
                           />
                           <Text
-                            className={`text-[11px] font-semibold ${
+                            className={`text-xs font-semibold ${
                               isMarkedAsTemplate ? 'text-[#B45309]' : 'text-[#7F776E]'
                             }`}
                           >
-                            {isMarkedAsTemplate ? '★ В шаблонах' : 'В шаблоны'}
+                            {isMarkedAsTemplate ? 'В шаблонах' : 'В шаблоны'}
                           </Text>
                         </Pressable>
 
@@ -521,25 +710,25 @@ export default function DessertsScreen() {
                           <Pressable
                             testID={`edit-dessert-btn-${d.id}`}
                             onPress={() => router.push(`/(tabs)/calculator?dessertId=${d.id}`)}
-                            hitSlop={6}
-                            className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[rgba(88,80,72,0.15)] active:scale-95"
+                            hitSlop={4}
+                            className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[rgba(88,80,72,0.15)] active:scale-95"
                             accessibilityRole="button"
                             accessibilityLabel={`Редактировать ${d.name}`}
                           >
-                            <Edit3 size={13} color="#34302B" />
-                            <Text className="text-[11px] font-semibold text-[#34302B]">Правка</Text>
+                            <Edit3 size={14} color="#34302B" />
+                            <Text className="text-xs font-semibold text-[#34302B]">Правка</Text>
                           </Pressable>
 
                           {/* Кнопка удаления десерта */}
                           <Pressable
                             testID={`delete-dessert-btn-${d.id}`}
                             onPress={() => handleDeleteDessert(d.id, d.name)}
-                            hitSlop={6}
-                            className="w-8 h-8 rounded-lg bg-white border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                            hitSlop={4}
+                            className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-white border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
                             accessibilityRole="button"
                             accessibilityLabel={`Удалить ${d.name}`}
                           >
-                            <Trash2 size={13} color="#C4552D" />
+                            <Trash2 size={15} color="#C4552D" />
                           </Pressable>
                         </View>
                       </View>
@@ -548,10 +737,20 @@ export default function DessertsScreen() {
                 })
               )
             ) : subRecipesList.length === 0 ? (
-              <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center">
+              <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center gap-3">
                 <Text className="font-display font-semibold text-base text-[#34302B] text-center">
                   Заготовки не найдены
                 </Text>
+                <Pressable
+                  testID="empty-add-sub-recipe-btn"
+                  onPress={handleOpenNewSubModal}
+                  className="min-h-[48px] px-4 rounded-xl bg-[#C4552D] flex-row items-center gap-2 active:scale-95"
+                  accessibilityRole="button"
+                  accessibilityLabel="Создать новую заготовку"
+                >
+                  <Plus size={16} color="#FCFBF9" />
+                  <Text className="text-xs font-bold text-[#FCFBF9]">Создать заготовку</Text>
+                </Pressable>
               </View>
             ) : (
               subRecipesList.map((sub) => (
@@ -578,7 +777,7 @@ export default function DessertsScreen() {
                         })}
                       </Text>
                     </View>
-                    <View className="flex-row items-center gap-2 mt-2">
+                    <View className="flex-row flex-wrap items-center gap-2 mt-2">
                       <View className="px-2 py-0.5 rounded-md bg-[#EEEAE3]">
                         <Text className="text-[11px] font-medium text-[#7F776E]">
                           {SUB_CATEGORY_LABELS[sub.category as SubRecipeCategory] ?? 'Полуфабрикат'}
@@ -587,6 +786,15 @@ export default function DessertsScreen() {
                       <Text className="text-xs text-[#7F776E]">
                         {`выход ${sub.outputNetWeightG} г`}
                       </Text>
+                      {(sub.bakeLossPct > 0 || sub.trimLossPct > 0) && (
+                        <View className="px-2 py-0.5 rounded-md bg-[#FFF5EC] border border-[#E8CBB5]">
+                          <Text className="text-[11px] font-semibold text-[#C4552D]">
+                            {sub.category === 'sponge'
+                              ? `упёк ${sub.bakeLossPct}% · срезка ${sub.trimLossPct}%`
+                              : `влага ${sub.bakeLossPct}% · дежа ${sub.trimLossPct}%`}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     <Text className="text-xs text-[#7F776E] mt-1.5">
                       {`Используется в ${formatCountRu(sub.usedInDessertsCount, ['десерте', 'десертах', 'десертах'])}`}
@@ -597,10 +805,12 @@ export default function DessertsScreen() {
                     <Pressable
                       testID={`edit-sub-btn-${sub.id}`}
                       onPress={() => handleOpenSubModal(sub)}
-                      hitSlop={6}
-                      className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] active:scale-95"
+                      hitSlop={4}
+                      className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] active:scale-95"
+                      accessibilityRole="button"
+                      accessibilityLabel={`Настроить потери и выход для ${sub.name}`}
                     >
-                      <Sliders size={13} color="#C4552D" />
+                      <Sliders size={14} color="#C4552D" />
                       <Text className="text-xs font-semibold text-[#C4552D]">
                         Настроить потери и выход
                       </Text>
@@ -609,11 +819,12 @@ export default function DessertsScreen() {
                     <Pressable
                       testID={`delete-sub-btn-${sub.id}`}
                       onPress={() => handleDeleteSubRecipe(sub.id, sub.name)}
-                      hitSlop={8}
-                      className="w-8 h-8 rounded-lg items-center justify-center bg-black/5 active:scale-95"
+                      hitSlop={4}
+                      className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg items-center justify-center bg-[#34302B]/5 active:scale-95"
+                      accessibilityRole="button"
                       accessibilityLabel={`Удалить заготовку ${sub.name}`}
                     >
-                      <Trash2 size={14} color="#7F776E" />
+                      <Trash2 size={15} color="#7F776E" />
                     </Pressable>
                   </View>
                 </View>
@@ -623,14 +834,14 @@ export default function DessertsScreen() {
         )}
       </ScrollView>
 
-      {/* Модальное окно редактирования заготовки / полуфабриката */}
+      {/* Модальное окно создания / редактирования заготовки (полуфабриката) */}
       <Modal
-        visible={Boolean(editingSubRecipe)}
+        visible={Boolean(editingSubRecipe) || isCreatingSubRecipe}
         transparent
         animationType="fade"
-        onRequestClose={() => setEditingSubRecipe(null)}
+        onRequestClose={closeSubModal}
       >
-        <View className="flex-1 justify-center items-center bg-black/50 p-4">
+        <View className="flex-1 justify-center items-center bg-[#34302B]/50 p-4">
           <View
             testID="sub-recipe-edit-modal"
             className="w-full max-w-md rounded-2xl bg-[#FCFBF9] p-5 shadow-xl border border-[rgba(88,80,72,0.15)] max-h-[90%]"
@@ -642,25 +853,38 @@ export default function DessertsScreen() {
                   <Scale size={18} color="#C4552D" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-xs font-semibold text-[#C4552D] uppercase">Заготовка</Text>
+                  <Text className="text-xs font-semibold text-[#C4552D] uppercase">
+                    {isCreatingSubRecipe ? 'Новая заготовка' : 'Заготовка'}
+                  </Text>
                   <Text
                     className="text-base font-bold text-[#34302B] font-display"
                     numberOfLines={1}
                   >
-                    {editingSubRecipe?.name}
+                    {isCreatingSubRecipe ? 'Карточка полуфабриката' : editingSubRecipe?.name}
                   </Text>
                 </View>
               </View>
               <Pressable
                 testID="close-sub-modal-btn"
-                onPress={() => setEditingSubRecipe(null)}
-                hitSlop={10}
-                className="w-8 h-8 rounded-full items-center justify-center bg-black/5 active:scale-95"
+                onPress={closeSubModal}
+                hitSlop={6}
+                className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-full items-center justify-center bg-[#34302B]/5 active:scale-95"
+                accessibilityRole="button"
                 accessibilityLabel="Закрыть"
               >
                 <X size={18} color="#7F776E" />
               </Pressable>
             </View>
+
+            {/* Ошибка валидации формы */}
+            {subFormError && (
+              <View
+                testID="sub-form-error"
+                className="mt-3 p-3 rounded-xl bg-[#FFF5EC] border border-[#E8CBB5]"
+              >
+                <Text className="text-xs font-semibold text-[#9A3F1F]">{subFormError}</Text>
+              </View>
+            )}
 
             {/* Тост успешного сохранения */}
             {subToast && (
@@ -671,98 +895,277 @@ export default function DessertsScreen() {
             )}
 
             <ScrollView showsVerticalScrollIndicator={false} className="my-3">
+              {/* Поля создания и полной редактуры параметров заготовки */}
+              {(isCreatingSubRecipe || Boolean(editingSubRecipe)) && (
+                <View className="mb-4 gap-3">
+                  <View>
+                    <Text className="text-xs font-bold text-[#34302B] mb-1">
+                      Название заготовки *
+                    </Text>
+                    <TextInput
+                      testID="new-sub-name-input"
+                      value={newSubName}
+                      onChangeText={setNewSubName}
+                      placeholder="Например: Фисташковый ганаш"
+                      placeholderTextColor="#9CA3AF"
+                      className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-semibold text-[#34302B]"
+                    />
+                  </View>
+
+                  <View className="flex-row gap-3">
+                    <View className="flex-1">
+                      <Text className="text-xs font-bold text-[#34302B] mb-1">
+                        Вес замеса (г) *
+                      </Text>
+                      <TextInput
+                        testID="new-sub-weight-input"
+                        value={newSubRawWeight}
+                        onChangeText={setNewSubRawWeight}
+                        keyboardType="numeric"
+                        placeholder="500"
+                        placeholderTextColor="#9CA3AF"
+                        className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-xs font-bold text-[#34302B] mb-1">
+                        Стоимость сырья (₽) *
+                      </Text>
+                      <TextInput
+                        testID="new-sub-cost-input"
+                        value={newSubRawCost}
+                        onChangeText={setNewSubRawCost}
+                        keyboardType="numeric"
+                        placeholder="350"
+                        placeholderTextColor="#9CA3AF"
+                        className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
+                      />
+                    </View>
+                  </View>
+                </View>
+              )}
+
               {/* Категория полуфабриката */}
               <Text className="text-xs font-bold text-[#7F776E] uppercase mb-2">
                 Тип полуфабриката:
               </Text>
               <View className="flex-row flex-wrap gap-2 mb-4">
-                {(['sponge', 'cream', 'confit', 'caramel', 'syrup'] as SubRecipeCategory[]).map(
-                  (cat) => (
-                    <Pressable
-                      key={cat}
-                      onPress={() => setSubCategory(cat)}
-                      hitSlop={6}
-                      className={`px-3 py-1.5 rounded-lg border active:scale-95 ${
-                        subCategory === cat
-                          ? 'bg-[#C4552D] border-[#C4552D]'
-                          : 'bg-white border-[rgba(88,80,72,0.15)]'
+                {(
+                  [
+                    'sponge',
+                    'cream',
+                    'confit',
+                    'caramel',
+                    'crunch',
+                    'syrup',
+                    'other',
+                  ] as SubRecipeCategory[]
+                ).map((cat) => (
+                  <Pressable
+                    key={cat}
+                    testID={`sub-category-chip-${cat}`}
+                    onPress={() => handleSelectSubCategory(cat)}
+                    hitSlop={4}
+                    className={`min-h-[48px] px-3 py-2 rounded-lg border justify-center active:scale-95 ${
+                      subCategory === cat
+                        ? 'bg-[#C4552D] border-[#C4552D]'
+                        : 'bg-white border-[rgba(88,80,72,0.15)]'
+                    }`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subCategory === cat }}
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        subCategory === cat ? 'text-[#FCFBF9]' : 'text-[#34302B]'
                       }`}
                     >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          subCategory === cat ? 'text-white' : 'text-[#34302B]'
-                        }`}
-                      >
-                        {SUB_CATEGORY_LABELS[cat]}
-                      </Text>
-                    </Pressable>
-                  ),
-                )}
+                      {SUB_CATEGORY_LABELS[cat]}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
 
-              {/* Настройка упёка при выпечке (Bake Loss) */}
+              {/* Настройка влагопотерь: упёк бисквита или испарение влаги крема/начинки */}
               <View className="p-3.5 rounded-xl bg-white border border-[rgba(88,80,72,0.12)] mb-3">
-                <View className="flex-row items-center justify-between mb-2">
-                  <Text className="text-xs font-bold text-[#34302B]">Упёк при выпечке</Text>
-                  <Text className="text-sm font-bold text-[#C4552D]">{subBakeLoss}%</Text>
+                <View className="flex-row items-center justify-between mb-1.5">
+                  <Text className="text-xs font-bold text-[#34302B] flex-1 mr-2">
+                    {isSpongeSubCategory ? 'Упёк при выпечке' : 'Испарение влаги (уварка / нагрев)'}
+                  </Text>
+                  <Text className="text-sm font-bold text-[#C4552D]">{displaySubBakeLoss}%</Text>
                 </View>
                 <Text className="text-[11px] text-[#7F776E] mb-2.5">
-                  Потеря массы при термообработке в печи (испарение влаги)
+                  {isSpongeSubCategory
+                    ? 'Потеря массы бисквита при термообработке в печи (испарение влаги)'
+                    : 'Потеря влаги при варке крема, конфи, карамели или прогреве начинки'}
                 </Text>
                 <View className="flex-row items-center gap-2">
                   <Pressable
                     testID="bake-loss-dec-btn"
-                    onPress={() => setSubBakeLoss((prev) => Math.max(0, prev - 1))}
-                    hitSlop={8}
-                    className="w-10 h-10 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    onPress={() => {
+                      const next = Math.max(0, subBakeLoss - 1);
+                      setDisplaySubBakeLoss(next);
+                      setSubBakeLoss(next);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    hitSlop={4}
+                    className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Уменьшить упёк на 1 процент'
+                        : 'Уменьшить испарение влаги на 1 процент'
+                    }
                   >
                     <Minus size={16} color="#34302B" />
                   </Pressable>
-                  <View className="flex-1 items-center justify-center py-2 bg-[#FAF7F2] rounded-lg">
-                    <Text className="text-sm font-bold text-[#34302B]">{subBakeLoss}%</Text>
+                  <View className="flex-1 min-h-[48px] items-center justify-center py-2 bg-[#FAF7F2] rounded-lg">
+                    <Text className="text-sm font-bold text-[#34302B]">{displaySubBakeLoss}%</Text>
                   </View>
                   <Pressable
                     testID="bake-loss-inc-btn"
-                    onPress={() => setSubBakeLoss((prev) => Math.min(30, prev + 1))}
-                    hitSlop={8}
-                    className="w-10 h-10 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    onPress={() => {
+                      const next = Math.min(30, subBakeLoss + 1);
+                      setDisplaySubBakeLoss(next);
+                      setSubBakeLoss(next);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    hitSlop={4}
+                    className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Увеличить упёк на 1 процент'
+                        : 'Увеличить испарение влаги на 1 процент'
+                    }
                   >
                     <Plus size={16} color="#34302B" />
                   </Pressable>
                 </View>
+                <View className="min-h-[48px] justify-center mt-1">
+                  <Slider
+                    testID="sub-moisture-loss-slider"
+                    minimumValue={0}
+                    maximumValue={30}
+                    step={1}
+                    value={subBakeLoss}
+                    onValueChange={(val) => {
+                      setDisplaySubBakeLoss(Math.round(val));
+                    }}
+                    onSlidingComplete={(val) => {
+                      const rounded = Math.round(val);
+                      setDisplaySubBakeLoss(rounded);
+                      setSubBakeLoss(rounded);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    minimumTrackTintColor="#C4552D"
+                    maximumTrackTintColor="rgba(88,80,72,0.15)"
+                    thumbTintColor="#C4552D"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Слайдер упёка заготовки'
+                        : 'Слайдер испарения влаги заготовки'
+                    }
+                    accessibilityRole="adjustable"
+                  />
+                </View>
               </View>
 
-              {/* Настройка технологической срезки и усадки (Trim Loss) */}
+              {/* Настройка технологической срезки / остатков на стенках дежи и инвентаре */}
               <View className="p-3.5 rounded-xl bg-white border border-[rgba(88,80,72,0.12)] mb-3">
-                <View className="flex-row items-center justify-between mb-2">
-                  <Text className="text-xs font-bold text-[#34302B]">
-                    Технологическая срезка / усадка
+                <View className="flex-row items-center justify-between mb-1.5">
+                  <Text className="text-xs font-bold text-[#34302B] flex-1 mr-2">
+                    {isSpongeSubCategory
+                      ? 'Технологическая срезка / выравнивание'
+                      : 'Усадка и остатки на посуде'}
                   </Text>
-                  <Text className="text-sm font-bold text-[#C4552D]">{subTrimLoss}%</Text>
+                  <Text className="text-sm font-bold text-[#C4552D]">{displaySubTrimLoss}%</Text>
                 </View>
                 <Text className="text-[11px] text-[#7F776E] mb-2.5">
-                  Выравнивание верхушки бисквита или остатки крема на венчиках и стенках дежи
+                  {isSpongeSubCategory
+                    ? 'Выравнивание верхушки бисквита и подпечённых боков при сборке'
+                    : 'Остатки крема и начинки на стенках дежи, венчиках, сите и в мешке'}
                 </Text>
                 <View className="flex-row items-center gap-2">
                   <Pressable
                     testID="trim-loss-dec-btn"
-                    onPress={() => setSubTrimLoss((prev) => Math.max(0, prev - 1))}
-                    hitSlop={8}
-                    className="w-10 h-10 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    onPress={() => {
+                      const next = Math.max(0, subTrimLoss - 1);
+                      setDisplaySubTrimLoss(next);
+                      setSubTrimLoss(next);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    hitSlop={4}
+                    className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Уменьшить срезку на 1 процент'
+                        : 'Уменьшить усадку на 1 процент'
+                    }
                   >
                     <Minus size={16} color="#34302B" />
                   </Pressable>
-                  <View className="flex-1 items-center justify-center py-2 bg-[#FAF7F2] rounded-lg">
-                    <Text className="text-sm font-bold text-[#34302B]">{subTrimLoss}%</Text>
+                  <View className="flex-1 min-h-[48px] items-center justify-center py-2 bg-[#FAF7F2] rounded-lg">
+                    <Text className="text-sm font-bold text-[#34302B]">{displaySubTrimLoss}%</Text>
                   </View>
                   <Pressable
                     testID="trim-loss-inc-btn"
-                    onPress={() => setSubTrimLoss((prev) => Math.min(30, prev + 1))}
-                    hitSlop={8}
-                    className="w-10 h-10 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    onPress={() => {
+                      const next = Math.min(30, subTrimLoss + 1);
+                      setDisplaySubTrimLoss(next);
+                      setSubTrimLoss(next);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    hitSlop={4}
+                    className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Увеличить срезку на 1 процент'
+                        : 'Увеличить усадку на 1 процент'
+                    }
                   >
                     <Plus size={16} color="#34302B" />
                   </Pressable>
+                </View>
+                <View className="min-h-[48px] justify-center mt-1">
+                  <Slider
+                    testID="sub-trim-loss-slider"
+                    minimumValue={0}
+                    maximumValue={30}
+                    step={1}
+                    value={subTrimLoss}
+                    onValueChange={(val) => {
+                      setDisplaySubTrimLoss(Math.round(val));
+                    }}
+                    onSlidingComplete={(val) => {
+                      const rounded = Math.round(val);
+                      setDisplaySubTrimLoss(rounded);
+                      setSubTrimLoss(rounded);
+                      if (Platform.OS !== 'web') {
+                        Haptics.selectionAsync().catch(() => {});
+                      }
+                    }}
+                    minimumTrackTintColor="#526D4E"
+                    maximumTrackTintColor="rgba(88,80,72,0.15)"
+                    thumbTintColor="#526D4E"
+                    accessibilityLabel={
+                      isSpongeSubCategory
+                        ? 'Слайдер срезки заготовки'
+                        : 'Слайдер усадки и остатков на посуде'
+                    }
+                    accessibilityRole="adjustable"
+                  />
                 </View>
               </View>
 
@@ -802,16 +1205,26 @@ export default function DessertsScreen() {
                 testID="save-sub-recipe-btn"
                 onPress={handleSaveSubRecipe}
                 disabled={isSavingSub}
-                className="w-full min-h-[48px] rounded-xl bg-[#4E8657] items-center justify-center active:scale-[0.98]"
+                className="w-full min-h-[56px] rounded-xl bg-[#4E8657] items-center justify-center active:scale-[0.98]"
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isCreatingSubRecipe ? 'Создать заготовку' : 'Сохранить и пересчитать десерты'
+                }
               >
-                <Text className="text-white font-bold text-sm">
-                  {isSavingSub ? 'Сохранение...' : 'Сохранить и пересчитать десерты'}
+                <Text className="text-[#FCFBF9] font-bold text-sm">
+                  {isSavingSub
+                    ? 'Сохранение...'
+                    : isCreatingSubRecipe
+                      ? 'Создать заготовку'
+                      : 'Сохранить и пересчитать десерты'}
                 </Text>
               </Pressable>
 
               <Pressable
-                onPress={() => setEditingSubRecipe(null)}
-                className="w-full min-h-[44px] rounded-xl items-center justify-center active:scale-95"
+                onPress={closeSubModal}
+                className="w-full min-h-[48px] rounded-xl items-center justify-center active:scale-95"
+                accessibilityRole="button"
+                accessibilityLabel="Отмена"
               >
                 <Text className="text-xs font-medium text-[#7F776E]">Отмена</Text>
               </Pressable>

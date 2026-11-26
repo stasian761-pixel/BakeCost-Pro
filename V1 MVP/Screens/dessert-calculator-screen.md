@@ -86,17 +86,26 @@ All nuanced culinary realities (10% oven sponge shrinkage, 12% dome trimming, 28
 ## 3. Detailed Component Specifications and Interactive Controls
 
 ### 3.1. Formulation & Culinary Loss Block (VF-04)
-* When adding a sponge, the system automatically inflates raw batter mass by $K_{\text{shrink}} = 1.10$ and $K_{\text{trim}} = 1.12$. The pastry chef sees true net yield and honest per-gram ingredient costing.
+* **Separated Contours (Zero Double-Counting):**
+  * **Calculator Contour (`Кулинарные потери выпечки`):** Adjusts sponge oven shrinkage and dome trimming (`Бисквит +10% / +12%` or neutral `Без выпечки 0% / 0%`). Updates sponge layer cost from its raw batch (or applies once to manual raw ingredient cost scaled by actual `baseWeightKg * 1000` g) and persists locally per dessert in SQLite (`usage_events`, `dessert-losses-storage.ts`) so oven/ingredient changes on one dessert never break sibling recipes.
+  * **Sub-Recipe Layers (`Заготовки в составе`):** Creams, confits, and fillings display their moisture evaporation and bowl shrinkage already computed in their sub-recipe card, with a 1-tap `48×48 dp` `Слой` button (`/(tabs)/desserts?segment=prep&editSubRecipeId=...`) to adjust and cascade sub-recipe parameters at any time.
 
 ### 3.2. Packaging Bundle Section (VF-05)
 * Packaging bundle checkbox is enabled **by default** (280 ₽). This prevents the primary newcomer mistake of supplying cake boards and carrier boxes to customers without charge.
 
-### 3.3. Margin Slider & Profit Simulator (VF-06)
-* Smooth interactive slider spanning 20% to 70% powered by [`@react-native-community/slider`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) with tactile haptic clicks (`expo-haptics`) at every 5% interval.
-* Real-time calculation of client retail price and net personal income after deducting raw materials, packaging, and NPD tax (4%).
+### 3.3. Margin Slider, Dynamic Tax Display & Profit Simulator (VF-06)
+* Smooth interactive slider spanning 20% to 80% powered by [`@react-native-community/slider`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) with tactile haptic clicks (`expo-haptics`) at every 5% interval.
+* Real-time calculation of client retail price and net personal income after deducting raw materials, packaging, and tax.
+* **Dynamic Settings Binding:** The tax mode selector and calculations dynamically bind to the baker's configured tax rate in `useBakerySettingsStore` (supporting 22% VAT, 15% USN, 6%, 4%, or 0%). Fast chips dynamically display the user's primary rate (e.g. `Ставка 22%`), alternate rate (`Юрлица 6%` or `Физлица 4%`), and `Без налога`.
+* In the cost breakdown card, direct expenses above the divider (`Сырье + Упаковка + Декор/накладные + Работа`) strictly equal `Себестоимость`, while the tax line is explicitly shown below `Цена продажи` as **«В том числе налог НПД (XX%): ... ₽»**, preventing confusion between base cost and revenue tax. Clamping limits in repository and dashboard metrics allow tax rates up to 80%.
 
-### 3.4. Bottom Sticky Action Triggers & Entry Modes
-* **New Dessert Mode (`?mode=new`):** Navigating from Dashboard quick action `+ Десерт` opens an empty **«Новый десерт»** creation card rather than pre-loading a default Snickers stub, enabling clean recipe creation from scratch.
+### 3.4. Handcrafted Weight Buffer Selector (VF-07)
+* Unified preset chips (`±10 г (Пирожные)`, `±50 г (Бенто)`, `±100 г (Мини-торт)`, `±150 г (Стандарт)`, `±200 г (Ярусный)`) with `min-h-[48px]` touch targets and smart defaults per dessert category (`10 g` for cupcakes/pastries, `50 g` for bento, `150 g` for cakes).
+* The chosen `weightBufferG` is persisted with the dessert and forwarded directly to [Screen 5.2 (Quote Generator)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md). Target weights (such as `0.45 кг` or `0.5 кг`) are displayed with dynamic precision without rounding distortion, matching exact artisan scales tolerances (`0.35–0.55 кг`) alongside the $+5\%$ raw material safety cushion (`0.473 кг`).
+
+### 3.5. Bottom Sticky Action Triggers & Entry Modes
+* **New Dessert Mode (`?mode=new`):** Navigating from Dashboard quick action `+ Десерт` or Desserts tab `+` opens an empty **«Новый десерт»** creation card rather than pre-loading a default Snickers stub, enabling clean recipe creation from scratch.
+* **Sub-Recipe Return Loop (`Слой`):** When editing a sub-recipe layer in the dessert formulation via «Слой», the route passes `returnDessertId`, `returnTab: 'calculator'`, and a dynamic timestamp `openToken: String(Date.now())`. This guarantees repeated layer editing reliably re-opens the sub-recipe modal every time. Upon saving or closing the modal, the system automatically redirects back to the calculator and re-hydrates the edited dessert draft.
 * **Catalog & Pan Scaler Params (`?dessertId=...&scaledDiameter=...&scaledRatio=...`):** Opening from catalog or [Screen 5.1 (Pan Scaler)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md) loads the selected SQLite recipe (`getDessertScalingBundle`) and applies scaled diameter/ratios directly.
-* **`[ 💬 СМЕТА В MAX С QR ]` (56 dp Height):** Instantly transfers all computed order parameters (cake title, weight $\pm 150$ g, retail price, 50% deposit) into [Screen 5.2 (Quote Generator)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md).
-* **`[ 📐 ПЕРЕСЧИТАТЬ ФОРМУ ]`:** Opens the utility modal [Screen 5.1 (Pan Scaler)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md) for proportional diameter scaling.
+* **`[ Смета клиенту ]` (56 dp Height):** Transfers all computed order parameters (cake title, weight, selected `weightBufferG`, diameter, retail price, 50% deposit) into [Screen 5.2 (Quote Generator)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md).
+* **`[ Пересчет формы ]`:** Opens the utility modal [Screen 5.1 (Pan Scaler)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pan-scaler-screen.md) for proportional diameter scaling.

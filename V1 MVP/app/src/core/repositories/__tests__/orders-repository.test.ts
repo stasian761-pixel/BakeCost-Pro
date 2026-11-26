@@ -41,6 +41,7 @@ describe('OrdersRepository (VF-003 Order Price Protection Guard)', () => {
     expect(beforeOrders).toHaveLength(3);
     expect(beforeOrders[0].order.orderNumber).toBe('#1041');
     expect(beforeOrders[0].inflationImpact.inflationDeltaRub).toBe(0);
+    expect(beforeOrders[0].dessertWeightBufferG).toBeGreaterThan(0);
 
     // Подорожание творожного сыра Cremette с 480 до 640 ₽
     await updateIngredientPriceAndCascade(db, 'ing_cremette_800', 640);

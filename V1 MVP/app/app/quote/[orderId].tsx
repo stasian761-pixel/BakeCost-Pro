@@ -1,7 +1,4 @@
-import {
-  type DessertRecord,
-  getCatalogDesserts,
-} from '@/core/repositories/desserts-repository';
+import { type DessertRecord, getCatalogDesserts } from '@/core/repositories/desserts-repository';
 import {
   type OrderWithInflationView,
   getOrdersWithInflation,
@@ -11,7 +8,10 @@ import {
   getOrderDepositQrPayload,
 } from '@/core/services/payment-settings-service';
 import { exportQuoteImageAndShare } from '@/core/services/quote-renderer';
-import { computeWeightToleranceSummary } from '@/core/services/weight-buffer';
+import {
+  DEFAULT_WEIGHT_TOLERANCE_GRAMS,
+  computeWeightToleranceSummary,
+} from '@/core/services/weight-buffer';
 import { selectBakeryName, useBakerySettingsStore } from '@/core/store/settings-store';
 import { KitchenButton, KitchenCard, KitchenScreen, QuoteCardView } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
@@ -86,7 +86,19 @@ export function copyTextSafely(text: string): boolean {
 }
 
 export default function QuoteScreen() {
-  const { orderId } = useLocalSearchParams<{ orderId: string }>();
+  const params = useLocalSearchParams<{
+    orderId: string;
+    weightBufferG?: string;
+    baseWeightKg?: string;
+    diameterCm?: string;
+    agreedPrice?: string;
+    dessertTitle?: string;
+  }>();
+  const orderId = params.orderId;
+  const parsedParamPrice = params.agreedPrice ? Number(params.agreedPrice) : Number.NaN;
+  const parsedParamWeightKg = params.baseWeightKg ? Number(params.baseWeightKg) : Number.NaN;
+  const parsedParamBufferG = params.weightBufferG ? Number(params.weightBufferG) : Number.NaN;
+  const parsedParamDiameterCm = params.diameterCm ? Number(params.diameterCm) : Number.NaN;
   const router = useRouter();
   const [matchedOrder, setMatchedOrder] = useState<OrderWithInflationView | null>(null);
   const [matchedDessert, setMatchedDessert] = useState<DessertRecord | null>(null);
@@ -150,8 +162,10 @@ export default function QuoteScreen() {
           }
         } catch {}
 
+        const fallbackPrice =
+          Number.isFinite(parsedParamPrice) && parsedParamPrice > 0 ? parsedParamPrice : 3950;
         const qr = await getOrderDepositQrPayload({
-          totalOrderPriceRub: 3950,
+          totalOrderPriceRub: fallbackPrice,
           orderNumber: orderId || 'ORD-042',
         });
         if (isMounted) setDepositQrData(qr);
@@ -160,27 +174,45 @@ export default function QuoteScreen() {
     return () => {
       isMounted = false;
     };
-  }, [orderId]);
+  }, [orderId, parsedParamPrice]);
 
-  const orderNum = matchedOrder?.order.orderNumber || (matchedDessert ? 'СМЕТА' : orderId) || 'ORD-042';
+  const orderNum =
+    matchedOrder?.order.orderNumber || (matchedDessert ? 'СМЕТА' : orderId) || 'ORD-042';
   const clientName = matchedOrder?.order.clientName || 'Клиент';
+  const targetWeightKg =
+    matchedOrder?.order.cakeWeightKg ??
+    matchedDessert?.baseWeightKg ??
+    (Number.isFinite(parsedParamWeightKg) && parsedParamWeightKg > 0 ? parsedParamWeightKg : 2.0);
   const dessertTitle =
     matchedOrder?.dessertName ??
-    (matchedDessert ? `${matchedDessert.name} (${matchedDessert.baseWeightKg} кг)` : 'Торт «Малиновый шифон»');
+    (matchedDessert
+      ? `${matchedDessert.name} (${matchedDessert.baseWeightKg} кг)`
+      : params.dessertTitle
+        ? `${params.dessertTitle} (${targetWeightKg} кг)`
+        : 'Торт «Малиновый шифон»');
   const agreedPrice =
     matchedOrder?.order.agreedPriceRub ??
-    (matchedDessert ? matchedDessert.recommendedSellingPriceRub : 3950);
-  const depositRequired =
-    matchedOrder?.order.depositRequiredRub ?? Math.round(agreedPrice * 0.5);
-  const balanceDue = matchedOrder?.balanceDueRub ?? (agreedPrice - depositRequired);
-  const targetWeightKg =
-    matchedOrder?.order.cakeWeightKg ?? (matchedDessert ? matchedDessert.baseWeightKg : 2.0);
+    matchedDessert?.recommendedSellingPriceRub ??
+    (Number.isFinite(parsedParamPrice) && parsedParamPrice > 0 ? parsedParamPrice : 3950);
+  const depositRequired = matchedOrder?.order.depositRequiredRub ?? Math.round(agreedPrice * 0.5);
+  const balanceDue = matchedOrder?.balanceDueRub ?? agreedPrice - depositRequired;
+  const effectiveWeightBufferG =
+    Number.isFinite(parsedParamBufferG) && parsedParamBufferG >= 0
+      ? parsedParamBufferG
+      : (matchedOrder?.dessertWeightBufferG ??
+        matchedDessert?.weightBufferG ??
+        DEFAULT_WEIGHT_TOLERANCE_GRAMS);
+  const effectiveDiameterCm =
+    matchedDessert?.baseDiameterCm ??
+    (Number.isFinite(parsedParamDiameterCm) && parsedParamDiameterCm > 0
+      ? parsedParamDiameterCm
+      : 18);
 
   const depositPct = Math.round((depositRequired / (agreedPrice || 1)) * 100);
 
   const toleranceSummary = useMemo(
-    () => computeWeightToleranceSummary(targetWeightKg, 150),
-    [targetWeightKg],
+    () => computeWeightToleranceSummary(targetWeightKg, effectiveWeightBufferG),
+    [targetWeightKg, effectiveWeightBufferG],
   );
 
   const dueDateFormatted = useMemo(() => {
@@ -356,8 +388,8 @@ export default function QuoteScreen() {
           dessertTitle={dessertTitle}
           photoUri={null}
           baseWeightKg={targetWeightKg}
-          weightBufferG={150}
-          diameterCm={18}
+          weightBufferG={effectiveWeightBufferG}
+          diameterCm={effectiveDiameterCm}
           flavorDescription={
             matchedOrder?.order.decorNotes ||
             matchedDessert?.flavorDescription ||
@@ -525,8 +557,8 @@ export default function QuoteScreen() {
                   dessertTitle={dessertTitle}
                   photoUri={null}
                   baseWeightKg={targetWeightKg}
-                  weightBufferG={150}
-                  diameterCm={18}
+                  weightBufferG={effectiveWeightBufferG}
+                  diameterCm={effectiveDiameterCm}
                   flavorDescription={
                     matchedOrder?.order.decorNotes ||
                     matchedDessert?.flavorDescription ||
@@ -721,8 +753,8 @@ export default function QuoteScreen() {
                   dessertTitle={dessertTitle}
                   photoUri={null}
                   baseWeightKg={targetWeightKg}
-                  weightBufferG={150}
-                  diameterCm={18}
+                  weightBufferG={effectiveWeightBufferG}
+                  diameterCm={effectiveDiameterCm}
                   flavorDescription={
                     matchedOrder?.order.decorNotes ||
                     matchedDessert?.flavorDescription ||
@@ -890,9 +922,7 @@ export default function QuoteScreen() {
                 </View>
                 <View className="flex-1 mr-2">
                   <Text className="text-sm font-bold text-[#34302B]">SMS / Сообщения</Text>
-                  <Text className="text-[11px] text-[#7F776E]">
-                    Открыть штатное приложение SMS
-                  </Text>
+                  <Text className="text-[11px] text-[#7F776E]">Открыть штатное приложение SMS</Text>
                 </View>
                 <ExternalLink size={14} color="#7F776E" />
               </Pressable>
@@ -912,7 +942,9 @@ export default function QuoteScreen() {
                     <Download size={18} color="#FFFFFF" />
                   </View>
                   <View className="flex-1 mr-2">
-                    <Text className="text-sm font-bold text-[#2A5932]">Скачать PNG (1080×1350)</Text>
+                    <Text className="text-sm font-bold text-[#2A5932]">
+                      Скачать PNG (1080×1350)
+                    </Text>
                     <Text className="text-[11px] text-[#35633D]">
                       Файл сформирован для фото-галереи
                     </Text>

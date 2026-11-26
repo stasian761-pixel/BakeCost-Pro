@@ -1,15 +1,51 @@
 import CalculatorScreen from '@/../app/(tabs)/calculator';
 import * as dessertsRepo from '@/core/repositories/desserts-repository';
+import { useBakerySettingsStore } from '@/core/store/settings-store';
 import { NBSP } from '@/utils/currency';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+function extractAllText(node: ReactTestRenderer.ReactTestInstance): string[] {
+  const texts: string[] = [];
+  for (const child of node.children) {
+    if (typeof child === 'string' || typeof child === 'number') {
+      texts.push(String(child));
+    } else if (child && typeof child === 'object') {
+      texts.push(...extractAllText(child));
+    }
+  }
+  return texts;
+}
+
 describe('CalculatorScreen (Экран калькулятора десерта, Этап 3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useLocalSearchParams).mockReturnValue({});
+    useBakerySettingsStore.setState({
+      settings: {
+        id: 'default',
+        userId: 'local_user',
+        bakeryName: 'Моя Кондитерская',
+        chefName: 'Анна Воронцова',
+        laborHourlyRateRub: 450.0,
+        defaultTaxRatePercent: 4.0,
+        defaultPackagingCostRub: 280.0,
+        defaultMarginPercent: 50.0,
+        kitchenOverheadPercent: 5.0,
+        sbpPhone: null,
+        sbpBankName: null,
+        sbpRecipientName: null,
+        bankAccount: null,
+        bankBic: null,
+        sbpPaymentUrl: null,
+        currency: 'RUB',
+        enableKeepAwake: true,
+        createdAt: '2026-11-26T10:00:00.000Z',
+        updatedAt: '2026-11-26T10:00:00.000Z',
+      },
+    });
   });
   it('рендерит заголовок и карточку десерта', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
@@ -257,11 +293,11 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
         dessertId: 'seed_dessert_velvet_cloud',
         name: 'Шоколадный шифон с малиной',
         targetMarginPercent: 45,
-        subRecipeLossUpdate: expect.objectContaining({
-          subRecipeId: 'seed_sub_sponge_choc',
+        bakingLosses: expect.objectContaining({
           bakeLossPct: 10,
           trimLossPct: 12,
         }),
+        subRecipeLossUpdate: null,
       }),
     );
 
@@ -387,18 +423,39 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
       renderer = ReactTestRenderer.create(<CalculatorScreen />);
     });
 
+    const chip10 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-10');
+    const chip50 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-50');
     const chip100 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-100');
     const chip150 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-150');
     const chip200 = renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-200');
 
+    expect(chip10).toBeDefined();
+    expect(chip50).toBeDefined();
     expect(chip100).toBeDefined();
     expect(chip150).toBeDefined();
     expect(chip200).toBeDefined();
+    expect(chip10.props.className).toContain('min-h-[48px]');
+    expect(chip200.props.className).toContain('min-h-[48px]');
 
-    // Переключаем на допуск 200 г
+    // Переключаем на допуск 200 г (Ярусный)
     await act(async () => {
       chip200.props.onPress();
     });
+
+    // Нажимаем "Смета клиенту" и проверяем сквозную передачу буфера 200 г
+    const quoteBtn = renderer.root.find((node) => node.props.testID === 'sticky-footer-quote-btn');
+    await act(async () => {
+      quoteBtn.props.onPress();
+    });
+    expect(useRouter().push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pathname: '/quote/[orderId]',
+        params: expect.objectContaining({
+          orderId: 'dessert-saved-des-id',
+          weightBufferG: '200',
+        }),
+      }),
+    );
 
     // Нажимаем сохранить
     const saveBtn = renderer.root.find((node) => node.props.testID === 'sticky-footer-save-btn');
@@ -409,6 +466,19 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
     expect(saveSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         weightBufferG: 200,
+      }),
+    );
+
+    // Переключаем на допуск 10 г (Пирожные/капкейки) и проверяем сохранение 10 г
+    await act(async () => {
+      renderer.root.find((node) => node.props.testID === 'weight-buffer-chip-10').props.onPress();
+    });
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+    expect(saveSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        weightBufferG: 10,
       }),
     );
   });
@@ -539,5 +609,302 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
       .findAll((node) => typeof node.props.children === 'string')
       .map((n) => n.props.children as string);
     expect(savedTexts).toContain('Новый десерт добавлен в каталог!');
+  });
+
+  it('при создании нового десерта с 0 сырья корректно учитывает НПД 4% в цене продажи и отображает «В том числе налог НПД»', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ mode: 'new' });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    const taxRow = root.findByProps({ testID: 'npd-tax-included-row' });
+    const taxRowTexts = taxRow
+      .findAll((node) => (node.type as unknown as string) === 'Text')
+      .map((t) =>
+        Array.isArray(t.props.children) ? t.props.children.join('') : String(t.props.children),
+      )
+      .join(' ');
+
+    expect(taxRowTexts).toContain(`В${NBSP}том числе налог НПД (4%):`);
+    // При дефолтной ставке 450 ₽/ч * 2.5 ч = 1125 + 280 = 1405 ₽ -> цена 3100 ₽, налог 4% = 124 ₽
+    expect(taxRowTexts).toContain(`124.00${NBSP}₽`);
+
+    const allTexts = root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(allTexts).toContain(`1${NBSP}405.00${NBSP}₽`);
+    expect(allTexts).toContain(`3${NBSP}100.00${NBSP}₽`);
+  });
+
+  it('разделяет контуры (бисквит в калькуляторе, крем/начинка в заготовке), исключает наслоение и сохраняет локальные потери', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ dessertId: 'dessert-multi-layer' });
+
+    const mockDessert = {
+      id: 'dessert-multi-layer',
+      userId: 'local_user',
+      name: 'Торт Малина-Пломбир',
+      category: 'cake' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 18,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 2.0,
+      weightBufferG: 150,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 0,
+      laborHours: 3.0,
+      laborCostRub: 1350,
+      overheadCostRub: 0,
+      targetMarginPercent: 50,
+      taxRatePercent: 4,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 2630,
+      recommendedSellingPriceRub: 5750,
+      sellingPricePerKgRub: 2875,
+      netProfitRub: 2890,
+      pocketIncomeRub: 4240,
+      photoUri: null,
+      flavorDescription: null,
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-11-25T10:00:00.000Z',
+      updatedAt: '2026-11-25T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const spongeSub = {
+      id: 'sub_sponge_1',
+      userId: 'local_user',
+      name: 'Ванильный бисквит',
+      category: 'sponge' as const,
+      bakeLossPct: 10,
+      trimLossPct: 12,
+      outputNetWeightG: 792,
+      computedCostRub: 396, // 50 ₽/100 г
+      costPer100gRub: 50,
+      isArchived: false,
+      createdAt: '2026-11-25T10:00:00.000Z',
+      updatedAt: '2026-11-25T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const creamSub = {
+      id: 'sub_cream_1',
+      userId: 'local_user',
+      name: 'Заварной крем (уварка 9% / дежа 14%)',
+      category: 'cream' as const,
+      bakeLossPct: 9,
+      trimLossPct: 14,
+      outputNetWeightG: 783,
+      computedCostRub: 500, // 63.86 ₽/100 г
+      costPer100gRub: 63.86,
+      isArchived: false,
+      createdAt: '2026-11-25T10:00:00.000Z',
+      updatedAt: '2026-11-25T10:00:00.000Z',
+      deletedAt: null,
+    };
+
+    vi.spyOn(dessertsRepo, 'getDessertDetailsById').mockResolvedValue({
+      dessert: mockDessert,
+      components: [
+        {
+          id: 'comp_sponge',
+          componentType: 'sub_recipe',
+          subRecipeId: 'sub_sponge_1',
+          ingredientId: null,
+          title: spongeSub.name,
+          quantityGOrUnits: 800,
+          unitLabel: 'г',
+          computedCostRub: 400,
+          layerOrder: 1,
+        },
+        {
+          id: 'comp_cream',
+          componentType: 'sub_recipe',
+          subRecipeId: 'sub_cream_1',
+          ingredientId: null,
+          title: creamSub.name,
+          quantityGOrUnits: 600,
+          unitLabel: 'г',
+          computedCostRub: 383.16,
+          layerOrder: 2,
+        },
+      ],
+      rawIngredientsCostRub: 783.16,
+      primarySubRecipe: spongeSub,
+      linkedSubRecipes: [spongeSub, creamSub],
+      dessertBakingLosses: { bakeLossPct: 15, trimLossPct: 15 },
+    });
+
+    const saveSpy = vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockResolvedValue(mockDessert);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    const allTexts = extractAllText(root);
+    const joinedTexts = allTexts.join('');
+
+    // Восстановлены сохранённые локально потери десерта (15% / 15%) и показана заготовка крема с влагой 9% / дежой 14%
+    expect(joinedTexts).toContain('Заготовки в составе (2):');
+    expect(joinedTexts).toContain('влага 9% · дежа 14%');
+    expect(joinedTexts).toContain(
+      'Потери влаги для кремов и начинок настраиваются в карточке заготовки',
+    );
+
+    // Сумма сырья = бисквит пересчитан с 15/15 от сырого замеса 396₽/1000г (54.85 * 8 = 438.80) + крем БЕЗ наслоения (383.16) = 821.96 ₽
+    expect(allTexts).toContain(`821.96${NBSP}₽`);
+
+    // Нажатие на настройку слоя крема ведёт напрямую к карточке заготовки во вкладке Заготовки
+    const editCreamBtn = root.findByProps({ testID: 'edit-layer-subrecipe-sub_cream_1' });
+    expect(editCreamBtn.props.className).toContain('min-h-[48px]');
+    await act(async () => {
+      editCreamBtn.props.onPress();
+    });
+    expect(useRouter().push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/desserts',
+      params: expect.objectContaining({
+        segment: 'prep',
+        editSubRecipeId: 'sub_cream_1',
+        returnDessertId: 'dessert-multi-layer',
+        returnTab: 'calculator',
+      }),
+    });
+
+    // Сохранение передаёт bakingLosses локально и не мутирует общую заготовку
+    await act(async () => {
+      root.findByProps({ testID: 'sticky-footer-save-btn' }).props.onPress();
+    });
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bakingLosses: { bakeLossPct: 15, trimLossPct: 15 },
+        subRecipeLossUpdate: null,
+      }),
+    );
+  });
+
+  it('в новом десерте без заготовок применяет потери выпечки к ручному сырью и весу изделия без заглушки 700 г', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({ mode: 'new' });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    await act(async () => {
+      root.findByProps({ testID: 'calculator-weight-input' }).props.onChangeText('2.0');
+      root.findByProps({ testID: 'calculator-raw-cost-input' }).props.onChangeText('650');
+    });
+
+    // Включаем пресет Бисквит (+10% / +12%): 650 * 1.2626 = 820.69 ₽ и выход от 2000 г (не 700 г)
+    await act(async () => {
+      root.findByProps({ testID: 'loss-preset-sponge' }).props.onPress();
+    });
+
+    const allTexts = extractAllText(root);
+    expect(allTexts).toContain(`820.69${NBSP}₽`);
+    expect(allTexts.join('')).toContain(`1584${NBSP}г из 2000${NBSP}г`);
+  });
+
+  it('динамически привязывает налог к ставке из настроек кондитера (22% НДС) и сохраняет его в десерт', async () => {
+    useBakerySettingsStore.setState({
+      settings: {
+        id: 'settings_vat',
+        userId: 'local_user',
+        bakeryName: 'Пекарня НДС',
+        chefName: 'Шеф',
+        laborHourlyRateRub: 400.0,
+        defaultTaxRatePercent: 22.0, // 22% НДС
+        defaultPackagingCostRub: 280.0,
+        defaultMarginPercent: 45.0,
+        kitchenOverheadPercent: 5.0,
+        sbpPhone: '+79991234567',
+        sbpBankName: 'Т-Банк',
+        sbpRecipientName: 'Шеф И.',
+        bankAccount: null,
+        bankBic: null,
+        sbpPaymentUrl: null,
+        currency: 'RUB',
+        enableKeepAwake: true,
+        createdAt: '2026-11-26T10:00:00.000Z',
+        updatedAt: '2026-11-26T10:00:00.000Z',
+      },
+    });
+
+    vi.mocked(useLocalSearchParams).mockReturnValue({ mode: 'new' });
+
+    const saveSpy = vi.spyOn(dessertsRepo, 'saveDessertCalculation').mockResolvedValue({
+      id: 'dessert_vat_1',
+      userId: 'local_user',
+      name: 'Бенто с НДС 22%',
+      category: 'bento' as const,
+      shapeType: 'round' as const,
+      baseDiameterCm: 10,
+      baseWidthCm: null,
+      baseLengthCm: null,
+      baseWeightKg: 0.5,
+      weightBufferG: 50,
+      packagingPresetCode: 'standard_cake_d24',
+      packagingCostRub: 280,
+      customDecorCostRub: 0,
+      laborHours: 1.0,
+      laborCostRub: 400,
+      overheadCostRub: 0,
+      targetMarginPercent: 45,
+      taxRatePercent: 22,
+      previousCostPriceRub: null,
+      calculatedCostPriceRub: 1080,
+      recommendedSellingPriceRub: 2500,
+      sellingPricePerKgRub: 5000,
+      netProfitRub: 870,
+      pocketIncomeRub: 1270,
+      photoUri: null,
+      flavorDescription: null,
+      isArchived: false,
+      lastRepricedAt: null,
+      createdAt: '2026-11-26T10:00:00.000Z',
+      updatedAt: '2026-11-26T10:00:00.000Z',
+      deletedAt: null,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const root = renderer.root;
+    // Чип 1 отображает динамическую ставку 22%
+    const chipText = root.findByProps({ testID: 'tax-mode-settings-chip' });
+    expect(extractAllText(chipText)).toContain('Ставка 22%');
+
+    // Проверяем строку налога в расчете (858.00 ₽ налога от 3900 ₽ при ставке 22%)
+    const allTexts = extractAllText(root);
+    expect(allTexts.join('')).toContain(`В${NBSP}том числе налог НПД (22%):`);
+    expect(allTexts.join('')).toContain(`858.00${NBSP}₽`);
+
+    // Нажимаем сохранить и проверяем, что taxRatePercent = 22 передан в репозиторий
+    await act(async () => {
+      root
+        .findByProps({ testID: 'calculator-dessert-name-input' })
+        .props.onChangeText('Бенто с НДС 22%');
+    });
+
+    await act(async () => {
+      root.findByProps({ testID: 'sticky-footer-save-btn' }).props.onPress();
+    });
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taxRatePercent: 22,
+        targetMarginPercent: 45,
+      }),
+    );
   });
 });

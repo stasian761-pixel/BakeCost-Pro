@@ -105,15 +105,17 @@ export function computeCustomLosses(
   ✂️ Срезка купола:     [──────●─────────] 12%
   💡 Поправка к сырью: +26.3% (+52.6 ₽ к себестоимости коржа)
   ```
-* **Default Preset:** 10% bake shrinkage and 12% trimming. Upon app closing, selected values are persisted in the local SQLite database for this recipe.
+* **Default Preset & Contour Separation (Updated):**
+  - **Calculator Contour (`KitchenLossSliders`, per-dessert scope):** Tracks oven bake shrinkage and dome trimming for sponge layers (preset `Бисквит +10% / +12%` vs neutral `Без выпечки 0% / 0%`, applied cleanly from raw batter or manual weight without double-counting sub-recipes) and persists local per-dessert overrides in offline SQLite (`usage_events`, `dessert-losses-storage.ts`) + Web `localStorage`, isolating custom oven temperatures/recipes per dessert.
+  - **Sub-Recipe Contour (`Заготовки` modal in `desserts.tsx`):** Tracks moisture evaporation during boiling/cooking (`Испарение влаги`) and bowl/whisk/piping shrinkage (`Усадка и остатки на посуде`) for creams, confits, caramels, and fillings (neutral `0% / 0%` default when created, full editing of name, category, raw batch weight, raw cost, and loss sliders/steppers 0–30%, cascading to dependent desserts).
 
 ---
 
 ## 6. Acceptance Criteria
 
 1. **AC-1:** Range for both sliders is strictly bounded: minimum 0%, maximum 30%.
-2. **AC-2:** Sliding either control immediately recalculates overall dessert cost price in real time (smooth 60 FPS without stutter).
-3. **AC-3:** Beneath the sliders, total percentage loss and ruble cost delta are prominently and clearly displayed.
+2. **AC-2:** Sliding either control immediately recalculates overall dessert cost price in real time without double-counting sub-recipe losses.
+3. **AC-3:** Beneath the sliders, total percentage loss and ruble cost delta are prominently and clearly displayed, and per-dessert vs sub-recipe losses remain persistent across restarts on Android and Web.
 
 ---
 

@@ -1,14 +1,15 @@
 import { roundCurrency } from './pricing-math';
 
-export const DEFAULT_WEIGHT_TOLERANCE_GRAMS = 150;
+export const PASTRY_WEIGHT_TOLERANCE_GRAMS = 10;
 export const BENTO_WEIGHT_TOLERANCE_GRAMS = 50;
+export const DEFAULT_WEIGHT_TOLERANCE_GRAMS = 150;
 export const TIERED_CAKE_WEIGHT_TOLERANCE_GRAMS = 200;
 
-export const WEIGHT_TOLERANCE_PRESETS = [100, 150, 200] as const;
+export const WEIGHT_TOLERANCE_PRESETS = [10, 50, 100, 150, 200] as const;
 
 export interface WeightBufferSettings {
   targetWeightKg: number;
-  toleranceGrams: number; // 100 / 150 / 200 г (или 50 г для бенто)
+  toleranceGrams: number; // 10 / 50 / 100 / 150 / 200 г
   safetyCostMarginPct?: number; // 5% страховка себестоимости по сырью
   pricePerKgRub?: number;
   depositPaidRub?: number;
@@ -41,16 +42,16 @@ export interface ActualWeightHandoverResult {
 
 /**
  * Возвращает рекомендованный допуск веса по умолчанию в зависимости от категории десерта.
+ * - cupcakes: 10 г (пирожные и капкейки)
  * - bento: 50 г
- * - cupcakes: 0 г (поштучный расчет)
  * - cake / cheesecake / tart / other: 150 г
  */
 export function getDefaultToleranceForCategory(category: string): number {
   switch (category) {
+    case 'cupcakes':
+      return PASTRY_WEIGHT_TOLERANCE_GRAMS;
     case 'bento':
       return BENTO_WEIGHT_TOLERANCE_GRAMS;
-    case 'cupcakes':
-      return 0;
     default:
       return DEFAULT_WEIGHT_TOLERANCE_GRAMS;
   }
@@ -76,10 +77,15 @@ export function computeWeightToleranceSummary(
     (safeTarget * (1 + Math.max(0, safetyCostMarginPct) / 100)).toFixed(3),
   );
 
+  const formattedTargetWeight =
+    Number(safeTarget.toFixed(3)) === Number(safeTarget.toFixed(1))
+      ? safeTarget.toFixed(1)
+      : String(Number(safeTarget.toFixed(3)));
+
   const displayToleranceText =
     safeToleranceGrams > 0
-      ? `Вес: ${safeTarget.toFixed(1)} кг (±${safeToleranceGrams} г без доплаты)`
-      : `Вес: ${safeTarget.toFixed(1)} кг (поштучно)`;
+      ? `Вес: ${formattedTargetWeight} кг (±${safeToleranceGrams} г без доплаты)`
+      : `Вес: ${formattedTargetWeight} кг (поштучно)`;
 
   const legalDisclaimerText =
     safeToleranceGrams > 0

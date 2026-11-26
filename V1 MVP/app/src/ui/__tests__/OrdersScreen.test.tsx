@@ -317,6 +317,10 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
     const titleInput = renderer.root.findByProps({ testID: 'create-order-dessert-title' });
     const weightInput = renderer.root.findByProps({ testID: 'create-order-cake-weight' });
     const priceInput = renderer.root.findByProps({ testID: 'create-order-agreed-price' });
+    const bufferChip10 = renderer.root.findByProps({ testID: 'order-buffer-chip-10' });
+    const bufferChip200 = renderer.root.findByProps({ testID: 'order-buffer-chip-200' });
+    expect(bufferChip10.props.className).toContain('min-h-[48px]');
+    expect(bufferChip200.props.className).toContain('min-h-[48px]');
 
     await act(async () => {
       nameInput.props.onChangeText('Мария Иванова');
@@ -324,6 +328,7 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
       titleInput.props.onChangeText('Торт Сникерс');
       weightInput.props.onChangeText('2.5');
       priceInput.props.onChangeText('5000');
+      bufferChip200.props.onPress();
     });
 
     const saveBtn = renderer.root.findByProps({ testID: 'save-create-order-button' });
@@ -340,7 +345,13 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
         agreedPriceRub: 5000,
       }),
     );
-    expect(router.push).toHaveBeenCalledWith('/quote/ord_new_1');
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/quote/[orderId]',
+      params: {
+        orderId: 'ord_new_1',
+        weightBufferG: '200',
+      },
+    });
   });
 
   it('открывает модалку создания заказа при нажатии на день в календаре', async () => {

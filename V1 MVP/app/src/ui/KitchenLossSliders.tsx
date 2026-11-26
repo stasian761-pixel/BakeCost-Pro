@@ -19,6 +19,8 @@ export interface KitchenLossSlidersProps {
   rawCostRub: number;
   rawBatchWeightGrams: number;
   category?: SubRecipeCategory;
+  subtitle?: string;
+  overrideDeltaRub?: number;
   onBakeLossChange: (value: number) => void;
   onTrimLossChange: (value: number) => void;
   onSelectCategoryPreset?: (category: SubRecipeCategory, config: CulinaryLossConfig) => void;
@@ -37,8 +39,8 @@ const LOSS_PRESET_BUTTONS: readonly {
   },
   {
     category: 'cream',
-    label: `Крем / Начинка (0%${NBSP}/${NBSP}0%)`,
-    accessibilityLabel: 'Пресет потерь: Крем и начинки (0% потерь)',
+    label: `Без выпечки (0%${NBSP}/${NBSP}0%)`,
+    accessibilityLabel: 'Режим без выпечки и упёка бисквита (0% потерь)',
   },
 ];
 
@@ -48,6 +50,8 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
   rawCostRub,
   rawBatchWeightGrams,
   category = 'sponge',
+  subtitle,
+  overrideDeltaRub,
   onBakeLossChange,
   onTrimLossChange,
   onSelectCategoryPreset,
@@ -92,16 +96,28 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
     onTrimLossChange(presetConfig.trimLossPct);
   };
 
+  const isBakingActive = displayBakeLoss > 0 || displayTrimLoss > 0;
+  const effectiveDeltaRub = overrideDeltaRub !== undefined ? overrideDeltaRub : lossResult.deltaRub;
+  const usefulLabel =
+    category === 'sponge' && isBakingActive ? 'Полезный бисквит:' : 'Полезный выход:';
+
   return (
     <KitchenCard testID={testID} className="mb-4 bg-white/80 border border-[rgba(88,80,72,0.1)]">
-      <View className="flex-row items-center justify-between mb-3">
+      <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center gap-2 flex-1 mr-2">
           <View className="w-8 h-8 rounded-lg bg-[#C4552D]/10 items-center justify-center">
             <Flame size={18} color="#C4552D" />
           </View>
-          <Text className="text-base font-bold text-[#34302B] font-display flex-shrink">
-            Кулинарные потери выпечки
-          </Text>
+          <View className="flex-1">
+            <Text className="text-base font-bold text-[#34302B] font-display flex-shrink">
+              Кулинарные потери выпечки
+            </Text>
+            {subtitle ? (
+              <Text className="text-[11px] font-medium text-[#7F776E] font-sans" numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
         <View className="rounded-full bg-[#FAF7F2] px-2.5 py-1 border border-[rgba(88,80,72,0.1)]">
           <Text className="text-xs font-semibold text-[#C4552D] font-display">
@@ -110,17 +126,22 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
         </View>
       </View>
 
-      {/* Быстрые пресеты по категории полуфабриката */}
+      <Text className="text-[11px] text-[#7F776E] mb-3 font-sans leading-4">
+        В калькуляторе учитываются упёк и срезка бисквита. Потери влаги для кремов и начинок
+        настраиваются в карточке заготовки.
+      </Text>
+
+      {/* Быстрые пресеты контура выпечки бисквита */}
       <View className="flex-row flex-wrap gap-2 mb-3">
         {LOSS_PRESET_BUTTONS.map((preset) => {
-          const isSelected =
-            preset.category === 'sponge' ? category === 'sponge' : category !== 'sponge';
+          const isSelected = preset.category === 'sponge' ? isBakingActive : !isBakingActive;
           return (
             <Pressable
               key={preset.category}
               testID={`loss-preset-${preset.category}`}
               onPress={() => handlePresetPress(preset.category)}
               accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
               accessibilityLabel={preset.accessibilityLabel}
               className={`min-h-[48px] px-3.5 py-2 rounded-xl border flex-row items-center justify-center active:scale-95 ${
                 isSelected
@@ -156,7 +177,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
               }}
               accessibilityRole="button"
               accessibilityLabel="Уменьшить упёк на 1%"
-              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
             >
               <Minus size={14} color="#34302B" />
             </Pressable>
@@ -172,7 +193,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
               }}
               accessibilityRole="button"
               accessibilityLabel="Увеличить упёк на 1%"
-              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
             >
               <Plus size={14} color="#34302B" />
             </Pressable>
@@ -218,7 +239,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
               }}
               accessibilityRole="button"
               accessibilityLabel="Уменьшить срезку на 1%"
-              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
             >
               <Minus size={14} color="#34302B" />
             </Pressable>
@@ -234,7 +255,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
               }}
               accessibilityRole="button"
               accessibilityLabel="Увеличить срезку на 1%"
-              className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+              className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
             >
               <Plus size={14} color="#34302B" />
             </Pressable>
@@ -267,9 +288,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
       {/* Информационная плашка полезного выхода */}
       <View className="rounded-xl bg-[#FAF7F2] p-3 border border-[rgba(88,80,72,0.08)] flex-row justify-between items-center">
         <View className="flex-1 mr-2">
-          <Text className="text-xs text-[#7F776E] font-sans">
-            {category === 'sponge' ? 'Полезный бисквит:' : 'Полезный выход:'}
-          </Text>
+          <Text className="text-xs text-[#7F776E] font-sans">{usefulLabel}</Text>
           <Text className="text-sm font-bold text-[#34302B] font-display mt-0.5">
             {lossResult.netOutputWeightGrams}
             {NBSP}г из {lossResult.rawBatchWeightGrams}
@@ -279,7 +298,7 @@ export const KitchenLossSliders: React.FC<KitchenLossSlidersProps> = ({
         <View className="items-end shrink-0" style={{ flexShrink: 0 }}>
           <Text className="text-xs text-[#7F776E] font-sans">Скрытое удорожание:</Text>
           <Text className="text-sm font-bold text-[#C4552D] font-display mt-0.5">
-            +{withNonBreakingRuble(`${lossResult.deltaRub} ₽`)} (+
+            +{withNonBreakingRuble(`${effectiveDeltaRub} ₽`)} (+
             {Math.round((lossResult.lossMultiplier - 1) * 100)}%)
           </Text>
         </View>

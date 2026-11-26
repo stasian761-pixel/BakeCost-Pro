@@ -21,10 +21,16 @@ import {
   persistWebSubRecipes,
 } from '@/core/database/web-catalog-storage';
 import {
+  type CulinaryLossConfig,
   type SubRecipeCategory,
   computeCulinaryLosses,
   inferRawBatchWeightFromNetOutput,
 } from '@/core/services/culinary-loss-engine';
+import {
+  deleteDessertBakingLosses,
+  loadDessertBakingLosses,
+  saveDessertBakingLosses,
+} from '@/core/services/dessert-losses-storage';
 import { normalizePackagingPresetId } from '@/core/services/packaging-bundles';
 import { computeDessertFinancials, roundCurrency } from '@/core/services/pricing-math';
 import { generateUUID } from '@/utils/uuid';
@@ -61,20 +67,53 @@ export interface DessertDetailsView {
   components: DessertComponentDetail[];
   rawIngredientsCostRub: number;
   primarySubRecipe?: SubRecipe | null;
+  linkedSubRecipes?: readonly SubRecipe[];
+  dessertBakingLosses?: CulinaryLossConfig | null;
+}
+
+function collectLinkedSubRecipes(
+  components: readonly DessertComponentDetail[],
+  subMap: ReadonlyMap<string, SubRecipe>,
+): SubRecipe[] {
+  const seen = new Set<string>();
+  const linkedSubs: SubRecipe[] = [];
+  for (const comp of components) {
+    if (comp.componentType === 'sub_recipe' && comp.subRecipeId && !seen.has(comp.subRecipeId)) {
+      const sr = subMap.get(comp.subRecipeId);
+      if (sr) {
+        seen.add(sr.id);
+        linkedSubs.push(sr);
+      }
+    }
+  }
+  return linkedSubs;
 }
 
 function pickPrimarySubRecipe(
   components: readonly DessertComponentDetail[],
   subMap: ReadonlyMap<string, SubRecipe>,
 ): SubRecipe | null {
-  const linkedSubs: SubRecipe[] = [];
-  for (const comp of components) {
-    if (comp.componentType === 'sub_recipe' && comp.subRecipeId) {
-      const sr = subMap.get(comp.subRecipeId);
-      if (sr) linkedSubs.push(sr);
-    }
-  }
+  const linkedSubs = collectLinkedSubRecipes(components, subMap);
   return linkedSubs.find((sr) => sr.category === 'sponge') ?? linkedSubs[0] ?? null;
+}
+
+function resolveDessertRawIngredientsCost(
+  dessert: DessertRecord,
+  components: readonly DessertComponentDetail[],
+): number {
+  if (components.length > 0) {
+    return roundCurrency(components.reduce((acc, item) => acc + item.computedCostRub, 0));
+  }
+  return roundCurrency(
+    Math.max(
+      0,
+      dessert.calculatedCostPriceRub -
+        dessert.packagingCostRub -
+        dessert.customDecorCostRub -
+        dessert.laborCostRub -
+        dessert.overheadCostRub,
+    ),
+  );
 }
 
 const UNIT_LABELS: Record<'g' | 'ml' | 'pcs' | 'm', string> = {
@@ -253,15 +292,15 @@ export async function getDessertDetailsById(
         };
       });
 
-    const rawIngredientsCostRub = roundCurrency(
-      components.reduce((acc, item) => acc + item.computedCostRub, 0),
-    );
+    const rawIngredientsCostRub = resolveDessertRawIngredientsCost(dessert, components);
 
     return {
       dessert,
       components,
       rawIngredientsCostRub,
       primarySubRecipe: pickPrimarySubRecipe(components, subMap),
+      linkedSubRecipes: collectLinkedSubRecipes(components, subMap),
+      dessertBakingLosses: loadDessertBakingLosses(dessertId, database),
     };
   }
 
@@ -320,15 +359,15 @@ export async function getDessertDetailsById(
       };
     });
 
-    const rawIngredientsCostRub = roundCurrency(
-      components.reduce((acc, item) => acc + item.computedCostRub, 0),
-    );
+    const rawIngredientsCostRub = resolveDessertRawIngredientsCost(dessert, components);
 
     return {
       dessert,
       components,
       rawIngredientsCostRub,
       primarySubRecipe: pickPrimarySubRecipe(components, subMap),
+      linkedSubRecipes: collectLinkedSubRecipes(components, subMap),
+      dessertBakingLosses: loadDessertBakingLosses(dessertId, database),
     };
   } catch {
     return null;
@@ -341,6 +380,8 @@ export interface UpdateSubRecipeLossesInput {
   trimLossPct: number;
   category?: SubRecipeCategory;
   rawBatchWeightGrams?: number;
+  rawBatchCostRub?: number;
+  name?: string;
 }
 
 export interface UpdateSubRecipeLossesResult {
@@ -490,6 +531,72 @@ export async function getSubRecipeById(
   }
 }
 
+export interface CreateSubRecipeInput {
+  name: string;
+  category: SubRecipeCategory;
+  rawBatchWeightGrams: number;
+  rawBatchCostRub: number;
+  bakeLossPct: number;
+  trimLossPct: number;
+}
+
+/**
+ * Создает новую заготовку (полуфабрикат) с расчетом чистого выхода и удельной стоимости за 100 г (VF-004).
+ */
+export async function createSubRecipe(
+  input: CreateSubRecipeInput,
+  database: AppDatabase = db,
+): Promise<SubRecipe> {
+  await ensureStarterCatalogSeeded(database);
+
+  const safeName = input.name.trim();
+  if (!safeName) {
+    throw new Error('Укажите название заготовки');
+  }
+  if (!Number.isFinite(input.rawBatchWeightGrams) || input.rawBatchWeightGrams <= 0) {
+    throw new Error('Вес замеса заготовки должен быть больше 0 г');
+  }
+  if (!Number.isFinite(input.rawBatchCostRub) || input.rawBatchCostRub < 0) {
+    throw new Error('Стоимость сырья не может быть отрицательной');
+  }
+
+  const bakeClamped = Number(Math.min(30, Math.max(0, input.bakeLossPct)).toFixed(1));
+  const trimClamped = Number(Math.min(30, Math.max(0, input.trimLossPct)).toFixed(1));
+  const safeCost = roundCurrency(input.rawBatchCostRub);
+  const safeRawWeight = Math.max(1, Math.round(input.rawBatchWeightGrams));
+
+  const lossResult = computeCulinaryLosses(safeCost, safeRawWeight, {
+    bakeLossPct: bakeClamped,
+    trimLossPct: trimClamped,
+  });
+
+  const nowIso = dayjs().toISOString();
+  const newSubRecipe: SubRecipe = {
+    id: `sub_${generateUUID()}`,
+    userId: 'local_user',
+    name: safeName,
+    category: input.category,
+    bakeLossPct: bakeClamped,
+    trimLossPct: trimClamped,
+    outputNetWeightG: Math.max(1, lossResult.netOutputWeightGrams),
+    computedCostRub: safeCost,
+    costPer100gRub: lossResult.costPer100gRub,
+    isArchived: false,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    deletedAt: null,
+  };
+
+  if (Platform.OS === 'web') {
+    const existing = getWebSubRecipes();
+    persistWebSubRecipes([...existing, newSubRecipe]);
+    return newSubRecipe;
+  }
+
+  database.insert(subRecipes).values(newSubRecipe).run();
+  return newSubRecipe;
+}
+
 /**
  * Сохраняет пресеты/проценты кулинарных потерь (упёк, срезка, категория) полуфабриката в SQLite/Web
  * и каскадно пересчитывает зависимые слои десертов, сохраняя неприкосновенность заказов.
@@ -514,7 +621,14 @@ export async function updateSubRecipeLossesAndCascade(
     }
 
     const current = subList[targetIdx];
+    const nextName = input.name?.trim() ? input.name.trim() : current.name;
     const nextCategory = input.category ?? current.category;
+    const nextBatchCostRub =
+      input.rawBatchCostRub !== undefined &&
+      Number.isFinite(input.rawBatchCostRub) &&
+      input.rawBatchCostRub >= 0
+        ? roundCurrency(input.rawBatchCostRub)
+        : current.computedCostRub;
     const rawBatchWeightG =
       input.rawBatchWeightGrams && input.rawBatchWeightGrams > 0
         ? input.rawBatchWeightGrams
@@ -524,16 +638,18 @@ export async function updateSubRecipeLossesAndCascade(
             current.trimLossPct,
           );
 
-    const lossResult = computeCulinaryLosses(current.computedCostRub, rawBatchWeightG, {
+    const lossResult = computeCulinaryLosses(nextBatchCostRub, rawBatchWeightG, {
       bakeLossPct: bakeClamped,
       trimLossPct: trimClamped,
     });
 
     const updatedSubRecipe: SubRecipe = {
       ...current,
+      name: nextName,
       category: nextCategory,
       bakeLossPct: bakeClamped,
       trimLossPct: trimClamped,
+      computedCostRub: nextBatchCostRub,
       outputNetWeightG: Math.max(1, lossResult.netOutputWeightGrams),
       costPer100gRub: lossResult.costPer100gRub,
       updatedAt: nowIso,
@@ -617,7 +733,14 @@ export async function updateSubRecipeLossesAndCascade(
       throw new Error(`Полуфабрикат с ID "${input.subRecipeId}" не найден.`);
     }
 
+    const nextName = input.name?.trim() ? input.name.trim() : current.name;
     const nextCategory = input.category ?? current.category;
+    const nextBatchCostRub =
+      input.rawBatchCostRub !== undefined &&
+      Number.isFinite(input.rawBatchCostRub) &&
+      input.rawBatchCostRub >= 0
+        ? roundCurrency(input.rawBatchCostRub)
+        : current.computedCostRub;
     const rawBatchWeightG =
       input.rawBatchWeightGrams && input.rawBatchWeightGrams > 0
         ? input.rawBatchWeightGrams
@@ -627,7 +750,7 @@ export async function updateSubRecipeLossesAndCascade(
             current.trimLossPct,
           );
 
-    const lossResult = computeCulinaryLosses(current.computedCostRub, rawBatchWeightG, {
+    const lossResult = computeCulinaryLosses(nextBatchCostRub, rawBatchWeightG, {
       bakeLossPct: bakeClamped,
       trimLossPct: trimClamped,
     });
@@ -637,9 +760,11 @@ export async function updateSubRecipeLossesAndCascade(
 
     tx.update(subRecipes)
       .set({
+        name: nextName,
         category: nextCategory,
         bakeLossPct: bakeClamped,
         trimLossPct: trimClamped,
+        computedCostRub: nextBatchCostRub,
         outputNetWeightG: nextOutputWeightG,
         costPer100gRub: nextCostPer100g,
         updatedAt: nowIso,
@@ -649,9 +774,11 @@ export async function updateSubRecipeLossesAndCascade(
 
     const updatedSubRecipe: SubRecipe = {
       ...current,
+      name: nextName,
       category: nextCategory,
       bakeLossPct: bakeClamped,
       trimLossPct: trimClamped,
+      computedCostRub: nextBatchCostRub,
       outputNetWeightG: nextOutputWeightG,
       costPer100gRub: nextCostPer100g,
       updatedAt: nowIso,
@@ -761,6 +888,7 @@ export interface SaveDessertCalculationInput {
   targetMarginPercent: number;
   taxRatePercent: number;
   components?: readonly SaveDessertComponentInput[];
+  bakingLosses?: CulinaryLossConfig | null;
   subRecipeLossUpdate?: {
     subRecipeId: string;
     bakeLossPct: number;
@@ -790,7 +918,7 @@ export async function saveDessertCalculation(
     input.weightBufferG !== undefined ? Number(input.weightBufferG.toFixed(1)) : 150.0,
   );
   const safeDiameterCm = Math.max(6, Number((input.baseDiameterCm ?? 18).toFixed(1)));
-  const safeTaxRate = Math.min(20, Math.max(0, input.taxRatePercent));
+  const safeTaxRate = Math.min(80, Math.max(0, input.taxRatePercent));
   const safeMargin = Math.min(
     Math.max(5, 95 - safeTaxRate),
     Math.max(5, input.targetMarginPercent),
@@ -880,7 +1008,7 @@ export async function saveDessertCalculation(
       const nextDesserts = [...dessertsList];
       nextDesserts[existingIdx] = updated;
       persistWebDesserts(nextDesserts);
-      if (input.components && input.components.length > 0) {
+      if (input.components !== undefined) {
         const otherComps = getWebDessertComponents().filter((c) => c.dessertId !== updated.id);
         const newComps: DessertComponent[] = input.components.map((comp, index) => ({
           id: `dc_${generateUUID()}`,
@@ -896,6 +1024,9 @@ export async function saveDessertCalculation(
           updatedAt: nowIso,
         }));
         persistWebDessertComponents([...otherComps, ...newComps]);
+      }
+      if (input.bakingLosses) {
+        saveDessertBakingLosses(updated.id, input.bakingLosses, database);
       }
       return updated;
     }
@@ -952,10 +1083,13 @@ export async function saveDessertCalculation(
       }));
       persistWebDessertComponents([...existingComps, ...newComps]);
     }
+    if (input.bakingLosses) {
+      saveDessertBakingLosses(created.id, input.bakingLosses, database);
+    }
     return created;
   }
 
-  return database.transaction((tx) => {
+  const savedDessert = database.transaction((tx) => {
     const existing = input.dessertId
       ? tx
           .select()
@@ -1014,22 +1148,24 @@ export async function saveDessertCalculation(
         .where(eq(desserts.id, existing.id))
         .run();
 
-      if (input.components && input.components.length > 0) {
+      if (input.components !== undefined) {
         tx.delete(dessertComponents).where(eq(dessertComponents.dessertId, existing.id)).run();
-        const newComps: DessertComponent[] = input.components.map((comp, index) => ({
-          id: `dc_${generateUUID()}`,
-          userId: 'local_user',
-          dessertId: existing.id,
-          componentType: comp.componentType,
-          subRecipeId: comp.componentType === 'sub_recipe' ? (comp.subRecipeId ?? null) : null,
-          ingredientId: comp.componentType === 'ingredient' ? (comp.ingredientId ?? null) : null,
-          layerOrder: index + 1,
-          quantityGOrUnits: Math.max(0.1, comp.quantityGOrUnits),
-          computedCostRub: roundCurrency(Math.max(0, comp.computedCostRub)),
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        }));
-        tx.insert(dessertComponents).values(newComps).run();
+        if (input.components.length > 0) {
+          const newComps: DessertComponent[] = input.components.map((comp, index) => ({
+            id: `dc_${generateUUID()}`,
+            userId: 'local_user',
+            dessertId: existing.id,
+            componentType: comp.componentType,
+            subRecipeId: comp.componentType === 'sub_recipe' ? (comp.subRecipeId ?? null) : null,
+            ingredientId: comp.componentType === 'ingredient' ? (comp.ingredientId ?? null) : null,
+            layerOrder: index + 1,
+            quantityGOrUnits: Math.max(0.1, comp.quantityGOrUnits),
+            computedCostRub: roundCurrency(Math.max(0, comp.computedCostRub)),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          }));
+          tx.insert(dessertComponents).values(newComps).run();
+        }
       }
 
       return {
@@ -1038,6 +1174,7 @@ export async function saveDessertCalculation(
         category: input.category ?? existing.category,
         flavorDescription: input.flavorDescription ?? existing.flavorDescription,
         baseWeightKg: safeWeightKg,
+        weightBufferG: safeWeightBufferG,
         baseDiameterCm: existing.shapeType === 'round' ? safeDiameterCm : existing.baseDiameterCm,
         packagingPresetCode: normalizedPresetCode,
         packagingCostRub: safePackagingCost,
@@ -1114,6 +1251,12 @@ export async function saveDessertCalculation(
 
     return inserted;
   });
+
+  if (input.bakingLosses) {
+    saveDessertBakingLosses(savedDessert.id, input.bakingLosses, database);
+  }
+
+  return savedDessert;
 }
 
 /**
@@ -1128,6 +1271,7 @@ export async function deleteDessertById(
     const list = getWebDesserts();
     const updated = list.map((d) => (d.id === dessertId ? { ...d, deletedAt: nowIso } : d));
     persistWebDesserts(updated);
+    deleteDessertBakingLosses(dessertId, database);
     return true;
   }
   try {
@@ -1136,6 +1280,7 @@ export async function deleteDessertById(
       .set({ deletedAt: nowIso, updatedAt: nowIso })
       .where(eq(desserts.id, dessertId))
       .run();
+    deleteDessertBakingLosses(dessertId, database);
     return true;
   } catch (err) {
     console.error('[deleteDessertById] error:', err);

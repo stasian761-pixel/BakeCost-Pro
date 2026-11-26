@@ -159,7 +159,7 @@ export function aggregateOrdersMetrics(
   let baseCostsRub = 0;
   let taxCostsRub = 0;
 
-  const safeDefaultTax = Math.max(0, Math.min(20, defaultTaxRatePercent));
+  const safeDefaultTax = Math.max(0, Math.min(80, defaultTaxRatePercent));
 
   for (const item of items) {
     const { order } = item;
@@ -178,7 +178,7 @@ export function aggregateOrdersMetrics(
       order.dessertId && taxRateByDessertId.has(order.dessertId)
         ? (taxRateByDessertId.get(order.dessertId) ?? safeDefaultTax)
         : safeDefaultTax;
-    const clampedTaxRate = Math.max(0, Math.min(20, taxRate));
+    const clampedTaxRate = Math.max(0, Math.min(80, taxRate));
     const orderTax = roundCurrency(orderRevenue * (clampedTaxRate / 100));
 
     revenueRub = roundCurrency(revenueRub + orderRevenue);

@@ -1,9 +1,18 @@
-import { Platform } from 'react-native';
+import {
+  DEFAULT_TEMPLATE_IDS as STORAGE_DEFAULT_TEMPLATE_IDS,
+  loadInitialTemplateIdsSync,
+  loadPersistedTemplateIds,
+  persistTemplateIds,
+} from '@/core/services/order-templates-storage';
 import { create } from 'zustand';
+
+export { STORAGE_DEFAULT_TEMPLATE_IDS as DEFAULT_TEMPLATE_IDS };
 
 export interface OrderTemplatesState {
   templateIds: string[];
+  isHydrated: boolean;
   isTemplate: (dessertId: string) => boolean;
+  hydrateTemplates: () => Promise<string[]>;
   toggleTemplate: (dessertId: string) => void;
   addTemplate: (dessertId: string) => void;
   removeTemplate: (dessertId: string) => void;
@@ -11,50 +20,18 @@ export interface OrderTemplatesState {
   clearTemplates: () => void;
 }
 
-const STORAGE_KEY = 'bakecost_order_template_ids_v1';
-
-/**
- * Идентификаторы десертов стартового каталога, назначенных шаблонами по умолчанию.
- */
-export const DEFAULT_TEMPLATE_IDS = [
-  'seed_dessert_velvet_cloud',
-  'seed_dessert_bento_berry',
-  'seed_dessert_cupcakes_choc',
-  'seed_dessert_cheesecake_truffle',
-];
-
-function loadInitialTemplateIds(): string[] {
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw !== null) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((id): id is string => typeof id === 'string');
-        }
-      }
-    } catch {
-      // Fallback к дефолтным шаблонам
-    }
-  }
-  return [...DEFAULT_TEMPLATE_IDS];
-}
-
-function persistTemplateIds(ids: string[]): void {
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-}
-
 export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => ({
-  templateIds: loadInitialTemplateIds(),
+  templateIds: loadInitialTemplateIdsSync(),
+  isHydrated: false,
 
   isTemplate: (dessertId: string) => {
     return get().templateIds.includes(dessertId);
+  },
+
+  hydrateTemplates: async () => {
+    const loaded = await loadPersistedTemplateIds();
+    set({ templateIds: loaded, isHydrated: true });
+    return loaded;
   },
 
   toggleTemplate: (dessertId: string) => {
@@ -64,7 +41,7 @@ export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => 
         ? state.templateIds.filter((id) => id !== dessertId)
         : [...state.templateIds, dessertId];
       persistTemplateIds(next);
-      return { templateIds: next };
+      return { templateIds: next, isHydrated: true };
     });
   },
 
@@ -73,26 +50,27 @@ export const useOrderTemplatesStore = create<OrderTemplatesState>((set, get) => 
       if (state.templateIds.includes(dessertId)) return state;
       const next = [...state.templateIds, dessertId];
       persistTemplateIds(next);
-      return { templateIds: next };
+      return { templateIds: next, isHydrated: true };
     });
   },
 
   removeTemplate: (dessertId: string) => {
     set((state) => {
+      if (!state.templateIds.includes(dessertId)) return state;
       const next = state.templateIds.filter((id) => id !== dessertId);
       persistTemplateIds(next);
-      return { templateIds: next };
+      return { templateIds: next, isHydrated: true };
     });
   },
 
   setTemplates: (ids: string[]) => {
     const next = [...ids];
     persistTemplateIds(next);
-    set({ templateIds: next });
+    set({ templateIds: next, isHydrated: true });
   },
 
   clearTemplates: () => {
     persistTemplateIds([]);
-    set({ templateIds: [] });
+    set({ templateIds: [], isHydrated: true });
   },
 }));

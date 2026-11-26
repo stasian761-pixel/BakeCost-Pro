@@ -11,7 +11,12 @@ import {
   recordOrderHandover,
   updateOrder,
 } from '@/core/repositories/orders-repository';
-import { calculateHandoverBalance } from '@/core/services/weight-buffer';
+import {
+  DEFAULT_WEIGHT_TOLERANCE_GRAMS,
+  WEIGHT_TOLERANCE_PRESETS,
+  calculateHandoverBalance,
+  getDefaultToleranceForCategory,
+} from '@/core/services/weight-buffer';
 import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import { KitchenButton, KitchenScreen } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
@@ -113,6 +118,7 @@ export default function OrdersScreen() {
   const [selectedDessertId, setSelectedDessertId] = useState<string | null>(null);
   const [customDessertTitle, setCustomDessertTitle] = useState('');
   const [newCakeWeightKg, setNewCakeWeightKg] = useState('2.0');
+  const [newWeightBufferG, setNewWeightBufferG] = useState<number>(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
   const [newAgreedPriceRub, setNewAgreedPriceRub] = useState('4000');
   const [newDueDate, setNewDueDate] = useState<string>(() =>
     dayjs().add(1, 'day').format('YYYY-MM-DD'),
@@ -135,6 +141,7 @@ export default function OrdersScreen() {
     setSelectedDessertId(null);
     setCustomDessertTitle('');
     setNewCakeWeightKg('2.0');
+    setNewWeightBufferG(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
     setNewAgreedPriceRub('4000');
     setIsDepositPrepaid(false);
     setNewDecorNotes('');
@@ -208,6 +215,7 @@ export default function OrdersScreen() {
     if (item.baseWeightKg) {
       setNewCakeWeightKg(String(item.baseWeightKg));
     }
+    setNewWeightBufferG(item.weightBufferG ?? getDefaultToleranceForCategory(item.category));
     if (item.recommendedSellingPriceRub) {
       setNewAgreedPriceRub(String(Math.round(item.recommendedSellingPriceRub)));
     }
@@ -288,8 +296,14 @@ export default function OrdersScreen() {
         setIsCreateModalVisible(false);
         await loadOrders();
 
-        // Переход к смете созданного заказа
-        router.push(`/quote/${created.id}`);
+        // Переход к смете созданного заказа с передачей выбранного весового буфера
+        router.push({
+          pathname: '/quote/[orderId]',
+          params: {
+            orderId: created.id,
+            weightBufferG: String(newWeightBufferG),
+          },
+        });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Не удалось сохранить заказ';
@@ -316,8 +330,16 @@ export default function OrdersScreen() {
     const agreedPrice = selectedOrderForHandover.order.agreedPriceRub;
     const depositPaid = selectedOrderForHandover.order.depositPaidRub;
     const pricePerKg = targetKg > 0 ? agreedPrice / targetKg : 2000;
+    const bufferG = selectedOrderForHandover.dessertWeightBufferG ?? DEFAULT_WEIGHT_TOLERANCE_GRAMS;
 
-    return calculateHandoverBalance(agreedPrice, depositPaid, targetKg, actualKg, 150, pricePerKg);
+    return calculateHandoverBalance(
+      agreedPrice,
+      depositPaid,
+      targetKg,
+      actualKg,
+      bufferG,
+      pricePerKg,
+    );
   }, [selectedOrderForHandover, actualWeightInputGrams]);
 
   const handleConfirmHandover = async () => {
@@ -886,7 +908,9 @@ export default function OrdersScreen() {
                     {selectedOrderForHandover.dessertName}
                   </Text>
                   <Text className="text-xs text-[#526D4E] font-sans mt-0.5">
-                    Целевой вес: {selectedOrderForHandover.order.cakeWeightKg ?? 2.0} кг (буфер ±150
+                    Целевой вес: {selectedOrderForHandover.order.cakeWeightKg ?? 2.0} кг (буфер ±
+                    {selectedOrderForHandover.dessertWeightBufferG ??
+                      DEFAULT_WEIGHT_TOLERANCE_GRAMS}{' '}
                     г)
                   </Text>
                 </View>
@@ -1293,6 +1317,46 @@ export default function OrdersScreen() {
                     keyboardType="numeric"
                     className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-4 text-sm font-bold text-[#34302B]"
                   />
+                </View>
+              </View>
+
+              {/* Страховочный допуск веса (±буфер) */}
+              <View>
+                <Text className="text-xs font-semibold text-[#34302B] mb-1.5">
+                  Допуск веса (±буфер) для сметы:
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {WEIGHT_TOLERANCE_PRESETS.map((grams) => {
+                    const isActive = newWeightBufferG === grams;
+                    return (
+                      <Pressable
+                        key={grams}
+                        testID={`order-buffer-chip-${grams}`}
+                        onPress={() => {
+                          if (Platform.OS !== 'web') {
+                            Haptics.selectionAsync().catch(() => {});
+                          }
+                          setNewWeightBufferG(grams);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                        accessibilityLabel={`Допуск веса ${grams} грамм`}
+                        className={`min-h-[48px] px-3 py-2 rounded-xl border items-center justify-center active:scale-95 ${
+                          isActive
+                            ? 'bg-[#C4552D] border-[#C4552D]'
+                            : 'bg-white border-[rgba(88,80,72,0.15)]'
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-bold ${
+                            isActive ? 'text-[#FCFBF9]' : 'text-[#34302B]'
+                          }`}
+                        >
+                          ±{grams} г
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 

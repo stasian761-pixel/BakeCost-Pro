@@ -103,4 +103,28 @@ describe('ProfitSimulator (VF-006: Симулятор чистой прибыл�
     // 500.5 / 0.5 = 1001.0 -> 1050 ₽
     expect(rounded.recommendedRetailPriceRub).toBe(1050.0);
   });
+
+  it('рассчитывает произвольную ставку налога из настроек (например, 22% НДС/ОСНО или 15% УСН)', () => {
+    const input = {
+      costPrimeRub: 1000.0,
+      laborHours: 2.0,
+      hourlyRateRub: 400.0, // 800 ₽ труд -> базовая себестоимость 1800 ₽
+      targetMarginPct: 45.0,
+      isNpdTaxEnabled: true,
+      isB2BClient: false,
+      customTaxRatePercent: 22.0, // 22% НДС
+    };
+
+    const result = simulateProfit(input, 1.0);
+
+    expect(result.taxRatePercent).toBe(22.0);
+    // Знаменатель: 1 - 0.45 - 0.22 = 0.33
+    // Сырая цена: 1800 / 0.33 = 5454.55 ₽
+    // Округление до 50 ₽: 5500.00 ₽
+    expect(result.recommendedRetailPriceRub).toBe(5500.0);
+    // Налог 22% от 5500 = 1210.00 ₽
+    expect(result.taxAmountRub).toBe(1210.0);
+    // Чистый заработок «В карман»: 5500 - 1000 (сырье) - 1210 (налог) = 3290.00 ₽
+    expect(result.netPocketIncomeRub).toBe(3290.0);
+  });
 });

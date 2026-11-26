@@ -7,7 +7,7 @@
 > **Expo Router Route:** `app/(tabs)/orders.tsx` (Fourth Tab; supports `?openCreate=true`, `?orderId=<id>`)  
 > **Style:** Frosted Kitchen Ledger (Serene UI)  
 > **Core Features:** [VF-10](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-010-dynamic-sbp-qr-deposit.md), [VF-11](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-011-chronological-orders-calendar.md)  
-> **Purpose:** Visual specification for the chronological pastry orders schedule: deadline section groups (Today, Tomorrow, Weekend), 50% deposit tracking, remaining balance owed on pickup, editable orders & status toggles, manageable quick dessert templates (delete all without resurrection + «Назначить» picker), and direct quote export action.
+> **Purpose:** Visual specification for the chronological pastry orders schedule: deadline section groups (Today, Tomorrow, Weekend), 50% deposit tracking, remaining balance owed on pickup, editable orders & status toggles, manageable quick dessert templates (SQLite `usage_events` + Web `localStorage` persistence, delete all without resurrection + «Назначить» picker), selectable weight buffer (`±10..200 g`) carried into quotes/handover, and direct quote export action.
 
 ---
 

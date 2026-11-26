@@ -244,4 +244,40 @@ describe('QuoteScreen (/quote/[orderId]) - Variant 1 Native Share Sheet & Graphi
     expect(colors).not.toContain('rgb(0, 0, 0)');
     expect(colors).not.toContain('rgba(0, 0, 0, 1)');
   });
+
+  it('использует переданный весовой буфер (10 г для пирожных или 200 г для ярусного торта) вместо захардкоженных 150 г', async () => {
+    vi.mocked(useLocalSearchParams).mockReturnValue({
+      orderId: 'order-draft',
+      weightBufferG: '200',
+      baseWeightKg: '4.0',
+      diameterCm: '24',
+      agreedPrice: '9500',
+      dessertTitle: 'Ярусный медовик',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<QuoteScreen />);
+    });
+
+    const allText = extractAllText(renderer.root).join(' ');
+    expect(allText).toContain('Ярусный медовик (4 кг)');
+    expect(allText).toContain('±200 г без доплаты');
+    expect(allText).not.toContain('±150 г');
+
+    // Проверяем допуск ±10 г для пирожных/капкейков
+    vi.mocked(useLocalSearchParams).mockReturnValue({
+      orderId: 'order-draft',
+      weightBufferG: '10',
+      baseWeightKg: '0.6',
+      agreedPrice: '2550',
+      dessertTitle: 'Набор капкейков',
+    });
+
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<QuoteScreen />);
+    });
+    const pastryText = extractAllText(renderer.root).join(' ');
+    expect(pastryText).toContain('±10 г без доплаты');
+  });
 });

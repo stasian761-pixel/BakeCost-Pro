@@ -11,6 +11,7 @@ import {
   computeOrderInflationImpactFromValues,
   roundCurrency,
 } from '@/core/services/pricing-math';
+import { DEFAULT_WEIGHT_TOLERANCE_GRAMS } from '@/core/services/weight-buffer';
 import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
 import { asc, eq, isNull } from 'drizzle-orm';
@@ -21,13 +22,17 @@ export type OrderRecord = Order;
 export interface OrderWithInflationView {
   order: OrderRecord;
   dessertName: string;
+  dessertWeightBufferG?: number;
   balanceDueRub: number;
   inflationImpact: OrderInflationImpact;
 }
 
 function buildOrderView(
   orderRow: OrderRecord,
-  dessertCostMap: ReadonlyMap<string, { name: string; calculatedCostPriceRub: number }>,
+  dessertCostMap: ReadonlyMap<
+    string,
+    { name: string; calculatedCostPriceRub: number; weightBufferG: number }
+  >,
 ): OrderWithInflationView {
   const linkedDessert = orderRow.dessertId ? dessertCostMap.get(orderRow.dessertId) : undefined;
   const currentCalculatedCostRub = linkedDessert
@@ -36,6 +41,7 @@ function buildOrderView(
 
   const dessertName =
     linkedDessert?.name ?? orderRow.dessertTitleSnapshot ?? 'Индивидуальный десерт';
+  const dessertWeightBufferG = linkedDessert?.weightBufferG ?? DEFAULT_WEIGHT_TOLERANCE_GRAMS;
 
   const balanceDueRub = Math.max(
     0,
@@ -55,6 +61,7 @@ function buildOrderView(
   return {
     order: orderRow,
     dessertName,
+    dessertWeightBufferG,
     balanceDueRub,
     inflationImpact,
   };
@@ -77,7 +84,11 @@ export async function getOrdersWithInflation(
     const dessertMap = new Map(
       getWebDesserts().map((d) => [
         d.id,
-        { name: d.name, calculatedCostPriceRub: d.calculatedCostPriceRub },
+        {
+          name: d.name,
+          calculatedCostPriceRub: d.calculatedCostPriceRub,
+          weightBufferG: d.weightBufferG,
+        },
       ]),
     );
 
@@ -97,6 +108,7 @@ export async function getOrdersWithInflation(
         id: desserts.id,
         name: desserts.name,
         calculatedCostPriceRub: desserts.calculatedCostPriceRub,
+        weightBufferG: desserts.weightBufferG,
       })
       .from(desserts)
       .all();
@@ -104,7 +116,11 @@ export async function getOrdersWithInflation(
     const dessertMap = new Map(
       dessertRows.map((d) => [
         d.id,
-        { name: d.name, calculatedCostPriceRub: d.calculatedCostPriceRub },
+        {
+          name: d.name,
+          calculatedCostPriceRub: d.calculatedCostPriceRub,
+          weightBufferG: d.weightBufferG,
+        },
       ]),
     );
 
