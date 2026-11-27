@@ -1,5 +1,6 @@
 import {
   type CatalogSubRecipeItem,
+  type CreateSubRecipeItemInput,
   type DessertRecord,
   createSubRecipe,
   deleteDessertById,
@@ -8,6 +9,10 @@ import {
   getCatalogSubRecipes,
   updateSubRecipeLossesAndCascade,
 } from '@/core/repositories/desserts-repository';
+import {
+  type IngredientRecord,
+  getPantryIngredients,
+} from '@/core/repositories/ingredients-repository';
 import {
   type SubRecipeCategory,
   computeCulinaryLosses,
@@ -143,6 +148,29 @@ export default function DessertsScreen() {
   const [subToast, setSubToast] = useState<string | null>(null);
   const [isSavingSub, setIsSavingSub] = useState<boolean>(false);
 
+  // Конструктор состава заготовки из сырья Кладовой (VF-002, VF-004)
+  const [modalIngredients, setModalIngredients] = useState<
+    Array<{
+      ingredientId: string;
+      name: string;
+      unitType: string;
+      costPerUnit: number;
+      grossWeightG: number;
+    }>
+  >([]);
+  const [isPantryPickerOpen, setIsPantryPickerOpen] = useState(false);
+  const [pantryStock, setPantryStock] = useState<IngredientRecord[]>([]);
+  const [pantrySearchQuery, setPantrySearchQuery] = useState('');
+
+  const loadPantryStock = useCallback(async () => {
+    try {
+      const items = await getPantryIngredients();
+      setPantryStock(items);
+    } catch (err) {
+      console.error('[DessertsScreen] Ошибка загрузки сырья кладовой:', err);
+    }
+  }, []);
+
   const loadCatalog = useCallback(async () => {
     try {
       const [loadedDesserts, loadedSubs] = await Promise.all([
@@ -164,7 +192,8 @@ export default function DessertsScreen() {
   useFocusEffect(
     useCallback(() => {
       void loadCatalog();
-    }, [loadCatalog]),
+      void loadPantryStock();
+    }, [loadCatalog, loadPantryStock]),
   );
 
   const handleToggleTemplate = (dessertId: string) => {
@@ -220,6 +249,8 @@ export default function DessertsScreen() {
     setIsCreatingSubRecipe(false);
     setSubFormError(null);
     setSubToast(null);
+    setIsPantryPickerOpen(false);
+    setModalIngredients([]);
     handledEditTokenRef.current = null;
     if (routeEditSubRecipeId || routeReturnDessertId || routeReturnTab || routeOpenToken) {
       router.setParams?.({
@@ -236,21 +267,43 @@ export default function DessertsScreen() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    const inferredRawWeight = Math.round(
-      inferRawBatchWeightFromNetOutput(sub.outputNetWeightG, sub.bakeLossPct, sub.trimLossPct),
-    );
     setIsCreatingSubRecipe(false);
     setSubFormError(null);
     setSubToast(null);
+    setIsPantryPickerOpen(false);
     setEditingSubRecipe(sub);
     setNewSubName(sub.name);
-    setNewSubRawWeight(String(inferredRawWeight));
-    setNewSubRawCost(String(sub.computedCostRub));
     setSubBakeLoss(sub.bakeLossPct);
     setDisplaySubBakeLoss(sub.bakeLossPct);
     setSubTrimLoss(sub.trimLossPct);
     setDisplaySubTrimLoss(sub.trimLossPct);
     setSubCategory(sub.category as SubRecipeCategory);
+
+    if (sub.items && sub.items.length > 0) {
+      setModalIngredients(
+        sub.items.map((i) => ({
+          ingredientId: i.ingredientId,
+          name: i.name,
+          unitType: i.unitType,
+          costPerUnit: i.costPerUnit,
+          grossWeightG: i.grossWeightG,
+        })),
+      );
+      const totalWeight = sub.items.reduce((sum, i) => sum + i.grossWeightG, 0);
+      const totalCost = sub.items.reduce(
+        (sum, i) => roundCurrency(sum + roundCurrency(i.grossWeightG * i.costPerUnit)),
+        0,
+      );
+      setNewSubRawWeight(String(Math.round(totalWeight)));
+      setNewSubRawCost(String(totalCost));
+    } else {
+      setModalIngredients([]);
+      const inferredRawWeight = Math.round(
+        inferRawBatchWeightFromNetOutput(sub.outputNetWeightG, sub.bakeLossPct, sub.trimLossPct),
+      );
+      setNewSubRawWeight(String(inferredRawWeight));
+      setNewSubRawCost(String(sub.computedCostRub));
+    }
   }, []);
 
   useEffect(() => {
@@ -285,6 +338,8 @@ export default function DessertsScreen() {
     setEditingSubRecipe(null);
     setIsCreatingSubRecipe(true);
     setNewSubName('');
+    setModalIngredients([]);
+    setIsPantryPickerOpen(false);
     setNewSubRawWeight('500');
     setNewSubRawCost('350');
     setSubCategory('cream');
@@ -305,6 +360,78 @@ export default function DessertsScreen() {
       setSubTrimLoss(defaults.trimLossPct);
       setDisplaySubTrimLoss(defaults.trimLossPct);
     }
+  };
+
+  const handleAddIngredientFromPantry = (ing: IngredientRecord) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    const defaultWeight = ing.unitType === 'pcs' ? 2 : ing.unitType === 'ml' ? 200 : 150;
+    const existingIdx = modalIngredients.findIndex((i) => i.ingredientId === ing.id);
+    let nextList: typeof modalIngredients;
+    if (existingIdx >= 0) {
+      nextList = modalIngredients.map((i, idx) =>
+        idx === existingIdx ? { ...i, grossWeightG: i.grossWeightG + defaultWeight } : i,
+      );
+    } else {
+      nextList = [
+        ...modalIngredients,
+        {
+          ingredientId: ing.id,
+          name: ing.name,
+          unitType: ing.unitType,
+          costPerUnit: ing.costPerUnit,
+          grossWeightG: defaultWeight,
+        },
+      ];
+    }
+    setModalIngredients(nextList);
+    const totalW = nextList.reduce((s, it) => s + it.grossWeightG, 0);
+    const totalC = nextList.reduce(
+      (s, it) => roundCurrency(s + roundCurrency(it.grossWeightG * it.costPerUnit)),
+      0,
+    );
+    setNewSubRawWeight(String(Math.round(totalW)));
+    setNewSubRawCost(String(totalC));
+    setIsPantryPickerOpen(false);
+  };
+
+  const handleUpdateIngredientWeight = (ingredientId: string, deltaG: number) => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    const nextList = modalIngredients
+      .map((it) => {
+        if (it.ingredientId !== ingredientId) return it;
+        const step = it.unitType === 'pcs' ? (deltaG > 0 ? 1 : -1) : deltaG;
+        const min = it.unitType === 'pcs' ? 1 : 10;
+        const newWeight = Math.max(min, Math.round(it.grossWeightG + step));
+        return { ...it, grossWeightG: newWeight };
+      })
+      .filter((it) => it.grossWeightG > 0);
+    setModalIngredients(nextList);
+    const totalW = nextList.reduce((s, it) => s + it.grossWeightG, 0);
+    const totalC = nextList.reduce(
+      (s, it) => roundCurrency(s + roundCurrency(it.grossWeightG * it.costPerUnit)),
+      0,
+    );
+    setNewSubRawWeight(String(Math.round(totalW)));
+    setNewSubRawCost(String(totalC));
+  };
+
+  const handleRemoveIngredient = (ingredientId: string) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    const nextList = modalIngredients.filter((it) => it.ingredientId !== ingredientId);
+    setModalIngredients(nextList);
+    const totalW = nextList.reduce((s, it) => s + it.grossWeightG, 0);
+    const totalC = nextList.reduce(
+      (s, it) => roundCurrency(s + roundCurrency(it.grossWeightG * it.costPerUnit)),
+      0,
+    );
+    setNewSubRawWeight(String(Math.round(totalW)));
+    setNewSubRawCost(String(totalC));
   };
 
   const handleSaveSubRecipe = async () => {
@@ -337,6 +464,13 @@ export default function DessertsScreen() {
           rawBatchCostRub: roundCurrency(parsedCost),
           bakeLossPct: displaySubBakeLoss,
           trimLossPct: displaySubTrimLoss,
+          items:
+            modalIngredients.length > 0
+              ? modalIngredients.map((i) => ({
+                  ingredientId: i.ingredientId,
+                  grossWeightG: i.grossWeightG,
+                }))
+              : undefined,
         });
 
         if (Platform.OS !== 'web') {
@@ -371,6 +505,13 @@ export default function DessertsScreen() {
         category: subCategory,
         rawBatchWeightGrams: Math.round(parsedWeight),
         rawBatchCostRub: roundCurrency(parsedCost),
+        items:
+          modalIngredients.length > 0
+            ? modalIngredients.map((i) => ({
+                ingredientId: i.ingredientId,
+                grossWeightG: i.grossWeightG,
+              }))
+            : undefined,
       });
 
       if (Platform.OS !== 'web') {
@@ -799,6 +940,38 @@ export default function DessertsScreen() {
                     <Text className="text-xs text-[#7F776E] mt-1.5">
                       {`Используется в ${formatCountRu(sub.usedInDessertsCount, ['десерте', 'десертах', 'десертах'])}`}
                     </Text>
+
+                    {/* Плашка состава заготовки из Кладовой (VF-002, VF-004) */}
+                    {sub.items && sub.items.length > 0 && (
+                      <View
+                        testID={`sub-recipe-items-preview-${sub.id}`}
+                        className="mt-2.5 p-2.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.1)]"
+                      >
+                        <View className="flex-row items-center justify-between mb-1.5">
+                          <Text className="text-[11px] font-bold text-[#7F776E] uppercase">
+                            Состав ({sub.items.length}):
+                          </Text>
+                          <Text className="text-[11px] font-semibold text-[#7F776E]">
+                            сырье {formatCurrency(sub.computedCostRub, { decimals: 'auto' })}
+                          </Text>
+                        </View>
+                        <View className="flex-row flex-wrap gap-1.5">
+                          {sub.items.map((it) => (
+                            <View
+                              key={it.id}
+                              className="px-2 py-0.5 rounded bg-white border border-[rgba(88,80,72,0.1)]"
+                            >
+                              <Text className="text-[11px] text-[#34302B]">
+                                {it.name}{' '}
+                                <Text className="font-bold text-[#C4552D]">
+                                  {it.grossWeightG} {it.unitType}
+                                </Text>
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    )}
                   </Pressable>
 
                   <View className="flex-row items-center justify-between mt-3 pt-2.5 border-t border-[rgba(88,80,72,0.08)]">
@@ -808,11 +981,11 @@ export default function DessertsScreen() {
                       hitSlop={4}
                       className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] active:scale-95"
                       accessibilityRole="button"
-                      accessibilityLabel={`Настроить потери и выход для ${sub.name}`}
+                      accessibilityLabel={`Редактировать состав и потери для ${sub.name}`}
                     >
                       <Sliders size={14} color="#C4552D" />
                       <Text className="text-xs font-semibold text-[#C4552D]">
-                        Настроить потери и выход
+                        Редактировать состав и потери
                       </Text>
                     </Pressable>
 
@@ -912,36 +1085,195 @@ export default function DessertsScreen() {
                     />
                   </View>
 
-                  <View className="flex-row gap-3">
-                    <View className="flex-1">
-                      <Text className="text-xs font-bold text-[#34302B] mb-1">
-                        Вес замеса (г) *
+                  {/* Конструктор состава из сырья Кладовой (VF-002, VF-004) */}
+                  <View className="p-3.5 rounded-xl bg-white border border-[rgba(88,80,72,0.12)] mb-1">
+                    <View className="flex-row items-center justify-between mb-2">
+                      <Text className="text-xs font-bold text-[#34302B]">
+                        Состав сырья ({modalIngredients.length})
                       </Text>
-                      <TextInput
-                        testID="new-sub-weight-input"
-                        value={newSubRawWeight}
-                        onChangeText={setNewSubRawWeight}
-                        keyboardType="numeric"
-                        placeholder="500"
-                        placeholderTextColor="#9CA3AF"
-                        className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
-                      />
+                      {modalIngredients.length > 0 && (
+                        <Text className="text-xs font-bold text-[#C4552D]">
+                          {newSubRawWeight} г · {newSubRawCost} ₽
+                        </Text>
+                      )}
                     </View>
-                    <View className="flex-1">
-                      <Text className="text-xs font-bold text-[#34302B] mb-1">
-                        Стоимость сырья (₽) *
+
+                    {modalIngredients.length === 0 ? (
+                      <View className="py-2 items-center">
+                        <Text className="text-xs text-[#7F776E] text-center mb-2">
+                          Ингредиенты пока не выбраны. Вы можете собрать заготовку из Кладовой или
+                          ввести вес и стоимость вручную:
+                        </Text>
+                      </View>
+                    ) : (
+                      <View className="gap-2 mb-2">
+                        {modalIngredients.map((it) => (
+                          <View
+                            key={it.ingredientId}
+                            className="flex-row items-center justify-between py-1.5 border-b border-[rgba(88,80,72,0.08)]"
+                          >
+                            <View className="flex-1 mr-2">
+                              <Text
+                                className="text-xs font-semibold text-[#34302B]"
+                                numberOfLines={1}
+                              >
+                                {it.name}
+                              </Text>
+                              <Text className="text-[11px] text-[#7F776E]">
+                                {formatCurrency(roundCurrency(it.grossWeightG * it.costPerUnit), {
+                                  decimals: 'auto',
+                                })}{' '}
+                                · {it.costPerUnit.toFixed(2)} ₽/{it.unitType}
+                              </Text>
+                            </View>
+                            <View className="flex-row items-center gap-1.5">
+                              <Pressable
+                                testID={`dec-modal-ing-${it.ingredientId}`}
+                                onPress={() => handleUpdateIngredientWeight(it.ingredientId, -50)}
+                                hitSlop={4}
+                                className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                                accessibilityRole="button"
+                                accessibilityLabel={`Уменьшить вес ${it.name}`}
+                              >
+                                <Minus size={12} color="#34302B" />
+                              </Pressable>
+                              <View className="px-2 py-1 bg-[#FAF7F2] rounded min-w-[50px] items-center">
+                                <Text className="text-xs font-bold text-[#34302B]">
+                                  {it.grossWeightG} {it.unitType}
+                                </Text>
+                              </View>
+                              <Pressable
+                                testID={`inc-modal-ing-${it.ingredientId}`}
+                                onPress={() => handleUpdateIngredientWeight(it.ingredientId, 50)}
+                                hitSlop={4}
+                                className="w-8 h-8 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                                accessibilityRole="button"
+                                accessibilityLabel={`Увеличить вес ${it.name}`}
+                              >
+                                <Plus size={12} color="#34302B" />
+                              </Pressable>
+                              <Pressable
+                                testID={`remove-modal-ing-${it.ingredientId}`}
+                                onPress={() => handleRemoveIngredient(it.ingredientId)}
+                                hitSlop={4}
+                                className="w-8 h-8 rounded-lg bg-[#FFF5EC] border border-[#E8CBB5] items-center justify-center active:scale-90 ml-1"
+                                accessibilityRole="button"
+                                accessibilityLabel={`Удалить ${it.name} из заготовки`}
+                              >
+                                <Trash2 size={12} color="#C4552D" />
+                              </Pressable>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+
+                    {/* Кнопка добавления сырья из Кладовой */}
+                    <Pressable
+                      testID="open-pantry-picker-btn"
+                      onPress={() => setIsPantryPickerOpen(!isPantryPickerOpen)}
+                      hitSlop={4}
+                      className="min-h-[48px] px-3 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#C4552D]/30 flex-row items-center justify-center gap-2 active:scale-95"
+                      accessibilityRole="button"
+                      accessibilityLabel="Добавить сырье из Кладовой"
+                    >
+                      <Plus size={14} color="#C4552D" />
+                      <Text className="text-xs font-bold text-[#C4552D]">
+                        {isPantryPickerOpen ? 'Скрыть выбор сырья' : '+ Добавить сырье из Кладовой'}
                       </Text>
-                      <TextInput
-                        testID="new-sub-cost-input"
-                        value={newSubRawCost}
-                        onChangeText={setNewSubRawCost}
-                        keyboardType="numeric"
-                        placeholder="350"
-                        placeholderTextColor="#9CA3AF"
-                        className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
-                      />
-                    </View>
+                    </Pressable>
+
+                    {/* Выпадающий список сырья Кладовой с поиском */}
+                    {isPantryPickerOpen && (
+                      <View className="mt-2.5 p-2 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] max-h-56">
+                        <View className="flex-row items-center bg-white px-2.5 py-1.5 rounded-lg border border-[rgba(88,80,72,0.15)] mb-2">
+                          <Search size={14} color="#7F776E" />
+                          <TextInput
+                            testID="pantry-picker-search"
+                            value={pantrySearchQuery}
+                            onChangeText={setPantrySearchQuery}
+                            placeholder="Поиск по Кладовой..."
+                            placeholderTextColor="#9CA3AF"
+                            className="flex-1 ml-2 text-xs text-[#34302B] py-1"
+                          />
+                          {pantrySearchQuery ? (
+                            <Pressable onPress={() => setPantrySearchQuery('')} hitSlop={4}>
+                              <X size={14} color="#7F776E" />
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        <ScrollView nestedScrollEnabled className="max-h-40">
+                          {pantryStock
+                            .filter((item) =>
+                              pantrySearchQuery.trim()
+                                ? item.name
+                                    .toLowerCase()
+                                    .includes(pantrySearchQuery.trim().toLowerCase())
+                                : true,
+                            )
+                            .map((item) => (
+                              <Pressable
+                                key={item.id}
+                                testID={`pantry-picker-item-${item.id}`}
+                                onPress={() => handleAddIngredientFromPantry(item)}
+                                className="flex-row items-center justify-between py-2 px-2 border-b border-[rgba(88,80,72,0.06)] active:bg-[#EEEAE3]"
+                                accessibilityRole="button"
+                                accessibilityLabel={`Выбрать ${item.name}`}
+                              >
+                                <View className="flex-1 mr-2">
+                                  <Text
+                                    className="text-xs font-semibold text-[#34302B]"
+                                    numberOfLines={1}
+                                  >
+                                    {item.name}
+                                  </Text>
+                                  <Text className="text-[10px] text-[#7F776E]">
+                                    {item.costPerUnit.toFixed(2)} ₽/{item.unitType} ·{' '}
+                                    {item.packageWeightOrQuantity} {item.unitType} за{' '}
+                                    {item.packagePriceRub} ₽
+                                  </Text>
+                                </View>
+                                <Plus size={14} color="#C4552D" />
+                              </Pressable>
+                            ))}
+                        </ScrollView>
+                      </View>
+                    )}
                   </View>
+
+                  {/* Ручные поля веса и стоимости (показываются если ингредиенты не добавлены) */}
+                  {modalIngredients.length === 0 && (
+                    <View className="flex-row gap-3">
+                      <View className="flex-1">
+                        <Text className="text-xs font-bold text-[#34302B] mb-1">
+                          Вес замеса (г) *
+                        </Text>
+                        <TextInput
+                          testID="new-sub-weight-input"
+                          value={newSubRawWeight}
+                          onChangeText={setNewSubRawWeight}
+                          keyboardType="numeric"
+                          placeholder="500"
+                          placeholderTextColor="#9CA3AF"
+                          className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
+                        />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs font-bold text-[#34302B] mb-1">
+                          Стоимость сырья (₽) *
+                        </Text>
+                        <TextInput
+                          testID="new-sub-cost-input"
+                          value={newSubRawCost}
+                          onChangeText={setNewSubRawCost}
+                          keyboardType="numeric"
+                          placeholder="350"
+                          placeholderTextColor="#9CA3AF"
+                          className="min-h-[48px] w-full rounded-xl border border-[rgba(88,80,72,0.2)] bg-white px-3 text-sm font-bold text-[#34302B]"
+                        />
+                      </View>
+                    </View>
+                  )}
                 </View>
               )}
 

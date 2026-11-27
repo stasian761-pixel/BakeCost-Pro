@@ -18,6 +18,7 @@ import {
   getWebSubRecipes,
   persistWebDessertComponents,
   persistWebDesserts,
+  persistWebSubRecipeItems,
   persistWebSubRecipes,
 } from '@/core/database/web-catalog-storage';
 import {
@@ -41,8 +42,26 @@ import { Platform } from 'react-native';
 export type DessertRecord = Dessert;
 export type CatalogDessertItem = DessertRecord;
 
+export interface SubRecipeItemView {
+  id: string;
+  subRecipeId: string;
+  ingredientId: string;
+  name: string;
+  unitType: 'g' | 'ml' | 'pcs' | 'm';
+  costPerUnit: number;
+  grossWeightG: number;
+  computedCostRub: number;
+  itemOrder: number;
+}
+
 export interface CatalogSubRecipeItem extends SubRecipe {
   usedInDessertsCount: number;
+  items?: SubRecipeItemView[];
+}
+
+export interface CreateSubRecipeItemInput {
+  ingredientId: string;
+  grossWeightG: number;
 }
 
 export interface CatalogDessertFilterParams {
@@ -199,12 +218,34 @@ export async function getCatalogSubRecipes(
       }
     }
 
+    const allWebItems = getWebSubRecipeItems();
+    const allWebIngredients = new Map(getWebIngredients().map((i) => [i.id, i]));
+    const itemsBySubRecipe = new Map<string, SubRecipeItemView[]>();
+
+    for (const it of allWebItems) {
+      const ing = allWebIngredients.get(it.ingredientId);
+      const list = itemsBySubRecipe.get(it.subRecipeId) ?? [];
+      list.push({
+        id: it.id,
+        subRecipeId: it.subRecipeId,
+        ingredientId: it.ingredientId,
+        name: ing?.name ?? 'Сырье',
+        unitType: (ing?.unitType as 'g' | 'ml' | 'pcs' | 'm') ?? 'g',
+        costPerUnit: ing?.costPerUnit ?? 0,
+        grossWeightG: it.grossWeightG,
+        computedCostRub: it.computedCostRub,
+        itemOrder: it.itemOrder,
+      });
+      itemsBySubRecipe.set(it.subRecipeId, list);
+    }
+
     return getWebSubRecipes()
       .filter((sr) => !sr.isArchived && !sr.deletedAt)
       .filter((sr) => matchesSearch(sr.name, q))
       .map((sr) => ({
         ...sr,
         usedInDessertsCount: usageMap.get(sr.id)?.size ?? 0,
+        items: (itemsBySubRecipe.get(sr.id) ?? []).sort((a, b) => a.itemOrder - b.itemOrder),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   }
@@ -231,11 +272,55 @@ export async function getCatalogSubRecipes(
       usageRows.map((row) => [row.subRecipeId, Number(row.cnt)]),
     );
 
+    const itemRows = database.all<{
+      id: string;
+      subRecipeId: string;
+      ingredientId: string;
+      name: string;
+      unitType: 'g' | 'ml' | 'pcs' | 'm';
+      costPerUnit: number;
+      grossWeightG: number;
+      computedCostRub: number;
+      itemOrder: number;
+    }>(sql`
+      SELECT 
+        sri.id as id,
+        sri.sub_recipe_id as subRecipeId,
+        sri.ingredient_id as ingredientId,
+        i.name as name,
+        i.unit_type as unitType,
+        i.cost_per_unit as costPerUnit,
+        sri.gross_weight_g as grossWeightG,
+        sri.computed_cost_rub as computedCostRub,
+        sri.item_order as itemOrder
+      FROM sub_recipe_items sri
+      JOIN ingredients i ON i.id = sri.ingredient_id
+      ORDER BY sri.item_order ASC
+    `);
+
+    const itemsBySubRecipe = new Map<string, SubRecipeItemView[]>();
+    for (const r of itemRows) {
+      const list = itemsBySubRecipe.get(r.subRecipeId) ?? [];
+      list.push({
+        id: r.id,
+        subRecipeId: r.subRecipeId,
+        ingredientId: r.ingredientId,
+        name: r.name,
+        unitType: r.unitType,
+        costPerUnit: r.costPerUnit,
+        grossWeightG: r.grossWeightG,
+        computedCostRub: r.computedCostRub,
+        itemOrder: r.itemOrder,
+      });
+      itemsBySubRecipe.set(r.subRecipeId, list);
+    }
+
     return rows
       .filter((sr) => matchesSearch(sr.name, q))
       .map((sr) => ({
         ...sr,
         usedInDessertsCount: usageMap.get(sr.id) ?? 0,
+        items: itemsBySubRecipe.get(sr.id) ?? [],
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   } catch {
@@ -382,6 +467,7 @@ export interface UpdateSubRecipeLossesInput {
   rawBatchWeightGrams?: number;
   rawBatchCostRub?: number;
   name?: string;
+  items?: CreateSubRecipeItemInput[];
 }
 
 export interface UpdateSubRecipeLossesResult {
@@ -531,17 +617,30 @@ export async function getSubRecipeById(
   }
 }
 
+/**
+ * Загружает заготовку со всеми входящими ингредиентами из sub_recipe_items.
+ */
+export async function getSubRecipeWithItems(
+  subRecipeId: string,
+  database: AppDatabase = db,
+): Promise<CatalogSubRecipeItem | null> {
+  const list = await getCatalogSubRecipes(undefined, database);
+  return list.find((sr) => sr.id === subRecipeId) ?? null;
+}
+
 export interface CreateSubRecipeInput {
   name: string;
   category: SubRecipeCategory;
-  rawBatchWeightGrams: number;
-  rawBatchCostRub: number;
+  rawBatchWeightGrams?: number;
+  rawBatchCostRub?: number;
   bakeLossPct: number;
   trimLossPct: number;
+  items?: CreateSubRecipeItemInput[];
 }
 
 /**
  * Создает новую заготовку (полуфабрикат) с расчетом чистого выхода и удельной стоимости за 100 г (VF-004).
+ * Поддерживает создание как из списка сырья Кладовой (items), так и прямой ввод веса/стоимости.
  */
 export async function createSubRecipe(
   input: CreateSubRecipeInput,
@@ -553,17 +652,77 @@ export async function createSubRecipe(
   if (!safeName) {
     throw new Error('Укажите название заготовки');
   }
-  if (!Number.isFinite(input.rawBatchWeightGrams) || input.rawBatchWeightGrams <= 0) {
-    throw new Error('Вес замеса заготовки должен быть больше 0 г');
-  }
-  if (!Number.isFinite(input.rawBatchCostRub) || input.rawBatchCostRub < 0) {
-    throw new Error('Стоимость сырья не может быть отрицательной');
-  }
 
   const bakeClamped = Number(Math.min(30, Math.max(0, input.bakeLossPct)).toFixed(1));
   const trimClamped = Number(Math.min(30, Math.max(0, input.trimLossPct)).toFixed(1));
-  const safeCost = roundCurrency(input.rawBatchCostRub);
-  const safeRawWeight = Math.max(1, Math.round(input.rawBatchWeightGrams));
+
+  let computedCostRub = 0;
+  let rawBatchWeightG = 0;
+  let computedItems: Array<{
+    ingredientId: string;
+    grossWeightG: number;
+    computedCostRub: number;
+    itemOrder: number;
+  }> = [];
+
+  if (input.items && input.items.length > 0) {
+    if (Platform.OS === 'web') {
+      const webIngredients = new Map(getWebIngredients().map((i) => [i.id, i]));
+      computedItems = input.items.map((it, idx) => {
+        const ing = webIngredients.get(it.ingredientId);
+        if (!ing) {
+          throw new Error(`Ингредиент с ID "${it.ingredientId}" не найден в Кладовой.`);
+        }
+        const grossWeightG = Math.max(0.1, Number(it.grossWeightG) || 0);
+        const itemCost = roundCurrency(grossWeightG * ing.costPerUnit);
+        rawBatchWeightG += grossWeightG;
+        computedCostRub = roundCurrency(computedCostRub + itemCost);
+        return {
+          ingredientId: it.ingredientId,
+          grossWeightG,
+          computedCostRub: itemCost,
+          itemOrder: idx + 1,
+        };
+      });
+    } else {
+      const ingIds = input.items.map((it) => it.ingredientId);
+      const ingRows = database
+        .select()
+        .from(ingredients)
+        .where(inArray(ingredients.id, ingIds))
+        .all();
+      const ingMap = new Map(ingRows.map((i) => [i.id, i]));
+
+      computedItems = input.items.map((it, idx) => {
+        const ing = ingMap.get(it.ingredientId);
+        if (!ing) {
+          throw new Error(`Ингредиент с ID "${it.ingredientId}" не найден в Кладовой.`);
+        }
+        const grossWeightG = Math.max(0.1, Number(it.grossWeightG) || 0);
+        const itemCost = roundCurrency(grossWeightG * ing.costPerUnit);
+        rawBatchWeightG += grossWeightG;
+        computedCostRub = roundCurrency(computedCostRub + itemCost);
+        return {
+          ingredientId: it.ingredientId,
+          grossWeightG,
+          computedCostRub: itemCost,
+          itemOrder: idx + 1,
+        };
+      });
+    }
+  } else {
+    if (!Number.isFinite(input.rawBatchWeightGrams) || (input.rawBatchWeightGrams ?? 0) <= 0) {
+      throw new Error('Вес замеса заготовки должен быть больше 0 г');
+    }
+    if (!Number.isFinite(input.rawBatchCostRub) || (input.rawBatchCostRub ?? 0) < 0) {
+      throw new Error('Стоимость сырья не может быть отрицательной');
+    }
+    rawBatchWeightG = Math.max(1, Math.round(input.rawBatchWeightGrams ?? 0));
+    computedCostRub = roundCurrency(input.rawBatchCostRub ?? 0);
+  }
+
+  const safeCost = roundCurrency(computedCostRub);
+  const safeRawWeight = Math.max(1, Math.round(rawBatchWeightG));
 
   const lossResult = computeCulinaryLosses(safeCost, safeRawWeight, {
     bakeLossPct: bakeClamped,
@@ -571,8 +730,9 @@ export async function createSubRecipe(
   });
 
   const nowIso = dayjs().toISOString();
+  const newSubId = `sub_${generateUUID()}`;
   const newSubRecipe: SubRecipe = {
-    id: `sub_${generateUUID()}`,
+    id: newSubId,
     userId: 'local_user',
     name: safeName,
     category: input.category,
@@ -590,10 +750,45 @@ export async function createSubRecipe(
   if (Platform.OS === 'web') {
     const existing = getWebSubRecipes();
     persistWebSubRecipes([...existing, newSubRecipe]);
+    if (computedItems.length > 0) {
+      const existingItems = getWebSubRecipeItems();
+      const newItems = computedItems.map((ci) => ({
+        id: `sri_${generateUUID()}`,
+        userId: 'local_user',
+        subRecipeId: newSubId,
+        ingredientId: ci.ingredientId,
+        itemOrder: ci.itemOrder,
+        grossWeightG: ci.grossWeightG,
+        computedCostRub: ci.computedCostRub,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }));
+      persistWebSubRecipeItems([...existingItems, ...newItems]);
+    }
     return newSubRecipe;
   }
 
-  database.insert(subRecipes).values(newSubRecipe).run();
+  database.transaction((tx) => {
+    tx.insert(subRecipes).values(newSubRecipe).run();
+    if (computedItems.length > 0) {
+      tx.insert(subRecipeItems)
+        .values(
+          computedItems.map((ci) => ({
+            id: `sri_${generateUUID()}`,
+            userId: 'local_user',
+            subRecipeId: newSubId,
+            ingredientId: ci.ingredientId,
+            itemOrder: ci.itemOrder,
+            grossWeightG: ci.grossWeightG,
+            computedCostRub: ci.computedCostRub,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          })),
+        )
+        .run();
+    }
+  });
+
   return newSubRecipe;
 }
 
@@ -623,15 +818,47 @@ export async function updateSubRecipeLossesAndCascade(
     const current = subList[targetIdx];
     const nextName = input.name?.trim() ? input.name.trim() : current.name;
     const nextCategory = input.category ?? current.category;
+    let computedItems: Array<{
+      ingredientId: string;
+      grossWeightG: number;
+      computedCostRub: number;
+      itemOrder: number;
+    }> = [];
+
+    let calculatedBatchCostRub = input.rawBatchCostRub;
+    let calculatedRawWeightG = input.rawBatchWeightGrams;
+
+    if (input.items && input.items.length > 0) {
+      const webIngredients = new Map(getWebIngredients().map((i) => [i.id, i]));
+      let totalWeight = 0;
+      let totalCost = 0;
+      computedItems = input.items.map((it, idx) => {
+        const ing = webIngredients.get(it.ingredientId);
+        if (!ing) throw new Error(`Ингредиент с ID "${it.ingredientId}" не найден в Кладовой.`);
+        const grossWeightG = Math.max(0.1, Number(it.grossWeightG) || 0);
+        const itemCost = roundCurrency(grossWeightG * ing.costPerUnit);
+        totalWeight += grossWeightG;
+        totalCost = roundCurrency(totalCost + itemCost);
+        return {
+          ingredientId: it.ingredientId,
+          grossWeightG,
+          computedCostRub: itemCost,
+          itemOrder: idx + 1,
+        };
+      });
+      calculatedBatchCostRub = totalCost;
+      calculatedRawWeightG = Math.max(1, Math.round(totalWeight));
+    }
+
     const nextBatchCostRub =
-      input.rawBatchCostRub !== undefined &&
-      Number.isFinite(input.rawBatchCostRub) &&
-      input.rawBatchCostRub >= 0
-        ? roundCurrency(input.rawBatchCostRub)
+      calculatedBatchCostRub !== undefined &&
+      Number.isFinite(calculatedBatchCostRub) &&
+      calculatedBatchCostRub >= 0
+        ? roundCurrency(calculatedBatchCostRub)
         : current.computedCostRub;
     const rawBatchWeightG =
-      input.rawBatchWeightGrams && input.rawBatchWeightGrams > 0
-        ? input.rawBatchWeightGrams
+      calculatedRawWeightG && calculatedRawWeightG > 0
+        ? calculatedRawWeightG
         : inferRawBatchWeightFromNetOutput(
             current.outputNetWeightG,
             current.bakeLossPct,
@@ -658,6 +885,24 @@ export async function updateSubRecipeLossesAndCascade(
     const nextSubRecipes = [...subList];
     nextSubRecipes[targetIdx] = updatedSubRecipe;
     persistWebSubRecipes(nextSubRecipes);
+
+    if (input.items !== undefined) {
+      const otherItems = getWebSubRecipeItems().filter(
+        (it) => it.subRecipeId !== input.subRecipeId,
+      );
+      const newItems = computedItems.map((ci) => ({
+        id: `sri_${generateUUID()}`,
+        userId: 'local_user',
+        subRecipeId: input.subRecipeId,
+        ingredientId: ci.ingredientId,
+        itemOrder: ci.itemOrder,
+        grossWeightG: ci.grossWeightG,
+        computedCostRub: ci.computedCostRub,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }));
+      persistWebSubRecipeItems([...otherItems, ...newItems]);
+    }
 
     const components = getWebDessertComponents();
     const affectedDessertIds = new Set<string>();
@@ -735,15 +980,49 @@ export async function updateSubRecipeLossesAndCascade(
 
     const nextName = input.name?.trim() ? input.name.trim() : current.name;
     const nextCategory = input.category ?? current.category;
+    let computedItems: Array<{
+      ingredientId: string;
+      grossWeightG: number;
+      computedCostRub: number;
+      itemOrder: number;
+    }> = [];
+
+    let calculatedBatchCostRub = input.rawBatchCostRub;
+    let calculatedRawWeightG = input.rawBatchWeightGrams;
+
+    if (input.items && input.items.length > 0) {
+      const ingIds = input.items.map((it) => it.ingredientId);
+      const ingRows = tx.select().from(ingredients).where(inArray(ingredients.id, ingIds)).all();
+      const ingMap = new Map(ingRows.map((i) => [i.id, i]));
+      let totalWeight = 0;
+      let totalCost = 0;
+      computedItems = input.items.map((it, idx) => {
+        const ing = ingMap.get(it.ingredientId);
+        if (!ing) throw new Error(`Ингредиент с ID "${it.ingredientId}" не найден в Кладовой.`);
+        const grossWeightG = Math.max(0.1, Number(it.grossWeightG) || 0);
+        const itemCost = roundCurrency(grossWeightG * ing.costPerUnit);
+        totalWeight += grossWeightG;
+        totalCost = roundCurrency(totalCost + itemCost);
+        return {
+          ingredientId: it.ingredientId,
+          grossWeightG,
+          computedCostRub: itemCost,
+          itemOrder: idx + 1,
+        };
+      });
+      calculatedBatchCostRub = totalCost;
+      calculatedRawWeightG = Math.max(1, Math.round(totalWeight));
+    }
+
     const nextBatchCostRub =
-      input.rawBatchCostRub !== undefined &&
-      Number.isFinite(input.rawBatchCostRub) &&
-      input.rawBatchCostRub >= 0
-        ? roundCurrency(input.rawBatchCostRub)
+      calculatedBatchCostRub !== undefined &&
+      Number.isFinite(calculatedBatchCostRub) &&
+      calculatedBatchCostRub >= 0
+        ? roundCurrency(calculatedBatchCostRub)
         : current.computedCostRub;
     const rawBatchWeightG =
-      input.rawBatchWeightGrams && input.rawBatchWeightGrams > 0
-        ? input.rawBatchWeightGrams
+      calculatedRawWeightG && calculatedRawWeightG > 0
+        ? calculatedRawWeightG
         : inferRawBatchWeightFromNetOutput(
             current.outputNetWeightG,
             current.bakeLossPct,
@@ -771,6 +1050,27 @@ export async function updateSubRecipeLossesAndCascade(
       })
       .where(eq(subRecipes.id, current.id))
       .run();
+
+    if (input.items !== undefined) {
+      tx.delete(subRecipeItems).where(eq(subRecipeItems.subRecipeId, input.subRecipeId)).run();
+      if (computedItems.length > 0) {
+        tx.insert(subRecipeItems)
+          .values(
+            computedItems.map((ci) => ({
+              id: `sri_${generateUUID()}`,
+              userId: 'local_user',
+              subRecipeId: input.subRecipeId,
+              ingredientId: ci.ingredientId,
+              itemOrder: ci.itemOrder,
+              grossWeightG: ci.grossWeightG,
+              computedCostRub: ci.computedCostRub,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            })),
+          )
+          .run();
+      }
+    }
 
     const updatedSubRecipe: SubRecipe = {
       ...current,
@@ -1314,3 +1614,8 @@ export async function deleteSubRecipeById(
     return false;
   }
 }
+
+/**
+ * Алиас для обновления состава и кулинарных потерь полуфабриката (VF-002, VF-004).
+ */
+export const updateSubRecipeWithItemsAndCascade = updateSubRecipeLossesAndCascade;

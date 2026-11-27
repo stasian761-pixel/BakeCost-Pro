@@ -1,5 +1,6 @@
 import DessertsScreen from '@/../app/(tabs)/desserts';
 import * as dessertsRepo from '@/core/repositories/desserts-repository';
+import * as ingredientsRepo from '@/core/repositories/ingredients-repository';
 import { DEFAULT_TEMPLATE_IDS, useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -503,5 +504,158 @@ describe('DessertsScreen (Screen 3: Каталог десертов и заго�
 
     // Модалка снова открылась!
     expect(modal.props.visible).toBe(true);
+  });
+
+  it('поддерживает конструктор ингредиентов из кладовой: добавление, изменение веса, удаление и сохранение в заготовку', async () => {
+    const mockSubWithItems: dessertsRepo.CatalogSubRecipeItem[] = [
+      {
+        id: 'sub_items_1',
+        userId: 'local_user',
+        name: 'Крем Маскарпоне',
+        category: 'cream',
+        bakeLossPct: 0,
+        trimLossPct: 0,
+        outputNetWeightG: 250,
+        computedCostRub: 260,
+        costPer100gRub: 104,
+        isArchived: false,
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-11-11T10:00:00.000Z',
+        deletedAt: null,
+        usedInDessertsCount: 2,
+        items: [
+          {
+            id: 'sri_1',
+            subRecipeId: 'sub_items_1',
+            ingredientId: 'ing_mascarpone',
+            name: 'Сыр Маскарпоне',
+            unitType: 'g',
+            costPerUnit: 1.04,
+            grossWeightG: 250,
+            computedCostRub: 260,
+            itemOrder: 0,
+          },
+        ],
+      },
+    ];
+
+    const mockPantryItems: ingredientsRepo.IngredientRecord[] = [
+      {
+        id: 'ing_mascarpone',
+        userId: 'local_user',
+        name: 'Сыр Маскарпоне',
+        category: 'dairy',
+        costPerUnit: 1.04,
+        packagePriceRub: 260,
+        packageWeightOrQuantity: 250,
+        pieceWeightG: null,
+        unitType: 'g',
+        isCustom: false,
+        isArchived: false,
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-11-11T10:00:00.000Z',
+        deletedAt: null,
+      },
+      {
+        id: 'ing_cream',
+        userId: 'local_user',
+        name: 'Сливки 33%',
+        category: 'dairy',
+        costPerUnit: 0.43,
+        packagePriceRub: 430,
+        packageWeightOrQuantity: 1000,
+        pieceWeightG: null,
+        unitType: 'ml',
+        isCustom: false,
+        isArchived: false,
+        createdAt: '2026-10-15T10:00:00.000Z',
+        updatedAt: '2026-11-11T10:00:00.000Z',
+        deletedAt: null,
+      },
+    ];
+
+    vi.spyOn(dessertsRepo, 'getCatalogSubRecipes').mockResolvedValue(mockSubWithItems);
+    vi.spyOn(ingredientsRepo, 'getPantryIngredients').mockResolvedValue(mockPantryItems);
+    const updateSpy = vi.spyOn(dessertsRepo, 'updateSubRecipeLossesAndCascade').mockResolvedValue({
+      subRecipe: {
+        ...mockSubWithItems[0],
+        outputNetWeightG: 450,
+      },
+      updatedDessertsCount: 2,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DessertsScreen />);
+    });
+
+    const root = renderer.root;
+    const prepTab = root.findAll(
+      (node) =>
+        node.props.accessibilityRole === 'tab' && extractAllText(node).includes('Заготовки'),
+    )[0];
+    await act(async () => {
+      prepTab.props.onPress();
+    });
+
+    // Карточка заготовки отображает превью ингредиентов
+    const preview = root.findByProps({ testID: 'sub-recipe-items-preview-sub_items_1' });
+    expect(preview).toBeDefined();
+    expect(extractAllText(preview).join(' ')).toContain('Сыр Маскарпоне');
+
+    // Открываем модальное окно заготовки
+    const subCard = root.findByProps({ testID: 'sub-recipe-card-sub_items_1' });
+    await act(async () => {
+      subCard.props.onPress();
+    });
+
+    const modal = root.findByProps({ testID: 'sub-recipe-edit-modal' });
+    expect(modal).toBeDefined();
+    expect(extractAllText(modal).join(' ')).toContain('Состав сырья');
+
+    // Открываем пикер кладовой
+    const openPantryBtn = root.findByProps({ testID: 'open-pantry-picker-btn' });
+    await act(async () => {
+      openPantryBtn.props.onPress();
+    });
+
+    // Выбираем «Сливки 33%» из кладовой
+    const addCreamBtn = root.findByProps({ testID: 'pantry-picker-item-ing_cream' });
+    await act(async () => {
+      addCreamBtn.props.onPress();
+    });
+
+    // Теперь в списке два ингредиента
+    expect(extractAllText(modal).join(' ')).toContain('Сливки 33%');
+
+    // Увеличиваем граммовку сливок (+50 г)
+    const incBtn = root.findByProps({ testID: 'inc-modal-ing-ing_cream' });
+    await act(async () => {
+      incBtn.props.onPress();
+    });
+
+    // Удаляем Сыр Маскарпоне
+    const removeBtn = root.findByProps({ testID: 'remove-modal-ing-ing_mascarpone' });
+    await act(async () => {
+      removeBtn.props.onPress();
+    });
+
+    // Сохраняем заготовку
+    const saveBtn = root.findByProps({ testID: 'save-sub-recipe-btn' });
+    await act(async () => {
+      saveBtn.props.onPress();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subRecipeId: 'sub_items_1',
+        items: [
+          {
+            ingredientId: 'ing_cream',
+            grossWeightG: 250, // 200 default for ml + 50
+          },
+        ],
+      }),
+    );
   });
 });
