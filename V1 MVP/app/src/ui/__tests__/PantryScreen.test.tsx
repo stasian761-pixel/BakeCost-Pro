@@ -403,4 +403,51 @@ describe('PantryScreen (Screen 2: Кладовая)', () => {
 
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
   });
+
+  it('отображает бейджи участия сырья в заготовках, десертах или свободного сырья', async () => {
+    const mockWithUsage: repo.PantryIngredientItem[] = [
+      {
+        ...mockIngredients[0],
+        id: 'ing_used_sub',
+        name: 'Сливки 33%',
+        usedInSubRecipesCount: 2,
+        usedInDessertsCount: 0,
+      },
+      {
+        ...mockIngredients[1],
+        id: 'ing_used_dessert',
+        name: 'Клубника свежая',
+        usedInSubRecipesCount: 0,
+        usedInDessertsCount: 3,
+      },
+      {
+        ...mockIngredients[1],
+        id: 'ing_free',
+        name: 'Ванильный экстракт',
+        usedInSubRecipesCount: 0,
+        usedInDessertsCount: 0,
+      },
+    ];
+
+    vi.spyOn(repo, 'getPantryIngredients').mockResolvedValue(mockWithUsage);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<PantryScreen />);
+    });
+
+    const root = renderer.root;
+
+    // Сливки: используется в 2 заготовках
+    const subBadge = root.findByProps({ testID: 'ingredient-usage-badge-ing_used_sub' });
+    expect(extractAllText(subBadge).join(' ')).toBe('В 2 заготовках');
+
+    // Клубника: используется в 3 десертах
+    const dessertBadge = root.findByProps({ testID: 'ingredient-usage-badge-ing_used_dessert' });
+    expect(extractAllText(dessertBadge).join(' ')).toBe('В 3 десертах');
+
+    // Ванильный экстракт: свободное сырье
+    const freeBadge = root.findByProps({ testID: 'ingredient-usage-badge-ing_free' });
+    expect(extractAllText(freeBadge).join(' ')).toBe('Свободное сырье');
+  });
 });

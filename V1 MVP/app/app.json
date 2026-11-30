@@ -11,15 +11,35 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F9FAFB"
+      "backgroundColor": "#FAF7F2"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "alfabank",
+          "sberbankonline",
+          "sberbank",
+          "sbol",
+          "tbank",
+          "tinkoffbank",
+          "rconnect",
+          "raiffeisen",
+          "vtb",
+          "vtb24",
+          "sbpay",
+          "whatsapp",
+          "tg"
+        ]
+      }
     },
     "android": {
+      "package": "com.bakecostpro.app",
+      "versionCode": 8,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F9FAFB"
+        "backgroundColor": "#C88A58"
       }
     },
     "web": {
@@ -30,10 +50,28 @@
     "plugins": [
       "expo-router",
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "./plugins/withAndroidQueries",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "1.9.25"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "046788e8-4ea6-4181-b96b-18841dac086f"
+      }
+    },
+    "owner": "stan761"
   }
 }

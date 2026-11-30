@@ -67,9 +67,9 @@ Desserts Catalog View (pb-24)
 
 ## 4. Kitchen UI Ergonomics & Touch Targets
 
-1. **Expansive Card Hitbox:** The entire card height ($\approx 88$ px) serves as a single touch target opening the recipe calculator.
-2. **Horizontal Filter Chips:** Height of 32 px with enlarged tap buffer and smooth scrolling.
-3. **Creation Button in Header:** Pinned to top-right (`size-11` = 44x44 px), remaining accessible under all scroll offsets.
+1. **Expansive Card Hitbox & Action Controls:** The card header opens the recipe detail screen, while all footer action buttons (`В шаблоны` / `В шаблонах` with single `<Star />` icon, `Правка`, `Удалить`, `Настроить потери и выход`) enforce `min-h-[48px]` (`>= 48×48` dp) and `active:scale-95` feedback.
+2. **Contextual Header `+` Button (`w-12 h-12` = 48×48 dp):** Pinned to top-right: opens `/(tabs)/calculator?mode=new` on the «Десерты» tab and opens the **«Новая заготовка»** modal (`createSubRecipe`) on the «Заготовки» tab, with `min-h-[56px]` modal submit CTA and zero `#000000` backdrops (`bg-[#34302B]/50`). When creating or editing sub-recipes (including deep-linking via `editSubRecipeId`), all fields (name, raw weight, raw cost, category, 0–30% sliders & `48×48` dp steppers) are editable with dynamic culinary labels (`Испарение влаги` + `Усадка и остатки на посуде` for creams/fillings).
+3. **Horizontal Filter Chips:** Touch targets `min-h-[48px]` with smooth horizontal scrolling.
 
 ---
 

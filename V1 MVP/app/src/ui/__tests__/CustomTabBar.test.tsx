@@ -1,6 +1,7 @@
 import { ALLOWED_TABS, CustomTabBar } from '@/../app/(tabs)/_layout';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React from 'react';
+import { Keyboard } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -133,5 +134,31 @@ describe('CustomTabBar Component (Ergonomic Kitchen Bottom Navigation & Design S
 
     expect(emitMock).toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('скрывает таб-бар при наступлении события открытия клавиатуры', () => {
+    let keyboardCallback: (() => void) | null = null;
+    vi.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
+      if (event === 'keyboardDidShow' || event === 'keyboardWillShow') {
+        keyboardCallback = cb;
+      }
+      return { remove: vi.fn() };
+    }) as unknown as typeof Keyboard.addListener);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(<CustomTabBar {...mockProps} />);
+    });
+
+    expect(renderer.toJSON()).not.toBeNull();
+
+    // Симулируем появление клавиатуры
+    act(() => {
+      if (keyboardCallback) {
+        (keyboardCallback as () => void)();
+      }
+    });
+
+    expect(renderer.toJSON()).toBeNull();
   });
 });

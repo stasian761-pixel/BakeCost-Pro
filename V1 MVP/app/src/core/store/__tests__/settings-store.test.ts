@@ -16,6 +16,7 @@ import {
 const mockSettings: BakerySettingsRecord = {
   id: 'default',
   userId: 'local_user',
+  chefName: 'Мария И.',
   bakeryName: 'Кондитерская Марии',
   laborHourlyRateRub: 550.0,
   kitchenOverheadPercent: 7.5,
@@ -27,6 +28,7 @@ const mockSettings: BakerySettingsRecord = {
   sbpRecipientName: 'Мария И.',
   bankAccount: null,
   bankBic: null,
+  sbpPaymentUrl: null,
   currency: 'RUB',
   enableKeepAwake: true,
   createdAt: '2026-10-01T10:00:00.000Z',

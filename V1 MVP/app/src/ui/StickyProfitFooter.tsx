@@ -1,6 +1,6 @@
 import { KitchenButton } from '@/ui/KitchenButton';
 import { formatCurrency } from '@/utils/currency';
-import { FileText, Save, Wallet } from 'lucide-react-native';
+import { Check, FileText, Save, Wallet } from 'lucide-react-native';
 import type React from 'react';
 import { Text, View } from 'react-native';
 
@@ -8,7 +8,8 @@ export interface StickyProfitFooterProps {
   netPocketIncomeRub: number;
   recommendedRetailPriceRub: number;
   onSave: () => void;
-  onCreateQuote: () => void;
+  onCreateQuote?: () => void;
+  showQuoteButton?: boolean;
   isSaving?: boolean;
   saveLabel?: string;
   quoteLabel?: string;
@@ -20,11 +21,15 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
   recommendedRetailPriceRub,
   onSave,
   onCreateQuote,
+  showQuoteButton = true,
   isSaving = false,
   saveLabel = 'Сохранить',
-  quoteLabel = 'Смета клиенту (Max / WA)',
+  quoteLabel = 'Смета клиенту',
   testID = 'sticky-profit-footer',
 }) => {
+  const isSavedState = saveLabel.includes('✓') || saveLabel.toLowerCase().includes('сохран');
+  const shouldRenderQuote = Boolean(onCreateQuote && showQuoteButton);
+
   return (
     <View
       testID={testID}
@@ -55,27 +60,35 @@ export const StickyProfitFooter: React.FC<StickyProfitFooterProps> = ({
       </View>
 
       <View className="flex-row gap-2.5">
-        <View className="flex-1">
+        <View className={shouldRenderQuote ? 'flex-1' : 'flex-1 w-full'}>
           <KitchenButton
             testID="sticky-footer-save-btn"
             title={saveLabel}
-            variant="secondary"
+            variant={isSavedState ? 'success' : 'secondary'}
             size="large"
             loading={isSaving}
-            icon={<Save color="#34302B" size={18} />}
+            icon={
+              isSavedState ? (
+                <Check color="#FCFBF9" size={18} />
+              ) : (
+                <Save color="#34302B" size={18} />
+              )
+            }
             onPress={onSave}
           />
         </View>
-        <View className="flex-[2]">
-          <KitchenButton
-            testID="sticky-footer-quote-btn"
-            title={quoteLabel}
-            variant="primary"
-            size="large"
-            icon={<FileText color="#FCFBF9" size={18} />}
-            onPress={onCreateQuote}
-          />
-        </View>
+        {shouldRenderQuote && (
+          <View className="flex-[2]">
+            <KitchenButton
+              testID="sticky-footer-quote-btn"
+              title={quoteLabel}
+              variant="primary"
+              size="large"
+              icon={<FileText color="#FCFBF9" size={18} />}
+              onPress={() => onCreateQuote?.()}
+            />
+          </View>
+        )}
       </View>
     </View>
   );

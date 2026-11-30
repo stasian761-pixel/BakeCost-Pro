@@ -70,16 +70,29 @@ It provides:
 
 ## 3. Quick Order Modal Workflow
 
-Tapping button `[ + Новый ]` opens a streamlined order creation modal:
-* Selection of dessert from catalog (auto-populating price and baseline weight);
-* Due date and pickup time (intuitive native Date/Time Picker);
-* Client name and phone number (with option to pick natively from device contacts);
+Tapping button `[ + Новый ]` (or routing via Dashboard `/(tabs)/orders?openCreate=true` / `/(tabs)/orders?orderId=<id>`) opens the streamlined order creation / edit modal:
+* **Editable Quick Dessert Template Cards (`useOrderTemplatesStore`):** Quick template cards (with `✕` delete icon on each card) allow deleting **all** template cards via `clearTemplates()` without them re-appearing/resurrecting, leaving the template slot empty until new catalog desserts are assigned via **«Назначить»** (and persisting `templateIds` across sessions in SQLite `usage_events` on Android/iOS and `bakecost_order_template_ids_v1` in Web `localStorage`).
+* **Weight Tolerance Buffer Integration (`10 / 50 / 100 / 150 / 200 г`):** The order creation modal lets the baker pick `weightBufferG` (auto-filled from the selected catalog dessert), forwards it to [Screen 5.2](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md), and applies the real `dessertWeightBufferG` during scale handover verification (`recordOrderHandover`).
+* **Direct Order Editing & Relevance Sync:** Tapping `[ Редактировать ]` on an order card — or opening `/(tabs)/orders?orderId=<id>` from the Dashboard urgent order widget — opens the real SQLite order for editing (e.g. changing delivery date/time or status), immediately updating its priority slot on the Dashboard.
+* Due date and pickup time (with quick presets «Сегодня», «Завтра», «Суббота», time slots, and native date picker);
+* Client name and phone number;
 * Order total and automated calculation of 50% deposit amount;
-* Action button: **`[ Сохранить и сформировать смету с QR СБП ]`** ➔ navigates to [Screen 5.2](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md).
+* Action buttons:
+  - **`[ Сохранить и сформировать смету с QR СБП ]`** ➔ navigates to [Screen 5.2](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/quote-preview-screen.md);
+  - **`[ Редактировать ]`** ➔ allows modifying an existing order directly from its card;
+  - **`[ В калькулятор ]`** ➔ opens the dessert in the calculator for custom recipe and cost adjustments.
 
 ---
 
-## 4. Technical Stack Integration
+## 4. Calendar View Architecture
+
+* **Strict 7-Day Grid:** Built with fixed 7-column rows (`width: 14.28%`) eliminating wrapping and layout distortion on all screen densities.
+* **Month Navigation:** Header with `<` (Previous Month), `>` (Next Month), and `[ Сегодня ]` button for fast return to current reality. Current month and year auto-detected dynamically via `dayjs`.
+* **Indicator Badges:** Days with active orders display badge counters indicating order volume.
+
+---
+
+## 5. Technical Stack Integration
 
 * **Chronology Engine:** Built on [`dayjs`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) (`ru` locale) with `isToday` and `isTomorrow` plugins for real-time section grouping.
 * **Direct Communication:** Client phone dialing (`tel:`) and chat initiation (`whatsapp://send`) execute via [`expo-linking`](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Stack.md) in 1 tap without intermediate copy-paste steps.

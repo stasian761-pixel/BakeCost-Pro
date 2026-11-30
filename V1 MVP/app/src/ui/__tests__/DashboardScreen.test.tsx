@@ -1,7 +1,11 @@
 import DashboardScreen from '@/../app/(tabs)/index';
+import * as dessertsRepo from '@/core/repositories/desserts-repository';
+import * as ordersRepo from '@/core/repositories/orders-repository';
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
+import dayjs from 'dayjs';
 import { useRouter } from 'expo-router';
 import React from 'react';
+import { Linking } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,9 +25,143 @@ function extractText(node: ReactTestRenderer.ReactTestInstance): string {
     .trim();
 }
 
+const mockOrdersForStats: ordersRepo.OrderWithInflationView[] = [
+  {
+    order: {
+      id: 'ord_curr_month_1',
+      userId: 'local_user',
+      orderNumber: '#2001',
+      clientName: 'Елена',
+      clientPhone: '+79991110001',
+      dessertId: null,
+      dessertTitleSnapshot: 'Торт Малиновый',
+      cakeWeightKg: 2.0,
+      actualWeightKg: null,
+      dueDate: dayjs().toISOString(),
+      agreedPriceRub: 10000,
+      costPriceSnapshotRub: 4600, // + 400 налог (4%) = 5000 издержек -> 5000 чистой прибыли
+      depositRequiredRub: 5000,
+      depositPaidRub: 5000,
+      isDepositPaid: true,
+      depositPaidAt: dayjs().toISOString(),
+      finalPaymentRub: 0,
+      isFullyPaid: false,
+      settledAt: null,
+      status: 'confirmed',
+      cancellationReason: null,
+      decorNotes: null,
+      createdAt: dayjs().toISOString(),
+      updatedAt: dayjs().toISOString(),
+      deletedAt: null,
+    },
+    dessertName: 'Торт Малиновый',
+    balanceDueRub: 5000,
+    inflationImpact: {
+      orderId: 'ord_curr_month_1',
+      orderNumber: '#2001',
+      clientName: 'Елена',
+      dessertId: null,
+      agreedPriceRub: 10000,
+      costPriceSnapshotRub: 4600,
+      currentCalculatedCostRub: 4600,
+      inflationDeltaRub: 0,
+      originalNetProfitRub: 5400,
+      adjustedNetProfitRub: 5400,
+    },
+  },
+  {
+    order: {
+      id: 'ord_curr_month_2',
+      userId: 'local_user',
+      orderNumber: '#2002',
+      clientName: 'Дарья',
+      clientPhone: '+79992220002',
+      dessertId: null,
+      dessertTitleSnapshot: 'Наполеон',
+      cakeWeightKg: 1.5,
+      actualWeightKg: null,
+      dueDate: dayjs().add(1, 'day').hour(14).minute(0).toISOString(),
+      agreedPriceRub: 6000,
+      costPriceSnapshotRub: 2760, // + 240 налог (4%) = 3000 издержек -> 3000 чистой прибыли
+      depositRequiredRub: 3000,
+      depositPaidRub: 3000,
+      isDepositPaid: true,
+      depositPaidAt: dayjs().toISOString(),
+      finalPaymentRub: 0,
+      isFullyPaid: false,
+      settledAt: null,
+      status: 'baking',
+      cancellationReason: null,
+      decorNotes: null,
+      createdAt: dayjs().toISOString(),
+      updatedAt: dayjs().toISOString(),
+      deletedAt: null,
+    },
+    dessertName: 'Наполеон',
+    balanceDueRub: 3000,
+    inflationImpact: {
+      orderId: 'ord_curr_month_2',
+      orderNumber: '#2002',
+      clientName: 'Дарья',
+      dessertId: null,
+      agreedPriceRub: 6000,
+      costPriceSnapshotRub: 2760,
+      currentCalculatedCostRub: 2760,
+      inflationDeltaRub: 0,
+      originalNetProfitRub: 3240,
+      adjustedNetProfitRub: 3240,
+    },
+  },
+  {
+    order: {
+      id: 'ord_prev_month_1',
+      userId: 'local_user',
+      orderNumber: '#2000',
+      clientName: 'Ольга',
+      clientPhone: '+79991110002',
+      dessertId: null,
+      dessertTitleSnapshot: 'Медовик',
+      cakeWeightKg: 2.0,
+      actualWeightKg: 2.0,
+      dueDate: dayjs().subtract(1, 'month').toISOString(),
+      agreedPriceRub: 8000,
+      costPriceSnapshotRub: 3680, // + 320 налог (4%) = 4000 издержек -> 4000 чистой прибыли
+      depositRequiredRub: 4000,
+      depositPaidRub: 8000,
+      isDepositPaid: true,
+      depositPaidAt: dayjs().subtract(1, 'month').toISOString(),
+      finalPaymentRub: 4000,
+      isFullyPaid: true,
+      settledAt: dayjs().subtract(1, 'month').toISOString(),
+      status: 'delivered',
+      cancellationReason: null,
+      decorNotes: null,
+      createdAt: dayjs().subtract(1, 'month').toISOString(),
+      updatedAt: dayjs().subtract(1, 'month').toISOString(),
+      deletedAt: null,
+    },
+    dessertName: 'Медовик',
+    balanceDueRub: 0,
+    inflationImpact: {
+      orderId: 'ord_prev_month_1',
+      orderNumber: '#2000',
+      clientName: 'Ольга',
+      dessertId: null,
+      agreedPriceRub: 8000,
+      costPriceSnapshotRub: 3680,
+      currentCalculatedCostRub: 3680,
+      inflationDeltaRub: 0,
+      originalNetProfitRub: 4320,
+      adjustedNetProfitRub: 4320,
+    },
+  },
+];
+
 describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(ordersRepo, 'getOrdersWithInflation').mockResolvedValue(mockOrdersForStats);
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([]);
     useBetaAccessStore.setState({
       status: 'active',
       isActivated: true,
@@ -37,7 +175,7 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     });
   });
 
-  it('рендерит приветствие, сводку недели, карточки срочных заказов и баннер инфляции без #000000', async () => {
+  it('рендерит реальную чистую прибыль без сложения выручки и прибыли, динамику и карточки без #000000', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -48,13 +186,34 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     const fullText = extractText(root);
 
     expect(fullText).toContain('Добрый день, Анна');
-    expect(fullText).toContain('Сводка недели');
-    expect(fullText).toContain('84 300');
+    expect(fullText).toContain('Сводка месяца');
     expect(fullText).toContain('Чистая прибыль');
-    expect(fullText).toContain('СЕГОДНЯ');
-    expect(fullText).toContain('Торт «Малиновый»');
-    expect(fullText).toContain('ЗАВТРА');
-    expect(fullText).toContain('Медовик, 3 кг');
+
+    // Главная цифра = 8 000 ₽ (выручка 16 000 - издержки 8 000), НЕ 24 000 ₽ и НЕ 84 300 ₽!
+    const heroNode = root.findByProps({ testID: 'dashboard-hero-net-profit' });
+    expect(extractText(heroNode)).toContain('8 000');
+    expect(fullText).not.toContain('84 300');
+
+    // Объективная динамика: 8 000 vs 4 000 = +100%
+    const dynamicsBadge = root.findByProps({ testID: 'dashboard-dynamics-badge' });
+    expect(extractText(dynamicsBadge)).toContain('+100%');
+
+    // Левая плашка: 2 • 16 000 ₽
+    const ordersBtn = root.findByProps({ testID: 'dashboard-orders-stats-btn' });
+    expect(extractText(ordersBtn)).toContain('2 • 16 000');
+
+    // Правая плашка: Прибыль за месяц = 8 000 ₽
+    const monthProfitCard = root.findByProps({ testID: 'dashboard-month-profit-card' });
+    expect(extractText(monthProfitCard)).toContain('Прибыль за месяц');
+    expect(extractText(monthProfitCard)).toContain('8 000');
+
+    // Реальные срочные заказы вместо статичных заглушек
+    expect(fullText).toContain('Торт Малиновый');
+    expect(fullText).toContain('Елена');
+    expect(fullText).toContain('Наполеон');
+    expect(fullText).toContain('Дарья');
+    expect(fullText).not.toContain('cafe Lume');
+
     expect(fullText).toContain('Быстрые действия');
     expect(fullText).toContain('Подорожало 3 ингредиента');
 
@@ -64,7 +223,53 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     expect(JSON.stringify(renderer.toJSON())).not.toContain('#000000');
   });
 
-  it('содержит доступные кнопки и выполняет навигацию по быстрым действиям, заказу на завтра и инфляции', async () => {
+  it('переключает периоды (Полгода, Год) и открывает модалку детальной статистики', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+
+    // Переключаем на Полгода (объединяет все 3 заказа: 8 000 + 4 000 = 12 000 ₽ прибыли, 24 000 ₽ выручки)
+    const halfYearTab = root.findByProps({ testID: 'dashboard-period-half_year' });
+    expect(halfYearTab.props.className).toContain('min-h-[48px]');
+
+    await act(async () => {
+      halfYearTab.props.onPress();
+    });
+
+    const heroNode = root.findByProps({ testID: 'dashboard-hero-net-profit' });
+    expect(extractText(heroNode)).toContain('12 000');
+    expect(extractText(root.findByProps({ testID: 'dashboard-orders-stats-btn' }))).toContain(
+      '3 • 24 000',
+    );
+    // Прибыль за месяц по-прежнему остаётся 8 000 ₽
+    expect(extractText(root.findByProps({ testID: 'dashboard-month-profit-card' }))).toContain(
+      '8 000',
+    );
+
+    // Открываем модалку статистики
+    const ordersStatsBtn = root.findByProps({ testID: 'dashboard-orders-stats-btn' });
+    await act(async () => {
+      ordersStatsBtn.props.onPress();
+    });
+
+    const statsModal = root.findByProps({ testID: 'dashboard-stats-modal' });
+    expect(extractText(statsModal)).toContain('Статистика и динамика');
+    expect(extractText(statsModal)).toContain('24 000');
+    expect(extractText(statsModal)).toContain('12 000');
+
+    // Закрываем модалку
+    const closeBtn = root.findByProps({ testID: 'close-stats-modal-btn' });
+    expect(closeBtn.props.className).toContain('w-12 h-12');
+    await act(async () => {
+      closeBtn.props.onPress();
+    });
+  });
+
+  it('содержит доступные кнопки и выполняет навигацию по реальным срочным заказам, быстрым действиям и инфляции', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -74,14 +279,22 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     const root = renderer.root;
     const router = useRouter();
 
+    const primaryCard = root.findByProps({ testID: 'dashboard-primary-order-card' });
+    await act(async () => {
+      primaryCard.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/orders?orderId=ord_curr_month_1');
+
     const navTargets: { label: string; route: string }[] = [
-      { label: 'Открыть заказ', route: '/(tabs)/orders' },
-      { label: 'Заказ', route: '/(tabs)/orders' },
-      { label: 'Десерт', route: '/(tabs)/desserts' },
-      { label: 'Чек', route: '/quote/order-1' },
+      { label: 'Открыть заказ', route: '/(tabs)/orders?orderId=ord_curr_month_2' },
+      { label: 'Заказ', route: '/(tabs)/orders?openCreate=true' },
+      { label: 'Десерт', route: '/(tabs)/calculator?mode=new' },
       { label: 'Форма', route: '/pan-scaler' },
       { label: 'Предупреждение о росте цен на ингредиенты', route: '/(tabs)/pantry' },
     ];
+
+    const orderQuickBtn = root.findByProps({ testID: 'quick-action-order-btn' });
+    expect(extractText(orderQuickBtn)).toBe('Заказ');
 
     for (const { label, route } of navTargets) {
       const btn = root.find(
@@ -95,17 +308,115 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
       });
       expect(router.push).toHaveBeenCalledWith(route);
     }
+  });
 
-    // Проверка наличия accessibilityLabel на остальных кнопках экрана
-    for (const label of ['Голосовой помощник', 'Готов', 'Позвонить клиенту']) {
-      const btn = root.find(
-        (node) =>
-          (node.type as unknown) === 'Pressable' &&
-          node.props.accessibilityRole === 'button' &&
-          node.props.accessibilityLabel === label,
-      );
-      expect(btn).toBeDefined();
-    }
+  it('кнопка "Готов" обновляет статус реального заказа в БД, а при статусе ready открывает заказ в журнале', async () => {
+    const updateSpy = vi.spyOn(ordersRepo, 'updateOrder').mockResolvedValue({
+      ...mockOrdersForStats[0].order,
+      status: 'ready',
+    });
+
+    // После обновления БД возвращаем статус ready для первого заказа
+    const updatedMock = [
+      {
+        ...mockOrdersForStats[0],
+        order: { ...mockOrdersForStats[0].order, status: 'ready' as const },
+      },
+      mockOrdersForStats[1],
+      mockOrdersForStats[2],
+    ];
+    vi.spyOn(ordersRepo, 'getOrdersWithInflation')
+      .mockResolvedValueOnce(mockOrdersForStats)
+      .mockResolvedValueOnce(updatedMock);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    const router = useRouter();
+    let readyBtn = root.findByProps({ testID: 'dashboard-primary-ready-btn' });
+    expect(extractText(readyBtn)).toBe('Готов');
+
+    // 1. Первое нажатие переводит заказ в БД в статус 'ready'
+    await act(async () => {
+      await readyBtn.props.onPress();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith('ord_curr_month_1', { status: 'ready' });
+    expect(extractText(root)).toContain('ГОТОВ К ВЫДАЧЕ');
+
+    // 2. Повторное нажатие на готовый заказ открывает его в Журнале заказов
+    readyBtn = root.findByProps({ testID: 'dashboard-primary-ready-btn' });
+    await act(async () => {
+      await readyBtn.props.onPress();
+    });
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/orders?orderId=ord_curr_month_1');
+  });
+
+  it('кнопка "Позвонить клиенту" звонит по реальному номеру телефона клиента из БД', async () => {
+    const linkingSpy = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    const callBtn = root.findByProps({ testID: 'dashboard-primary-call-btn' });
+
+    await act(async () => {
+      await callBtn.props.onPress();
+    });
+    expect(linkingSpy).toHaveBeenCalledWith('tel:+79991110001');
+  });
+
+  it('отображает пустое состояние карточек срочных заказов при отсутствии активных заказов', async () => {
+    vi.spyOn(ordersRepo, 'getOrdersWithInflation').mockResolvedValue([]);
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    expect(root.findByProps({ testID: 'dashboard-primary-order-empty' })).toBeDefined();
+    expect(root.findByProps({ testID: 'dashboard-secondary-order-empty' })).toBeDefined();
+    expect(extractText(root)).toContain('Нет активных заказов');
+  });
+
+  it('кнопка микрофона включает запись звука и сохраняет голосовую заметку', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+
+    const root = renderer.root;
+    let micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Голосовой помощник',
+    );
+
+    // Старт записи
+    await act(async () => {
+      micBtn.props.onPress();
+    });
+
+    micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Остановить запись',
+    );
+    expect(micBtn).toBeDefined();
+
+    // Остановка записи
+    await act(async () => {
+      micBtn.props.onPress();
+    });
+
+    expect(extractText(root)).toContain('Голосовая заметка сохранена');
   });
 
   it('отображает BetaWarningBanner на главном экране при статусе warning', async () => {
@@ -125,5 +436,46 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     const fullText = extractText(renderer.root);
     expect(fullText).toContain('Внимание: осталось 3');
     expect(fullText).toContain('Осталось 3 дня бета-теста');
+  });
+
+  it('соблюдает эргономику кухни: кнопки имеют тач-таргеты >= 48 dp', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DashboardScreen />);
+    });
+    const root = renderer.root;
+
+    const micBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Голосовой помощник',
+    );
+    expect(micBtn.props.className).toContain('w-12 h-12');
+    expect(micBtn.props.hitSlop).toBe(4);
+
+    const readyBtn = root.find(
+      (node) => (node.type as unknown) === 'Pressable' && node.props.accessibilityLabel === 'Готов',
+    );
+    expect(readyBtn.props.className).toContain('min-h-[48px]');
+
+    const callBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Позвонить клиенту',
+    );
+    expect(callBtn.props.className).toContain('w-12 h-12');
+
+    const openOrderBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' && node.props.accessibilityLabel === 'Открыть заказ',
+    );
+    expect(openOrderBtn.props.className).toContain('min-h-[48px]');
+
+    const inflationBtn = root.find(
+      (node) =>
+        (node.type as unknown) === 'Pressable' &&
+        node.props.accessibilityLabel === 'Предупреждение о росте цен на ингредиенты',
+    );
+    expect(inflationBtn.props.className).toContain('min-h-[56px]');
   });
 });

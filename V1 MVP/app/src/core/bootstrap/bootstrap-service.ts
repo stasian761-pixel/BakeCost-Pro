@@ -41,6 +41,7 @@ export async function bootstrapApplication(): Promise<BootstrapResult> {
     const settingsToApply = savedSettings ?? {
       id: 'default',
       userId: 'local_user',
+      chefName: 'Шеф-кондитер',
       bakeryName: 'Моя Кондитерская',
       laborHourlyRateRub: 400.0,
       kitchenOverheadPercent: 5.0,
@@ -52,6 +53,7 @@ export async function bootstrapApplication(): Promise<BootstrapResult> {
       sbpRecipientName: null,
       bankAccount: null,
       bankBic: null,
+      sbpPaymentUrl: null,
       currency: 'RUB',
       enableKeepAwake: true,
       createdAt: new Date().toISOString(),

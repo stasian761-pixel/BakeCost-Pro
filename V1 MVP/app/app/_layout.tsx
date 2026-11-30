@@ -2,6 +2,7 @@ import '../global.css';
 import { bootstrapApplication } from '@/core/bootstrap/bootstrap-service';
 import { getExpoSqlite } from '@/core/database/client';
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
+import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import { BetaAccessGate } from '@/ui';
 import { useDrizzleStudio } from 'expo-drizzle-studio-plugin';
 import { Stack } from 'expo-router';
@@ -17,7 +18,15 @@ export default function RootLayout() {
 
   useEffect(() => {
     Promise.all([
-      bootstrapApplication(),
+      bootstrapApplication().then(async (bootResult) => {
+        await useOrderTemplatesStore
+          .getState()
+          .hydrateTemplates()
+          .catch((err) => {
+            console.warn('Не удалось загрузить быстрые шаблоны заказов:', err);
+          });
+        return bootResult;
+      }),
       useBetaAccessStore
         .getState()
         .refreshStatus()
@@ -89,8 +98,7 @@ export default function RootLayout() {
         <Stack.Screen
           name="pan-scaler"
           options={{
-            title: 'Пересчет форм',
-            presentation: 'modal',
+            headerShown: false,
           }}
         />
       </Stack>

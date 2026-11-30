@@ -26,6 +26,7 @@ export const DDL_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS bakery_settings (
     id TEXT PRIMARY KEY DEFAULT 'default' NOT NULL,
     user_id TEXT DEFAULT 'local_user' NOT NULL,
+    chef_name TEXT DEFAULT 'Анна Воронцова' NOT NULL,
     bakery_name TEXT DEFAULT 'Моя Кондитерская' NOT NULL,
     labor_hourly_rate_rub REAL DEFAULT 400 NOT NULL,
     kitchen_overhead_percent REAL DEFAULT 5 NOT NULL,
@@ -35,6 +36,7 @@ export const DDL_STATEMENTS: readonly string[] = [
     sbp_phone TEXT,
     sbp_bank_name TEXT,
     sbp_recipient_name TEXT,
+    sbp_payment_url TEXT,
     bank_account TEXT,
     bank_bic TEXT,
     currency TEXT DEFAULT 'RUB' NOT NULL,
@@ -194,6 +196,7 @@ export const DDL_STATEMENTS: readonly string[] = [
     dessert_id TEXT,
     dessert_title_snapshot TEXT,
     cake_weight_kg REAL,
+    actual_weight_kg REAL,
     due_date TEXT NOT NULL,
     agreed_price_rub REAL NOT NULL,
     cost_price_snapshot_rub REAL NOT NULL,
@@ -216,7 +219,8 @@ export const DDL_STATEMENTS: readonly string[] = [
     CONSTRAINT check_v1_orders_deposit_required CHECK(deposit_required_rub >= 0),
     CONSTRAINT check_v1_orders_deposit_paid CHECK(deposit_paid_rub >= 0),
     CONSTRAINT check_v1_orders_final_payment CHECK(final_payment_rub >= 0),
-    CONSTRAINT check_v1_orders_cake_weight CHECK(cake_weight_kg IS NULL OR cake_weight_kg > 0)
+    CONSTRAINT check_v1_orders_cake_weight CHECK(cake_weight_kg IS NULL OR cake_weight_kg > 0),
+    CONSTRAINT check_v1_orders_actual_weight CHECK(actual_weight_kg IS NULL OR actual_weight_kg > 0)
   );`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_v1_orders_user_order_number ON orders (user_id, order_number) WHERE deleted_at IS NULL;`,
   `CREATE INDEX IF NOT EXISTS idx_v1_orders_due_date ON orders (due_date);`,
@@ -255,6 +259,20 @@ export async function bootstrapDatabase(
     sqliteDb.execSync(statement);
   }
 
+  // 2.1 Безопасное добавление колонок для существующих инсталляций БД
+  try {
+    sqliteDb.execSync('ALTER TABLE bakery_settings ADD COLUMN sbp_payment_url TEXT;');
+  } catch {
+    // Колонка уже существует в схеме
+  }
+  try {
+    sqliteDb.execSync(
+      "ALTER TABLE bakery_settings ADD COLUMN chef_name TEXT DEFAULT 'Анна Воронцова';",
+    );
+  } catch {
+    // Колонка уже существует в схеме
+  }
+
   // 3. Гарантия наличия Singleton настроек
   const existingSettings = drizzleDb
     .select()
@@ -268,6 +286,7 @@ export async function bootstrapDatabase(
       .values({
         id: 'default',
         userId: 'local_user',
+        chefName: 'Анна Воронцова',
         bakeryName: 'Моя Кондитерская',
         laborHourlyRateRub: 400.0,
         kitchenOverheadPercent: 5.0,

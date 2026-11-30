@@ -192,6 +192,25 @@ describe('SQLite & Drizzle Schema Integrity (Task 02)', () => {
       }).not.toThrow();
     });
 
+    it('валидирует поле actual_weight_kg в orders (VF-007)', () => {
+      // Корректная вставка с actual_weight_kg
+      db.prepare(
+        "INSERT INTO orders (id, order_number, client_name, due_date, agreed_price_rub, cost_price_snapshot_rub, deposit_required_rub, deposit_paid_rub, final_payment_rub, cake_weight_kg, actual_weight_kg) VALUES ('ord-actual-ok', '#2001', 'Ольга', '2026-11-20T12:00:00.000Z', 4000, 1500, 2000, 2000, 2000, 2.0, 2.12)",
+      ).run();
+
+      const inserted = db
+        .prepare("SELECT actual_weight_kg FROM orders WHERE id = 'ord-actual-ok'")
+        .get() as { actual_weight_kg: number };
+      expect(inserted.actual_weight_kg).toBe(2.12);
+
+      // Запрещает неположительный actual_weight_kg
+      expect(() => {
+        db.prepare(
+          "INSERT INTO orders (id, order_number, client_name, due_date, agreed_price_rub, cost_price_snapshot_rub, deposit_required_rub, actual_weight_kg) VALUES ('ord-actual-bad', '#2002', 'Петр', '2026-11-20T12:00:00.000Z', 4000, 1500, 2000, 0)",
+        ).run();
+      }).toThrow(/CHECK constraint failed: check_v1_orders_actual_weight/);
+    });
+
     it('проверяет полиморфную ссылку в dessert_components (ровно один источник)', () => {
       db.prepare(
         "INSERT INTO desserts (id, name, base_weight_kg, calculated_cost_price_rub, recommended_selling_price_rub, selling_price_per_kg_rub, net_profit_rub, pocket_income_rub) VALUES ('des-poly', 'Торт', 1.0, 500, 1200, 1200, 700, 1200)",

@@ -14,6 +14,6 @@
 ## 1. Visual Hierarchy & Art Direction
 
 - **4:5 Graphic Card Layout:** Seamless presentation tailored for mobile messaging apps (Max, WhatsApp, Telegram, VK).
-- **Weight Buffer Safeguard:** Formally states allowable handmade weight variance (`2.0 kg ± 150 g buffer`).
+- **Weight Buffer Safeguard:** Formally states the exact selected dessert/order weight variance (`±10 g` for pastries/cupcakes, `±50 g` for bento, `±100/150/200 g` for standard and multi-tiered cakes, e.g. `2.0 kg ± 150 g buffer`).
 - **Dynamic SBP QR Engine:** Vector QR graphic allowing clients to scan and transfer 50% deposit directly within banking apps.
 - **1-Tap Native Share Trigger:** $56$ dp primary button «Отправить смету» invoking the device's native OS Share Sheet (`expo-sharing`) in $<280$ ms, automatically displaying all installed messengers and email clients.

@@ -62,4 +62,30 @@ describe('StickyProfitFooter (VF-006: Чистая прибыль В карма�
     });
     expect(onCreateQuote).toHaveBeenCalledTimes(1);
   });
+
+  it('скрывает кнопку сметы если showQuoteButton=false (режим кулинарных заготовок)', async () => {
+    const onSave = vi.fn();
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(
+        <StickyProfitFooter
+          netPocketIncomeRub={1200}
+          recommendedRetailPriceRub={2000}
+          onSave={onSave}
+          showQuoteButton={false}
+        />,
+      );
+    });
+
+    const root = renderer.root;
+    const saveBtn = root.find(
+      (n) => typeof n.type === 'string' && n.props.testID === 'sticky-footer-save-btn',
+    );
+    expect(saveBtn).toBeDefined();
+
+    const quoteBtns = root.findAll(
+      (n) => typeof n.type === 'string' && n.props.testID === 'sticky-footer-quote-btn',
+    );
+    expect(quoteBtns.length).toBe(0);
+  });
 });

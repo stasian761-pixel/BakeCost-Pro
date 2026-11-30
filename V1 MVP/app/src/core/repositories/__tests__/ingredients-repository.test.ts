@@ -92,6 +92,45 @@ describe('IngredientsRepository (VF-002)', () => {
       expect(result).toEqual([]);
       expect(mockAll).toHaveBeenCalled();
     });
+
+    it('рассчитывает и прикрепляет статистику использования в заготовках и десертах', async () => {
+      const drizzleDb = getDb();
+      const mockItems = [
+        {
+          id: 'ing_cream_33',
+          userId: 'local_user',
+          name: 'Сливки 33%',
+          category: 'dairy',
+          packageWeightOrQuantity: 1000,
+          packagePriceRub: 430,
+          costPerUnit: 0.43,
+          unitType: 'ml',
+          pieceWeightG: null,
+          isCustom: false,
+          isArchived: false,
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          deletedAt: null,
+        },
+      ];
+
+      const mockAll = vi.fn().mockReturnValue(mockItems);
+      const mockOrderBy = vi.fn().mockReturnValue({ all: mockAll });
+      const mockWhere = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+      const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+      vi.spyOn(drizzleDb, 'select').mockReturnValue({ from: mockFrom } as unknown as ReturnType<
+        typeof db.select
+      >);
+
+      vi.spyOn(drizzleDb, 'all')
+        .mockReturnValueOnce([{ ingredient_id: 'ing_cream_33', cnt: 2 }] as never)
+        .mockReturnValueOnce([{ ingredient_id: 'ing_cream_33', cnt: 1 }] as never);
+
+      const result = await getPantryIngredients();
+      expect(result).toHaveLength(1);
+      expect(result[0].usedInSubRecipesCount).toBe(2);
+      expect(result[0].usedInDessertsCount).toBe(1);
+    });
   });
 
   describe('updateIngredientPackagePrice', () => {

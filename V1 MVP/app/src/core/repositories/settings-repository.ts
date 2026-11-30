@@ -25,6 +25,7 @@ export async function getBakerySettings(): Promise<BakerySettingsRecord> {
   const defaultRecord: BakerySettingsRecord = {
     id: 'default',
     userId: 'local_user',
+    chefName: 'Анна Воронцова',
     bakeryName: 'Моя Кондитерская',
     laborHourlyRateRub: 400.0,
     kitchenOverheadPercent: 5.0,
@@ -36,6 +37,7 @@ export async function getBakerySettings(): Promise<BakerySettingsRecord> {
     sbpRecipientName: null,
     bankAccount: null,
     bankBic: null,
+    sbpPaymentUrl: null,
     currency: 'RUB',
     enableKeepAwake: true,
     createdAt: now,

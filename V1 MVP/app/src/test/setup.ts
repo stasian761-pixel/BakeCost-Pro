@@ -94,6 +94,60 @@ vi.mock('@react-native-community/slider', () => {
   };
 });
 
+// 4.2. Мокирование react-native-qrcode-svg
+vi.mock('react-native-qrcode-svg', () => {
+  const MockQRCode = (props: Record<string, unknown>) =>
+    React.createElement('QRCode', { ...props, testID: props.testID ?? 'qrcode-svg' });
+  return {
+    __esModule: true,
+    default: MockQRCode,
+  };
+});
+
+// 4.3. Мокирование react-native-view-shot
+vi.mock('react-native-view-shot', () => ({
+  captureRef: vi.fn().mockResolvedValue('file:///tmp/mock-capture.png'),
+}));
+
+// 4.4. Мокирование expo-sharing
+vi.mock('expo-sharing', () => ({
+  isAvailableAsync: vi.fn().mockResolvedValue(true),
+  shareAsync: vi.fn().mockResolvedValue(undefined),
+}));
+
+// 4.5. Мокирование expo-image-manipulator
+vi.mock('expo-image-manipulator', () => ({
+  manipulateAsync: vi.fn().mockResolvedValue({
+    uri: 'file:///tmp/mock-sanitized.png',
+    width: 1080,
+    height: 1350,
+  }),
+  SaveFormat: {
+    PNG: 'png',
+    JPEG: 'jpeg',
+  },
+}));
+
+// 4.6. Мокирование expo-file-system
+vi.mock('expo-file-system', () => ({
+  cacheDirectory: 'file:///tmp/cache/',
+  documentDirectory: 'file:///tmp/documents/',
+  readDirectoryAsync: vi.fn().mockResolvedValue([]),
+  getInfoAsync: vi.fn().mockResolvedValue({ exists: true, modificationTime: Date.now() / 1000 }),
+  deleteAsync: vi.fn().mockResolvedValue(undefined),
+}));
+
+// 4.7. Мокирование expo-image
+vi.mock('expo-image', () => {
+  const MockImage = (props: Record<string, unknown>) =>
+    React.createElement('Image', { ...props, testID: props.testID ?? 'expo-image' });
+  return {
+    __esModule: true,
+    Image: MockImage,
+    default: MockImage,
+  };
+});
+
 // 5. Мокирование Expo SQLite делегировано __mocks__/expo-sqlite.ts через vitest alias
 
 // 6. Мокирование lucide-react-native
@@ -142,6 +196,9 @@ vi.mock('lucide-react-native', () => {
     'Receipt',
     'Maximize2',
     'Home',
+    'Store',
+    'FileEdit',
+    'ChevronLeft',
     'ShoppingBag',
     'ShoppingBasket',
     'CookingPot',
@@ -176,6 +233,16 @@ vi.mock('lucide-react-native', () => {
     'Heart',
     'MessageCircle',
     'Timer',
+    'Circle',
+    'Square',
+    'Copy',
+    'Egg',
+    'Zap',
+    'Image',
+    'Globe',
+    'Link',
+    'Link2',
+    'ExternalLink',
   ];
 
   const mockExports: Record<string, unknown> = {
@@ -185,5 +252,15 @@ vi.mock('lucide-react-native', () => {
     mockExports[icon] = createMockIcon(icon);
   }
 
-  return mockExports;
+  return new Proxy(mockExports, {
+    get: (target, prop: string) => {
+      if (prop in target) return target[prop];
+      if (typeof prop === 'string' && prop !== '__esModule' && prop !== 'then') {
+        const dynamicIcon = createMockIcon(prop);
+        target[prop] = dynamicIcon;
+        return dynamicIcon;
+      }
+      return undefined;
+    },
+  });
 });

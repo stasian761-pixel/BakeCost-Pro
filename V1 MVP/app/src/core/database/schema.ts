@@ -1,3 +1,4 @@
+import { generateUUID } from '@/utils/uuid';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -15,6 +16,7 @@ import {
 export const bakerySettings = sqliteTable('bakery_settings', {
   id: text('id').primaryKey().default('default'),
   userId: text('user_id').notNull().default('local_user'),
+  chefName: text('chef_name').notNull().default('Анна Воронцова'),
   bakeryName: text('bakery_name').notNull().default('Моя Кондитерская'),
   laborHourlyRateRub: real('labor_hourly_rate_rub').notNull().default(400.0),
   kitchenOverheadPercent: real('kitchen_overhead_percent').notNull().default(5.0),
@@ -24,6 +26,7 @@ export const bakerySettings = sqliteTable('bakery_settings', {
   sbpPhone: text('sbp_phone'),
   sbpBankName: text('sbp_bank_name'),
   sbpRecipientName: text('sbp_recipient_name'),
+  sbpPaymentUrl: text('sbp_payment_url'),
   bankAccount: text('bank_account'),
   bankBic: text('bank_bic'),
   currency: text('currency').notNull().default('RUB'),
@@ -40,7 +43,7 @@ export const ingredients = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     packageWeightOrQuantity: real('package_weight_or_quantity').notNull(),
@@ -82,7 +85,7 @@ export const subRecipes = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     category: text('category', {
@@ -121,7 +124,7 @@ export const subRecipeItems = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     subRecipeId: text('sub_recipe_id')
       .notNull()
@@ -154,7 +157,7 @@ export const desserts = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     name: text('name').notNull(),
     category: text('category', {
@@ -226,7 +229,7 @@ export const dessertComponents = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     dessertId: text('dessert_id')
       .notNull()
@@ -267,7 +270,7 @@ export const orders = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     orderNumber: text('order_number').notNull(),
     clientName: text('client_name').notNull(),
@@ -275,6 +278,7 @@ export const orders = sqliteTable(
     dessertId: text('dessert_id').references(() => desserts.id, { onDelete: 'set null' }),
     dessertTitleSnapshot: text('dessert_title_snapshot'),
     cakeWeightKg: real('cake_weight_kg'),
+    actualWeightKg: real('actual_weight_kg'),
     dueDate: text('due_date').notNull(),
     agreedPriceRub: real('agreed_price_rub').notNull(),
     costPriceSnapshotRub: real('cost_price_snapshot_rub').notNull(),
@@ -325,6 +329,10 @@ export const orders = sqliteTable(
       'check_v1_orders_cake_weight',
       sql`${table.cakeWeightKg} IS NULL OR ${table.cakeWeightKg} > 0`,
     ),
+    checkActualWeight: check(
+      'check_v1_orders_actual_weight',
+      sql`${table.actualWeightKg} IS NULL OR ${table.actualWeightKg} > 0`,
+    ),
   }),
 );
 
@@ -336,7 +344,7 @@ export const usageEvents = sqliteTable(
   {
     id: text('id')
       .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+      .$defaultFn(() => generateUUID()),
     userId: text('user_id').notNull().default('local_user'),
     eventType: text('event_type').notNull(),
     resourceId: text('resource_id'),

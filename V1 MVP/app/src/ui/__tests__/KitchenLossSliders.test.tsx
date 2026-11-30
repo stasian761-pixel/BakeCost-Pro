@@ -50,15 +50,19 @@ describe('KitchenLossSliders (VF-004: Кулинарные потери и пр�
     expect(textValues).toContain('Упёк в печи (влагопотери)');
     expect(textValues).toContain('Срезка купола и боков бисквита');
     expect(textValues).toContain('Полезный бисквит:');
+    expect(textValues.join('')).toContain(
+      'Потери влаги для кремов и начинок настраиваются в карточке заготовки',
+    );
     expect(textValues.join('')).toContain(`+57.77${NBSP}₽`);
 
     const spongeBtn = root.find((node) => node.props.testID === 'loss-preset-sponge');
-    const creamBtn = root.find((node) => node.props.testID === 'loss-preset-cream');
+    const noBakeBtn = root.find((node) => node.props.testID === 'loss-preset-cream');
     expect(spongeBtn.props.className).toContain('min-h-[48px]');
-    expect(creamBtn.props.className).toContain('min-h-[48px]');
+    expect(noBakeBtn.props.className).toContain('min-h-[48px]');
+    expect(extractAllText(noBakeBtn).join('')).toContain('Без выпечки');
 
     await act(async () => {
-      creamBtn.props.onPress();
+      noBakeBtn.props.onPress();
     });
 
     expect(Haptics.impactAsync).toHaveBeenCalled();
@@ -96,6 +100,7 @@ describe('KitchenLossSliders (VF-004: Кулинарные потери и пр�
     );
     await act(async () => {
       bakeSlider.props.onValueChange(15);
+      bakeSlider.props.onSlidingComplete(15);
     });
 
     expect(onBakeLossChange).toHaveBeenCalledWith(15);

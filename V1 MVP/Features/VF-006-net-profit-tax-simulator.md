@@ -31,17 +31,19 @@
 
 ### 3.1. Structure of Retail Cake Price ($P_{\text{retail}}$)
 
-$$P_{\text{retail}} = \frac{C_{\text{prime}} + L_{\text{work}}}{1 - \frac{M}{100} - \frac{T_{\text{npd}}}{100}}$$
+$$P_{\text{retail}} = \frac{C_{\text{prime}} + L_{\text{work}}}{1 - \frac{M}{100} - \frac{T_{\text{tax}}}{100}}$$
 
 Where:
-* $C_{\text{prime}}$ — raw material cost factoring in baking shrinkage ([VF-004](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-004-culinary-loss-shrinkage-presets.md)) and packaging bundle ([VF-005](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-005-packaging-bundle-presets.md));
-* $L_{\text{work}}$ — labor valuation: $\text{Time (hours)} \times \text{Hourly Rate (₽/hour)}$;
-* $M$ — baker's target net margin (default $45\%$);
-* $T_{\text{npd}}$ — Professional Income Tax (NPD) rate: $4.0\%$ (individuals) or $6.0\%$ (legal entities).
+* $C_{\text{prime}}$ — raw material cost factoring in baking shrinkage ([VF-004](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-004-culinary-loss-shrinkage-presets.md)), packaging bundle ([VF-005](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-005-packaging-bundle-presets.md)), custom decor, and overheads;
+* $L_{\text{work}}$ — labor valuation: $\text{Time (hours)} \times \text{Hourly Rate (₽/hour)}$ (dynamically bound to `laborHourlyRateRub` in settings, default 450 ₽/h);
+* $M$ — baker's target net margin (default $50\%$ from settings);
+* $T_{\text{tax}}$ — dynamic tax rate bound to `defaultTaxRatePercent` in settings (supporting 22% VAT / OSNO, 15% USN, 6% B2B, 4% NPD, or 0% tax-free mode, with repository clamping allowing up to 80%).
 
 ### 3.2. Calculation of Net Take-Home Earnings ($W_{\text{net}}$)
 
-$$W_{\text{net}} = P_{\text{retail}} - C_{\text{prime}} - (P_{\text{retail}} \times \frac{T_{\text{npd}}}{100})$$
+$$W_{\text{net}} = P_{\text{retail}} - C_{\text{prime}} - \left(P_{\text{retail}} \times \frac{T_{\text{tax}}}{100}\right)$$
+
+In the cost breakdown card, direct expenses above the divider strictly equal `Себестоимость`, while the tax line is explicitly shown below `Цена продажи` as **«В том числе налог НПД (XX%): ... ₽»**, preventing confusion between base cost and revenue tax.
 
 ---
 

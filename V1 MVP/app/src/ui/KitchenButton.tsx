@@ -19,6 +19,7 @@ export interface KitchenButtonProps {
   icon?: React.ReactNode;
   testID?: string;
   className?: string;
+  accessibilityLabel?: string;
 }
 
 export const KitchenButton: React.FC<KitchenButtonProps> = ({
@@ -31,6 +32,7 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
   icon,
   testID,
   className = '',
+  accessibilityLabel,
 }) => {
   const handlePress = (event?: GestureResponderEvent) => {
     if (disabled || loading) return;
@@ -47,8 +49,8 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
   // Kitchen First: base >= 48dp, large (CTA) >= 56dp
   const baseStyle =
     size === 'large'
-      ? 'min-h-[56px] min-w-[56px] px-6 py-4'
-      : 'min-h-[48px] min-w-[48px] px-4 py-3';
+      ? 'min-h-[56px] min-w-[56px] px-3.5 py-3'
+      : 'min-h-[48px] min-w-[48px] px-3 py-2';
 
   const variantStyles = {
     primary: 'bg-primary active:opacity-90',
@@ -75,7 +77,7 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
         disabled ? 'opacity-40' : 'opacity-100'
       } ${className}`}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
     >
       {loading ? (
@@ -88,8 +90,9 @@ export const KitchenButton: React.FC<KitchenButtonProps> = ({
           {icon ? <View className="mr-2">{icon}</View> : null}
           <Text
             maxFontSizeMultiplier={1.25}
+            numberOfLines={1}
             className={`font-bold text-center ${
-              size === 'large' ? 'text-lg' : 'text-base'
+              size === 'large' ? 'text-base' : 'text-sm'
             } ${textVariantStyles[variant]}`}
           >
             {title}

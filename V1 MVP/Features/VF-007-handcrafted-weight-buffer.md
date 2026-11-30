@@ -81,19 +81,24 @@ export function computeWeightBuffer(config: WeightBufferConfig): WeightBufferRes
 
 ## 5. Kitchen Ergonomics and UI Behavior
 
-* **Calculator Indicator (Screen 3):**
-  Beside the target weight input field («2.0 кг»), a subtle grey badge is displayed: `±150 г`.
-  Tapping the badge allows toggling between `±100 г`, `±150 г`, or `±200 г` (for multi-tiered wedding cakes).
-* **Display in Quote Card (Screen 5.2):**
-  Cake parameters section displays a line with a scale icon:
-  `⚖️ Вес: 2.0 кг (±150 г)` — sleek, aesthetic, avoids provoking distrust, and legally clarifies expectations.
+* **Calculator Indicator & Presets (Screen 3):**
+  Beside the weight tolerance card, a badge displays the active buffer (default `±150 г` for cakes, `±50 г` for bento, `±10 г` for pastries/cupcakes).
+  Target weights (e.g. `0.45 кг` or `0.5 кг`) are formatted with dynamic precision without rounding distortion, showing real handcrafted ranges (e.g. `0.35–0.55 кг`) alongside the $+5\%$ raw material safety cushion (`0.473 кг`).
+  The baker can select any preset from the unified kitchen range:
+  * `±10 г` (`PASTRY_WEIGHT_TOLERANCE_GRAMS`) — pastries, eclairs, cupcakes (`cupcakes`);
+  * `±50 г` (`BENTO_WEIGHT_TOLERANCE_GRAMS`) — bento cakes (`bento`);
+  * `±100 г` — compact cakes and mini-cakes;
+  * `±150 г` (`DEFAULT_WEIGHT_TOLERANCE_GRAMS`) — standard cakes;
+  * `±200 г` (`TIERED_CAKE_WEIGHT_TOLERANCE_GRAMS`) — heavy and multi-tiered cakes.
+* **End-to-End Propagation (Orders & Quote Card, Screen 4 & 5.2):**
+  The chosen `weightBufferG` is persisted on the dessert record (`desserts.weight_buffer_g`), selectable in the order creation modal (`orders.tsx`), applied during handover scale verification (`calculateHandoverBalance`), and forwarded into `quote/[orderId].tsx` & `QuoteCardView` (`⚖️ Вес: ... кг (±{weightBufferG} г без доплаты)`).
 
 ---
 
 ## 6. Acceptance Criteria
 
-1. **AC-1:** For all newly created desserts, the handcrafted weight tolerance buffer defaults to $\pm 150$ g.
-2. **AC-2:** When exporting quotes to PNG ([VF-009](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-009-offline-max-png-quote-generator.md)), the weight row includes explicit notice of acceptable variance.
+1. **AC-1:** Newly created desserts automatically default their tolerance buffer by category (`10 g` for cupcakes/pastries, `50 g` for bento, `150 g` for cakes) and allow selecting `10 / 50 / 100 / 150 / 200 g`.
+2. **AC-2:** When exporting quotes to PNG ([VF-009](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-009-offline-max-png-quote-generator.md)) or creating orders ([VF-011](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-011-chronological-orders-calendar.md)), the weight row and handover calculation use the exact selected `weightBufferG` instead of hardcoded defaults.
 3. **AC-3:** Cost price calculation incorporates a 5% safety margin, shielding the pastry chef against unrecovered overweight costs.
 
 ---

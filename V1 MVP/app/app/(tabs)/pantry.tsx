@@ -4,6 +4,7 @@ import {
   type IngredientCategory,
   type IngredientRecord,
   type IngredientUnitType,
+  type PantryIngredientItem,
   createCustomIngredient,
   getIngredientImpactPreview,
   getPantryIngredients,
@@ -106,7 +107,7 @@ function buildCascadeToastMessage(ingredientName: string, summary?: RepriceSumma
 }
 
 export default function PantryScreen() {
-  const [ingredientsList, setIngredientsList] = useState<IngredientRecord[]>([]);
+  const [ingredientsList, setIngredientsList] = useState<PantryIngredientItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -268,7 +269,8 @@ export default function PantryScreen() {
       await loadData();
     } catch (error) {
       console.error('[Pantry] Ошибка создания ингредиента:', error);
-      setFormError('Не удалось сохранить ингредиент');
+      const message = error instanceof Error ? error.message : 'Не удалось сохранить ингредиент';
+      setFormError(message);
     } finally {
       setIsCreating(false);
     }
@@ -402,6 +404,34 @@ export default function PantryScreen() {
                     ) : (
                       <View className="bg-amber-100 px-2 py-0.5 rounded-md">
                         <Text className="text-[10px] font-bold text-amber-900">Базовый</Text>
+                      </View>
+                    )}
+                    {item.usedInSubRecipesCount && item.usedInSubRecipesCount > 0 ? (
+                      <View
+                        testID={`ingredient-usage-badge-${item.id}`}
+                        className="bg-emerald-100/90 px-2 py-0.5 rounded-md"
+                      >
+                        <Text className="text-[10px] font-bold text-emerald-900">
+                          {`В ${formatCountRu(item.usedInSubRecipesCount, ['заготовке', 'заготовках', 'заготовках'])}`}
+                        </Text>
+                      </View>
+                    ) : item.usedInDessertsCount && item.usedInDessertsCount > 0 ? (
+                      <View
+                        testID={`ingredient-usage-badge-${item.id}`}
+                        className="bg-purple-100/90 px-2 py-0.5 rounded-md"
+                      >
+                        <Text className="text-[10px] font-bold text-purple-900">
+                          {`В ${formatCountRu(item.usedInDessertsCount, ['десерте', 'десертах', 'десертах'])}`}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View
+                        testID={`ingredient-usage-badge-${item.id}`}
+                        className="bg-stone-100 px-2 py-0.5 rounded-md"
+                      >
+                        <Text className="text-[10px] font-medium text-stone-600">
+                          Свободное сырье
+                        </Text>
                       </View>
                     )}
                   </View>

@@ -196,6 +196,7 @@ describe('web-catalog-storage (localStorage adapter)', () => {
       dessertId: 'des_test',
       dessertTitleSnapshot: 'Торт тест',
       cakeWeightKg: 1.5,
+      actualWeightKg: null,
       dueDate: '2026-11-15T12:00:00.000Z',
       agreedPriceRub: 2500,
       costPriceSnapshotRub: 1205,

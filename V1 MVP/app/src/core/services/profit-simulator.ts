@@ -15,6 +15,7 @@ export interface ProfitSimulatorInput {
   targetMarginPct: number; // Слайдер маржи (30% .. 70%)
   isNpdTaxEnabled: boolean; // Включен ли налог самозанятого
   isB2BClient: boolean; // Юрлицо (6%) vs физлицо (4%)
+  customTaxRatePercent?: number; // Настраиваемая ставка налога из настроек или десерта (например, 22%, 15%, 6%, 4%, 0%)
 }
 
 export interface ProfitSimulatorResult {
@@ -52,8 +53,15 @@ export function simulateProfit(
   const clampedMargin = Math.min(85, Math.max(5, input.targetMarginPct));
   const targetMarginRatio = clampedMargin / 100;
 
-  const taxRate = input.isNpdTaxEnabled ? (input.isB2BClient ? 0.06 : 0.04) : 0.0;
-  const taxRatePercent = taxRate * 100;
+  const taxRate =
+    input.customTaxRatePercent !== undefined
+      ? Math.max(0, input.customTaxRatePercent) / 100
+      : input.isNpdTaxEnabled
+        ? input.isB2BClient
+          ? 0.06
+          : 0.04
+        : 0.0;
+  const taxRatePercent = Number((taxRate * 100).toFixed(2));
 
   const laborCostRub = Number((safeLaborHours * safeHourlyRate).toFixed(2));
   const totalBaseCostRub = Number((safeCostPrime + laborCostRub).toFixed(2));

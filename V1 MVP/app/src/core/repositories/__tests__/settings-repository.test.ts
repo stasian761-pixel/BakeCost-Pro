@@ -28,6 +28,7 @@ describe('SettingsRepository (VF-001)', () => {
       sbpRecipientName: null,
       bankAccount: null,
       bankBic: null,
+      sbpPaymentUrl: null,
       currency: 'RUB',
       enableKeepAwake: true,
       createdAt: '2026-10-01T00:00:00.000Z',
@@ -52,6 +53,7 @@ describe('SettingsRepository (VF-001)', () => {
     useBakerySettingsStore.getState().setSettings({
       id: 'default',
       userId: 'local_user',
+      chefName: 'Шеф-кондитер',
       bakeryName: 'Моя Кондитерская',
       laborHourlyRateRub: 400.0,
       kitchenOverheadPercent: 5.0,
@@ -63,6 +65,7 @@ describe('SettingsRepository (VF-001)', () => {
       sbpRecipientName: null,
       bankAccount: null,
       bankBic: null,
+      sbpPaymentUrl: null,
       currency: 'RUB',
       enableKeepAwake: true,
       createdAt: '2026-10-01T00:00:00.000Z',
