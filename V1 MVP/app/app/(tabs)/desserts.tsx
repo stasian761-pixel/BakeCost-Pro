@@ -1177,9 +1177,13 @@ export default function DessertsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Добавить сырье из Кладовой"
                     >
-                      <Plus size={14} color="#C4552D" />
+                      {isPantryPickerOpen ? (
+                        <X size={14} color="#C4552D" />
+                      ) : (
+                        <Plus size={14} color="#C4552D" />
+                      )}
                       <Text className="text-xs font-bold text-[#C4552D]">
-                        {isPantryPickerOpen ? 'Скрыть выбор сырья' : '+ Добавить сырье из Кладовой'}
+                        {isPantryPickerOpen ? 'Скрыть выбор сырья' : 'Добавить сырье из Кладовой'}
                       </Text>
                     </Pressable>
 
