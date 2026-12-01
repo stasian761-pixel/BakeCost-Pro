@@ -1,0 +1,428 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	BakeCostFeedbackBot,
+	CALLBACK_FEEDBACK_START,
+	CALLBACK_GUIDE_FALLBACK,
+	CALLBACK_MENU_SHOW,
+	buildMainMenuMarkup,
+	isValidHttpsUrl,
+} from "../bot-handler.js";
+import type { FeedbackRecord, TelegramBotTransport } from "../bot-types.js";
+import { InMemoryThreadStore } from "../thread-store.js";
+
+function createMockTransport(options?: {
+	failPrivateForumTopic?: boolean;
+	failGroupForumTopic?: boolean;
+}) {
+	const sendMessage = vi
+		.fn<TelegramBotTransport["sendMessage"]>()
+		.mockResolvedValue();
+	const sendPhoto = vi
+		.fn<TelegramBotTransport["sendPhoto"]>()
+		.mockResolvedValue();
+	const answerCallbackQuery = vi
+		.fn<TelegramBotTransport["answerCallbackQuery"]>()
+		.mockResolvedValue();
+
+	let topicSeq = 100;
+	const createForumTopic = vi
+		.fn<TelegramBotTransport["createForumTopic"]>()
+		.mockImplementation(async (params) => {
+			if (options?.failPrivateForumTopic && Number(params.chat_id) > 0) {
+				throw new Error("Bad Request: topics are not enabled in private chats");
+			}
+			if (options?.failGroupForumTopic && Number(params.chat_id) < 0) {
+				throw new Error("Bad Request: the chat is not a forum");
+			}
+			topicSeq += 1;
+			return {
+				message_thread_id: topicSeq,
+				name: params.name,
+				icon_color: params.icon_color,
+			};
+		});
+
+	const transport: TelegramBotTransport = {
+		sendMessage,
+		sendPhoto,
+		answerCallbackQuery,
+		createForumTopic,
+	};
+
+	return {
+		transport,
+		sendMessage,
+		sendPhoto,
+		answerCallbackQuery,
+		createForumTopic,
+	};
+}
+
+describe("BakeCostFeedbackBot (@Bake_inform_bot)", () => {
+	let mock: ReturnType<typeof createMockTransport>;
+	let savedRecords: FeedbackRecord[];
+
+	beforeEach(() => {
+		mock = createMockTransport();
+		savedRecords = [];
+	});
+
+	it("на /start открывает меню ровно из 2 пунктов: Пожелание и Инструкция (web_app при https URL)", async () => {
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			miniAppUrl: "https://bakecost.example.com/guide",
+		});
+
+		await bot.handleUpdate({
+			update_id: 1,
+			message: {
+				message_id: 10,
+				date: 1733040000,
+				chat: { id: 1001, type: "private" },
+				from: { id: 1001, first_name: "Анна", username: "anna_cake" },
+				text: "/start",
+			},
+		});
+
+		expect(mock.sendMessage).toHaveBeenCalledTimes(1);
+		const call = mock.sendMessage.mock.calls[0]?.[0];
+		expect(call?.chat_id).toBe(1001);
+		expect(call?.reply_markup?.inline_keyboard).toHaveLength(2);
+		expect(call?.reply_markup?.inline_keyboard[0]?.[0]).toEqual({
+			text: "1. Оставить пожелание по работе бота",
+			callback_data: CALLBACK_FEEDBACK_START,
+		});
+		expect(call?.reply_markup?.inline_keyboard[1]?.[0]).toEqual({
+			text: "2. Инструкция (Мини-приложение)",
+			web_app: { url: "https://bakecost.example.com/guide" },
+		});
+	});
+
+	it("при отсутствии https URL для Mini App использует безопасный fallback-callback", () => {
+		expect(isValidHttpsUrl("http://localhost:4173")).toBe(false);
+		expect(isValidHttpsUrl("https://example.com")).toBe(true);
+
+		const markup = buildMainMenuMarkup("http://127.0.0.1:4173");
+		expect(markup.inline_keyboard[1]?.[0]?.callback_data).toBe(
+			CALLBACK_GUIDE_FALLBACK,
+		);
+	});
+
+	it("Вариант 1: при нажатии на «Оставить пожелание» создаёт отдельную ветку-чат в боте и даёт кнопку перехода", async () => {
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			botUsername: "Bake_inform_bot",
+		});
+
+		await bot.handleUpdate({
+			update_id: 2,
+			callback_query: {
+				id: "cb-topic-1",
+				from: { id: 2002, first_name: "Ольга" },
+				message: {
+					message_id: 11,
+					date: 1733040010,
+					chat: { id: 2002, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		expect(mock.createForumTopic).toHaveBeenCalledWith({
+			chat_id: 2002,
+			name: "💬 Пожелания BakeCost Pro",
+			icon_color: 16478047,
+		});
+		expect(mock.sendMessage).toHaveBeenCalledTimes(2);
+		expect(mock.sendMessage.mock.calls[0]?.[0]?.message_thread_id).toBe(101);
+		expect(
+			mock.sendMessage.mock.calls[1]?.[0]?.reply_markup
+				?.inline_keyboard[0]?.[0],
+		).toEqual({
+			text: "💬 Перейти в отдельный чат пожеланий",
+			url: "https://t.me/Bake_inform_bot/101",
+		});
+	});
+
+	it("если Threaded Mode еще не включён в BotFather, мягко переходит в обычный диалог без падения", async () => {
+		mock = createMockTransport({ failPrivateForumTopic: true });
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+		});
+
+		await bot.handleUpdate({
+			update_id: 2,
+			callback_query: {
+				id: "cb-1",
+				from: { id: 2002, first_name: "Ольга" },
+				message: {
+					message_id: 11,
+					date: 1733040010,
+					chat: { id: 2002, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		expect(mock.answerCallbackQuery).toHaveBeenCalledWith("cb-1");
+		expect(bot.isAwaitingFeedback(2002)).toBe(true);
+		expect(mock.sendMessage.mock.calls[0]?.[0]?.text).toContain(
+			"одно фото без текста отправить нельзя",
+		);
+	});
+
+	it("Вариант 2: при пожелании создаёт отдельный тикет-чат в группе поддержки и пересылает ответ разработчика обратно кондитеру", async () => {
+		const threadStore = new InMemoryThreadStore();
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			botUsername: "Bake_inform_bot",
+			supportGroupId: "-100777888999",
+			threadStore,
+			onFeedbackSaved: (rec) => {
+				savedRecords.push(rec);
+			},
+		});
+
+		// 1. Пользователь нажимает "Оставить пожелание" -> создаётся ветка 101 в боте
+		await bot.handleUpdate({
+			update_id: 10,
+			callback_query: {
+				id: "cb-start-ticket",
+				from: { id: 3003, first_name: "Мария", username: "mari_tort" },
+				message: {
+					message_id: 12,
+					date: 1733040020,
+					chat: { id: 3003, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		// 2. Пользователь пишет в созданную ветку 101 -> в группе -100777888999 создаётся тикет-тема 102
+		await bot.handleUpdate({
+			update_id: 11,
+			message: {
+				message_id: 13,
+				message_thread_id: 101,
+				date: 1733040030,
+				chat: { id: 3003, type: "private" },
+				from: { id: 3003, first_name: "Мария", username: "mari_tort" },
+				text: "Сделайте тёмный шоколад по умолчанию!",
+			},
+		});
+
+		expect(savedRecords).toHaveLength(1);
+		expect(savedRecords[0]).toMatchObject({
+			chatId: 3003,
+			userThreadId: 101,
+			adminTopicThreadId: 102,
+			text: "Сделайте тёмный шоколад по умолчанию!",
+		});
+
+		const ticketForward = mock.sendMessage.mock.calls.find(
+			(call) => call[0].chat_id === "-100777888999",
+		)?.[0];
+		expect(ticketForward?.message_thread_id).toBe(102);
+		expect(ticketForward?.text).toContain(
+			"Сделайте тёмный шоколад по умолчанию!",
+		);
+
+		// 3. Разработчик отвечает внутри тикет-чата 102 -> ответ улетает Марии в её отдельную ветку 101
+		await bot.handleUpdate({
+			update_id: 12,
+			message: {
+				message_id: 14,
+				message_thread_id: 102,
+				date: 1733040040,
+				chat: {
+					id: -100777888999,
+					type: "supergroup",
+					title: "Поддержка BakeCost",
+				},
+				from: { id: 777, first_name: "Влад", is_bot: false },
+				text: "Отличная идея, добавим в ближайшем обновлении!",
+			},
+		});
+
+		const replyToBaker = mock.sendMessage.mock.calls.at(-1)?.[0];
+		expect(replyToBaker).toMatchObject({
+			chat_id: 3003,
+			message_thread_id: 101,
+			text: "💌 Ответ команды BakeCost Pro:\n\nОтличная идея, добавим в ближайшем обновлении!",
+		});
+	});
+
+	it("принимает фото С текстовой подписью (caption) и пересылает админу через sendPhoto", async () => {
+		mock = createMockTransport({ failPrivateForumTopic: true });
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			adminChatId: "999999",
+			onFeedbackSaved: (rec) => {
+				savedRecords.push(rec);
+			},
+		});
+
+		await bot.handleUpdate({
+			update_id: 5,
+			callback_query: {
+				id: "cb-3",
+				from: { id: 4004, first_name: "Ирина" },
+				message: {
+					message_id: 20,
+					date: 1733040040,
+					chat: { id: 4004, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		await bot.handleUpdate({
+			update_id: 6,
+			message: {
+				message_id: 21,
+				date: 1733040050,
+				chat: { id: 4004, type: "private" },
+				from: { id: 4004, first_name: "Ирина" },
+				photo: [
+					{ file_id: "small-1", file_unique_id: "u1", width: 90, height: 90 },
+					{
+						file_id: "large-1",
+						file_unique_id: "u2",
+						width: 1280,
+						height: 720,
+					},
+				],
+				caption: "На экране заказов кнопка чуть съехала вниз",
+			},
+		});
+
+		expect(savedRecords).toHaveLength(1);
+		expect(savedRecords[0]).toMatchObject({
+			photoFileId: "large-1",
+			text: "На экране заказов кнопка чуть съехала вниз",
+		});
+		expect(mock.sendPhoto).toHaveBeenCalledWith({
+			chat_id: "999999",
+			photo: "large-1",
+			caption: expect.stringContaining(
+				"На экране заказов кнопка чуть съехала вниз",
+			),
+		});
+	});
+
+	it("ОТКЛОНЯЕТ фото БЕЗ текстовой подписи и просит дописать комментарий", async () => {
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			adminChatId: "999999",
+			onFeedbackSaved: (rec) => {
+				savedRecords.push(rec);
+			},
+		});
+
+		await bot.handleUpdate({
+			update_id: 7,
+			callback_query: {
+				id: "cb-4",
+				from: { id: 5005, first_name: "Елена" },
+				message: {
+					message_id: 30,
+					date: 1733040060,
+					chat: { id: 5005, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		await bot.handleUpdate({
+			update_id: 8,
+			message: {
+				message_id: 31,
+				message_thread_id: 101,
+				date: 1733040070,
+				chat: { id: 5005, type: "private" },
+				from: { id: 5005, first_name: "Елена" },
+				photo: [
+					{
+						file_id: "only-photo",
+						file_unique_id: "u3",
+						width: 800,
+						height: 600,
+					},
+				],
+				caption: "   ",
+			},
+		});
+
+		expect(savedRecords).toHaveLength(0);
+		expect(mock.sendPhoto).not.toHaveBeenCalled();
+		const lastReply = mock.sendMessage.mock.calls.at(-1)?.[0];
+		expect(lastReply?.text).toContain(
+			"Только фото без текста отправить нельзя",
+		);
+		expect(lastReply?.message_thread_id).toBe(101);
+	});
+
+	it("возвращает в главное меню по нажатию callback Назад в меню", async () => {
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			miniAppUrl: "https://bakecost.example.com/guide",
+		});
+
+		await bot.handleUpdate({
+			update_id: 9,
+			callback_query: {
+				id: "cb-back",
+				from: { id: 6006, first_name: "Светлана" },
+				message: {
+					message_id: 40,
+					date: 1733040080,
+					chat: { id: 6006, type: "private" },
+				},
+				data: CALLBACK_MENU_SHOW,
+			},
+		});
+
+		const reply = mock.sendMessage.mock.calls.at(-1)?.[0];
+		expect(reply?.reply_markup?.inline_keyboard).toHaveLength(2);
+	});
+
+	it("если в группе поддержки ещё не включены «Темы», пересылает пожелание в общий чат группы с подсказкой", async () => {
+		mock = createMockTransport({ failGroupForumTopic: true });
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			supportGroupId: "-1005697635615",
+		});
+
+		await bot.handleUpdate({
+			update_id: 13,
+			callback_query: {
+				id: "cb-group-fallback",
+				from: { id: 7007, first_name: "Дарья" },
+				message: {
+					message_id: 50,
+					date: 1733040090,
+					chat: { id: 7007, type: "private" },
+				},
+				data: CALLBACK_FEEDBACK_START,
+			},
+		});
+
+		await bot.handleUpdate({
+			update_id: 14,
+			message: {
+				message_id: 51,
+				message_thread_id: 101,
+				date: 1733040095,
+				chat: { id: 7007, type: "private" },
+				from: { id: 7007, first_name: "Дарья" },
+				text: "Проверка пересылки в группу",
+			},
+		});
+
+		const groupMsg = mock.sendMessage.mock.calls.find(
+			(call) => call[0].chat_id === "-1005697635615",
+		)?.[0];
+		expect(groupMsg?.text).toContain("Проверка пересылки в группу");
+		expect(groupMsg?.text).toContain("включите «Темы» в группе");
+	});
+});

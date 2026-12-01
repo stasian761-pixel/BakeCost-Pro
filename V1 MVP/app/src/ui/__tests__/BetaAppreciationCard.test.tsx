@@ -1,7 +1,7 @@
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
 import { BetaAppreciationCard } from '@/ui';
 import React from 'react';
-import { Linking, Platform } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -66,7 +66,27 @@ describe('BetaAppreciationCard Component', () => {
       button.props.onPress();
     });
 
-    expect(canOpenURLSpy).toHaveBeenCalledWith('https://t.me/bakecost');
-    expect(openURLSpy).toHaveBeenCalledWith('https://t.me/bakecost');
+    expect(canOpenURLSpy).toHaveBeenCalledWith('https://t.me/Bake_inform_bot?start=feedback');
+    expect(openURLSpy).toHaveBeenCalledWith('https://t.me/Bake_inform_bot?start=feedback');
+  });
+
+  it('показывает Alert с юзернеймом @Bake_inform_bot, если Telegram не установлен', async () => {
+    vi.spyOn(Linking, 'canOpenURL').mockResolvedValue(false as never);
+    const alertSpy = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(<BetaAppreciationCard />);
+    });
+
+    const button = renderer.root.findByProps({ testID: 'beta-feedback-button' });
+    await act(async () => {
+      button.props.onPress();
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Обратная связь',
+      expect.stringContaining('@Bake_inform_bot'),
+    );
   });
 });

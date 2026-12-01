@@ -15,7 +15,7 @@ export const BetaAppreciationCard: React.FC<BetaAppreciationCardProps> = ({
   const { activatedKey, daysRemaining } = useBetaAccessStore();
 
   const handleFeedbackPress = async () => {
-    const feedbackUrl = 'https://t.me/bakecost';
+    const feedbackUrl = 'https://t.me/Bake_inform_bot?start=feedback';
     try {
       const supported = await Linking.canOpenURL(feedbackUrl);
       if (supported) {
@@ -26,7 +26,7 @@ export const BetaAppreciationCard: React.FC<BetaAppreciationCardProps> = ({
         } else {
           Alert.alert(
             'Обратная связь',
-            'Напишите ваши предложения и пожелания разработчикам BakeCost Pro в Telegram: @bakecost',
+            'Напишите ваши предложения и пожелания разработчикам BakeCost Pro в Telegram: @Bake_inform_bot',
           );
         }
       }

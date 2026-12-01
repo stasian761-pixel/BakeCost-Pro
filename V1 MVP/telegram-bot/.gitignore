@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+node_modules/
+feedback-log.jsonl
+thread-mappings.json
+dist/

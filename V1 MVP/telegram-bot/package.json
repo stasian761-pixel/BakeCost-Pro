@@ -1,0 +1,24 @@
+{
+  "name": "bakecost-telegram-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram feedback bot & Mini App guide for BakeCost Pro (outside APK)",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "test": "vitest run --reporter=verbose",
+    "typecheck": "tsc --noEmit",
+    "lint": "npx @biomejs/biome check ./src"
+  },
+  "dependencies": {
+    "cloudflared": "^0.9.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
+  }
+}

@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Инструкция BakeCost Pro — просто о главном</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-cream: #FAF7F2;
+      --surface: rgba(255, 255, 255, 0.94);
+      --ink: #34302B;
+      --ink-muted: #7F776E;
+      --terracotta: #C4552D;
+      --terracotta-soft: #FBECE6;
+      --sage: #4E8657;
+      --sage-soft: #E9F3EC;
+      --peach: #E8CBB5;
+      --border: rgba(88, 80, 72, 0.14);
+      --shadow: 0 12px 28px rgba(52, 48, 43, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg-cream);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(232, 203, 181, 0.45), transparent 42%),
+        radial-gradient(circle at 88% 82%, rgba(78, 134, 87, 0.14), transparent 44%);
+      color: var(--ink);
+      min-height: 100vh;
+      padding-bottom: 92px;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 14px 14px 20px;
+    }
+
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--terracotta-soft);
+      color: #8B3517;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: 'Sora', 'Manrope', sans-serif;
+      font-size: 20px;
+      line-height: 1.25;
+      margin: 0 0 6px;
+      color: var(--ink);
+    }
+
+    .subtitle {
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .step-pills {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 2px 10px;
+      scrollbar-width: none;
+    }
+    .step-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pill-btn {
+      flex: 0 0 auto;
+      min-height: 48px;
+      padding: 8px 13px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+    }
+
+    .pill-btn.active {
+      background: var(--terracotta);
+      color: #FFFFFF;
+      border-color: var(--terracotta);
+      box-shadow: 0 6px 14px rgba(196, 85, 45, 0.25);
+    }
+
+    .card-slide {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      animation: fadeSlide 0.2s ease;
+    }
+
+    .card-slide.active {
+      display: block;
+    }
+
+    .all-mode .card-slide {
+      display: block;
+      margin-bottom: 14px;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .step-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .step-num {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--terracotta);
+      background: var(--terracotta-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .step-heading {
+      font-family: 'Sora', 'Manrope', sans-serif;
+      font-size: 18px;
+      margin: 0 0 6px;
+      color: var(--ink);
+    }
+
+    .step-plain {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink);
+      margin: 0 0 12px;
+    }
+
+    /* Иллюстрация-макет экрана телефона 1-в-1 в цветах Frosted Kitchen Ledger */
+    .phone-frame {
+      background: #FAF7F2;
+      border: 2px solid rgba(88, 80, 72, 0.18);
+      border-radius: 24px;
+      padding: 10px;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 12px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+    }
+
+    .phone-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      padding: 2px 4px;
+    }
+
+    .phone-app-title {
+      font-family: 'Sora', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .mic-circle {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: var(--terracotta);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      box-shadow: 0 4px 10px rgba(196, 85, 45, 0.28);
+    }
+
+    .mock-card {
+      background: #FFFFFF;
+      border: 1px solid rgba(88, 80, 72, 0.12);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mock-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .quick-tile {
+      background: #FFFFFF;
+      border: 1px solid rgba(88, 80, 72, 0.13);
+      border-radius: 12px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .mock-btn-terra {
+      background: var(--terracotta);
+      color: #FFFFFF;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .mock-btn-sage {
+      background: var(--sage);
+      color: #FFFFFF;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .mock-alert {
+      background: #FDF2E6;
+      border: 1px solid rgba(196, 85, 45, 0.25);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .spot-ring {
+      outline: 2px dashed var(--terracotta);
+      outline-offset: 2px;
+      position: relative;
+    }
+
+    .spot-tag {
+      display: inline-block;
+      background: var(--terracotta);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+    }
+
+    .mock-tabbar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-top: 1px solid rgba(88, 80, 72, 0.1);
+      padding-top: 7px;
+      margin-top: 4px;
+      text-align: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .mock-tabbar .tab-on {
+      color: var(--terracotta);
+    }
+
+    .slider-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #E8CBB5;
+      position: relative;
+      margin: 6px 0;
+    }
+
+    .slider-fill {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--terracotta);
+      width: 65%;
+    }
+
+    .slider-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--terracotta);
+      border: 2px solid #FFFFFF;
+      position: absolute;
+      top: -4px;
+      left: 62%;
+      box-shadow: 0 2px 5px rgba(52, 48, 43, 0.25);
+    }
+
+    .tip-box {
+      background: var(--sage-soft);
+      border: 1px solid rgba(78, 134, 87, 0.24);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #2A4D31;
+    }
+
+    .quote-mini {
+      background: linear-gradient(180deg, #FFFFFF 0%, #FAF7F2 100%);
+      border: 1.5px solid #E8CBB5;
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .qr-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      border: 1.5px solid var(--ink);
+      background:
+        repeating-linear-gradient(90deg, #34302B 0 4px, transparent 4px 8px),
+        repeating-linear-gradient(0deg, #34302B 0 4px, transparent 4px 8px);
+      opacity: 0.85;
+      flex: 0 0 auto;
+    }
+
+    .nav-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .btn-nav {
+      flex: 1;
+      min-height: 48px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-nav.primary {
+      background: var(--terracotta);
+      color: #FFFFFF;
+      border-color: var(--terracotta);
+    }
+
+    .btn-toggle-all {
+      width: 100%;
+      min-height: 48px;
+      margin-top: 10px;
+      border-radius: 14px;
+      border: 1px dashed rgba(88, 80, 72, 0.28);
+      background: rgba(255, 255, 255, 0.65);
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .sticky-footer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(250, 247, 242, 0.94);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      z-index: 20;
+    }
+
+    .cta-feedback {
+      max-width: 452px;
+      margin: 0 auto;
+      width: 100%;
+      min-height: 52px;
+      border-radius: 16px;
+      border: none;
+      background: var(--sage);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 16px rgba(78, 134, 87, 0.28);
+    }
+  </style>
+</head>
+<body>
+  <main class="container" id="guide-root">
+    <section class="header">
+      <div class="badge">🍰 Инструкция без сложных слов</div>
+      <h1>BakeCost Pro за 2 минуты</h1>
+      <p class="subtitle">
+        Коротко по шагам: как считать торт без убытков, менять цены за 1 секунду и работать на кухне без рук.
+      </p>
+    </section>
+
+    <nav class="step-pills" aria-label="Шаги инструкции">
+      <button type="button" class="pill-btn active" data-step="0">1. Главная</button>
+      <button type="button" class="pill-btn" data-step="1">2. Кладовая</button>
+      <button type="button" class="pill-btn" data-step="2">3. Расчёт</button>
+      <button type="button" class="pill-btn" data-step="3">4. Форма</button>
+      <button type="button" class="pill-btn" data-step="4">5. Смета и СБП</button>
+      <button type="button" class="pill-btn" data-step="5">6. Голос 🎙️</button>
+    </nav>
+
+    <!-- ШАГ 1: Главная -->
+    <article class="card-slide active" data-slide="0">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 1 из 6</span>
+      </div>
+      <h2 class="step-heading">🏠 Главный экран: всё под рукой</h2>
+      <p class="step-plain">
+        Когда вы открываете приложение, здесь сразу видны ближайшие заказы на сегодня и три большие быстрые кнопки.
+      </p>
+
+      <div class="phone-frame" aria-label="Макет главного экрана BakeCost Pro">
+        <div class="phone-topbar">
+          <span class="phone-app-title">BakeCost Pro</span>
+          <span class="mic-circle" title="Голос">🎙️</span>
+        </div>
+
+        <div class="mock-card">
+          <div class="mock-row" style="margin-bottom:6px">
+            <strong style="font-size:12px">Торт «Медовик» • Анна</strong>
+            <span style="font-size:11px;color:#C4552D;font-weight:800">Сегодня 17:00</span>
+          </div>
+          <div class="mock-row">
+            <div class="mock-btn-terra" style="flex:1">Готов</div>
+            <div class="mock-card" style="margin:0;padding:6px 9px;font-size:11px">📞</div>
+            <div class="mock-btn-sage" style="flex:1">Открыть</div>
+          </div>
+        </div>
+
+        <span class="spot-tag">👆 Нажмите сюда для быстрого старта</span>
+        <div class="mock-grid-3 spot-ring">
+          <div class="quick-tile">➕<br />Заказ</div>
+          <div class="quick-tile">🍯<br />+ Десерт</div>
+          <div class="quick-tile">📐<br />Форма</div>
+        </div>
+
+        <div class="mock-alert">
+          <span>🔔</span>
+          <div><strong>Подорожало 3 ингредиента</strong><br />Сливки, масло и шоколад требуют внимания</div>
+        </div>
+
+        <div class="mock-tabbar">
+          <span class="tab-on">Главная</span>
+          <span>Десерты</span>
+          <span>Кладовая</span>
+          <span>Заказы</span>
+          <span>Настройки</span>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Очень просто:</strong> если внизу горит строка <em>«Подорожало 3 ингредиента»</em> — нажмите на неё, чтобы обновить цены в магазине.
+      </div>
+    </article>
+
+    <!-- ШАГ 2: Кладовая -->
+    <article class="card-slide" data-slide="1">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 2 из 6</span>
+      </div>
+      <h2 class="step-heading">🧺 Кладовая: меняете цену 1 раз</h2>
+      <p class="step-plain">
+        В разделе <strong>«Кладовая»</strong> лежат все ваши продукты. Если масло в магазине подорожало, исправьте цену <strong>только здесь</strong> — все ваши торты пересчитаются сами!
+      </p>
+
+      <div class="phone-frame" aria-label="Макет экрана Кладовая">
+        <div class="phone-topbar">
+          <span class="phone-app-title">Кладовая</span>
+          <span style="font-size:11px;color:#4E8657;font-weight:800">Всё офлайн</span>
+        </div>
+
+        <div class="mock-card" style="padding:7px 10px;font-size:11px;color:#7F776E">
+          🔍 Поиск по названию (напр. маскарпоне)...
+        </div>
+
+        <span class="spot-tag">👆 Нажмите на продукт, чтобы обновить цену</span>
+        <div class="mock-card spot-ring">
+          <div class="mock-row">
+            <div>
+              <strong style="font-size:12px">Масло сливочное 82,5%</strong>
+              <div style="font-size:10px;color:#7F776E">Упаковка 180 г • в 6 рецептах</div>
+            </div>
+            <div style="text-align:right">
+              <strong style="font-size:13px;color:#C4552D">210 ₽</strong>
+              <div style="font-size:9px;color:#4E8657">+25 ₽ сегодня</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mock-card">
+          <div class="mock-row">
+            <div>
+              <strong style="font-size:12px">Сыр Cremette</strong>
+              <div style="font-size:10px;color:#7F776E">Банка 800 г</div>
+            </div>
+            <strong style="font-size:13px">680 ₽</strong>
+          </div>
+        </div>
+
+        <div class="mock-btn-terra">+ Добавить свое сырье</div>
+
+        <div class="mock-tabbar">
+          <span>Главная</span>
+          <span>Десерты</span>
+          <span class="tab-on">Кладовая</span>
+          <span>Заказы</span>
+          <span>Настройки</span>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Лайфхак:</strong> в Кладовой уже заложены популярные продукты — нужно просто подставить цены вашего магазина.
+      </div>
+    </article>
+
+    <!-- ШАГ 3: Калькулятор -->
+    <article class="card-slide" data-slide="2">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 3 из 6</span>
+      </div>
+      <h2 class="step-heading">🧮 Расчёт торта без потерь денег</h2>
+      <p class="step-plain">
+        Приложение само прибавляет скрытые расходы: <strong>упёк (+10%)</strong>, <strong>срезку (+12%)</strong>, <strong>коробку с лентой (+280 ₽)</strong> и налог. Вы двигаете ползунок и сразу видите свою чистую прибыль.
+      </p>
+
+      <div class="phone-frame" aria-label="Макет калькулятора себестоимости">
+        <div class="phone-topbar">
+          <span class="phone-app-title">Медовик • 2.0 кг</span>
+          <span style="font-size:11px;color:#C4552D;font-weight:800">Ø 18 см</span>
+        </div>
+
+        <div class="mock-card">
+          <div class="mock-row" style="font-size:11px;margin-bottom:4px">
+            <span>Продукты + упёк 10% + срезка 12%:</span>
+            <strong>1 420 ₽</strong>
+          </div>
+          <div class="mock-row" style="font-size:11px;margin-bottom:4px">
+            <span>Коробка + лента + подложка:</span>
+            <strong>280 ₽</strong>
+          </div>
+          <div class="mock-row" style="font-size:11px">
+            <span>Ваша работа (часы) + налог 4%:</span>
+            <strong>550 ₽</strong>
+          </div>
+        </div>
+
+        <span class="spot-tag">👆 Двигайте ползунок желаемой прибыли</span>
+        <div class="mock-card spot-ring">
+          <div class="mock-row" style="font-size:11px">
+            <strong>Наценка кондитера</strong>
+            <strong style="color:#C4552D">×1.85</strong>
+          </div>
+          <div class="slider-track">
+            <div class="slider-fill"></div>
+            <div class="slider-thumb"></div>
+          </div>
+          <div class="mock-row" style="margin-top:6px">
+            <div>
+              <div style="font-size:10px;color:#7F776E">Цена клиенту</div>
+              <strong style="font-size:16px">4 200 ₽</strong>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:10px;color:#4E8657">Чистая прибыль</div>
+              <strong style="font-size:15px;color:#4E8657">+1 950 ₽</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Почему это спасает:</strong> вы больше никогда не забудете посчитать коробку, ленточку или обрезки бисквита!
+      </div>
+    </article>
+
+    <!-- ШАГ 4: Пересчёт формы -->
+    <article class="card-slide" data-slide="3">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 4 из 6</span>
+      </div>
+      <h2 class="step-heading">📐 Пересчёт формы и целых яиц</h2>
+      <p class="step-plain">
+        Попросили испечь тот же торт не в форме <strong>16 см</strong>, а в большой форме <strong>22 см</strong> (или в противне)? Не надо считать на бумажке — просто укажите два числа.
+      </p>
+
+      <div class="phone-frame" aria-label="Макет пересчёта формы торта">
+        <div class="phone-topbar">
+          <span class="phone-app-title">Другой диаметр / форма</span>
+          <span style="font-size:11px;background:#FBECE6;color:#C4552D;padding:2px 8px;border-radius:999px;font-weight:800">×1.89</span>
+        </div>
+
+        <span class="spot-tag">👆 Было ➔ Стало</span>
+        <div class="mock-card spot-ring">
+          <div class="mock-row" style="text-align:center">
+            <div style="flex:1;background:#FAF7F2;padding:8px;border-radius:10px">
+              <div style="font-size:10px;color:#7F776E">Мой рецепт</div>
+              <strong style="font-size:15px">Ø 16 см</strong>
+            </div>
+            <strong style="font-size:16px;color:#C4552D">➔</strong>
+            <div style="flex:1;background:#FBECE6;padding:8px;border-radius:10px">
+              <div style="font-size:10px;color:#8B3517">Нужно испечь</div>
+              <strong style="font-size:15px;color:#C4552D">Ø 22 см</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="mock-card">
+          <div class="mock-row" style="font-size:12px;margin-bottom:5px">
+            <span>🥚 Яйца (без половинок!)</span>
+            <strong style="color:#4E8657">3 шт ➔ 6 шт</strong>
+          </div>
+          <div class="mock-row" style="font-size:12px;margin-bottom:5px">
+            <span>🧈 Масло сливочное</span>
+            <strong>180 г ➔ 340 г</strong>
+          </div>
+          <div class="mock-row" style="font-size:12px">
+            <span>🌾 Мука пшеничная</span>
+            <strong>200 г ➔ 378 г</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Умно и честно:</strong> яйца никогда не делятся на «5,67 штуки» — программа красиво округляет их до целого числа и подгоняет тесто.
+      </div>
+    </article>
+
+    <!-- ШАГ 5: Заказы + Смета + СБП -->
+    <article class="card-slide" data-slide="4">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 5 из 6</span>
+      </div>
+      <h2 class="step-heading">🧾 Заказы, красивая смета и QR СБП</h2>
+      <p class="step-plain">
+        Вкладка <strong>«Заказы»</strong> напоминает о срочных тортах, даёт позвонить или написать клиенту в 1 нажатие и делает аккуратную картинку-счёт с задатком 50% и QR-кодом СБП.
+      </p>
+
+      <div class="phone-frame" aria-label="Макет сметы для клиента и QR СБП">
+        <div class="phone-topbar">
+          <span class="phone-app-title">Смета для клиента</span>
+          <span style="font-size:10px;color:#4E8657;font-weight:800">Вес ±150 г защищён</span>
+        </div>
+
+        <div class="quote-mini spot-ring">
+          <div>
+            <div style="font-size:10px;color:#C4552D;font-weight:800">ПРЕДЛОЖЕНИЕ КОНДИТЕРА</div>
+            <strong style="font-size:13px">Торт «Медовик» • ~2.0 кг</strong>
+            <div style="font-size:11px;color:#7F776E;margin:3px 0">Итого: <strong style="color:#34302B">4 200 ₽</strong></div>
+            <div style="font-size:11px;color:#4E8657;font-weight:800">Задаток 50%: 2 100 ₽</div>
+          </div>
+          <div class="qr-box" title="QR-код СБП"></div>
+        </div>
+
+        <div class="mock-row" style="margin-top:8px">
+          <div class="mock-btn-sage" style="flex:1">💬 Отправить в WhatsApp / Max</div>
+        </div>
+
+        <div class="mock-card" style="margin-top:8px;margin-bottom:0">
+          <div class="mock-row" style="font-size:11px">
+            <span>📞 Позвонить в 1 тап</span>
+            <strong style="color:#4E8657">⚖️ Выдать с контролем веса</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Секрет остаётся у вас:</strong> клиент видит только красивую цену, дату и QR на задаток. Ваши закупки и наценка скрыты!
+      </div>
+    </article>
+
+    <!-- ШАГ 6: Голосовой помощник + экран не гаснет -->
+    <article class="card-slide" data-slide="5">
+      <div class="step-title-row">
+        <span class="step-num">Шаг 6 из 6</span>
+      </div>
+      <h2 class="step-heading">🎙️ Руки в муке? Говорите голосом!</h2>
+      <p class="step-plain">
+        Нажмите на оранжевый микрофон <strong>🎙️</strong> и скажите обычными словами, что нужно — даже без точных названий кнопок. А режим <strong>«Не гасить экран»</strong> не даст телефону уснуть у миксера.
+      </p>
+
+      <div class="phone-frame" aria-label="Макет голосового помощника">
+        <div class="phone-topbar">
+          <span class="phone-app-title">Голосовой помощник</span>
+          <span class="mic-circle">🎙️</span>
+        </div>
+
+        <div class="mock-card spot-ring">
+          <div style="font-size:11px;color:#C4552D;font-weight:800;margin-bottom:4px">Примеры живых фраз:</div>
+          <div style="font-size:12px;margin-bottom:4px">🗣️ «Сколько стоит сливочное масло?»</div>
+          <div style="font-size:12px;margin-bottom:4px">🗣️ «Переведи с 16 на 22»</div>
+          <div style="font-size:12px;margin-bottom:4px">🗣️ «Запиши к заказу Анны: без орехов»</div>
+          <div style="font-size:12px">🗣️ «250 грамм умножить на полтора»</div>
+        </div>
+
+        <div class="mock-alert" style="background:#E9F3EC;border-color:rgba(78,134,87,0.28)">
+          <span>🔆</span>
+          <div><strong>Настройки ➔ Не гасить экран: ВКЛ</strong><br />Телефон не уснёт, пока вы взбиваете крем</div>
+        </div>
+      </div>
+
+      <div class="tip-box">
+        💡 <strong>Если сказали неточно:</strong> помощник не выдаст ошибку, а предложит 2–3 большие кнопки с ближайшими действиями по смыслу.
+      </div>
+    </article>
+
+    <div class="nav-controls" id="nav-controls">
+      <button type="button" class="btn-nav" id="prev-btn">← Назад</button>
+      <button type="button" class="btn-nav primary" id="next-btn">Дальше →</button>
+    </div>
+
+    <button type="button" class="btn-toggle-all" id="toggle-all-btn">
+      📄 Показать все 6 шагов одной лентой
+    </button>
+  </main>
+
+  <footer class="sticky-footer">
+    <button type="button" class="cta-feedback" id="feedback-close-btn">
+      💬 Вернуться в бот и написать пожелание
+    </button>
+  </footer>
+
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+      }
+
+      const slides = Array.from(document.querySelectorAll('.card-slide'));
+      const pills = Array.from(document.querySelectorAll('.pill-btn'));
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const toggleAllBtn = document.getElementById('toggle-all-btn');
+      const guideRoot = document.getElementById('guide-root');
+      const navControls = document.getElementById('nav-controls');
+      const feedbackCloseBtn = document.getElementById('feedback-close-btn');
+
+      let currentIndex = 0;
+      let isAllMode = false;
+
+      function renderStep(index) {
+        currentIndex = Math.max(0, Math.min(index, slides.length - 1));
+        slides.forEach((slide, idx) => {
+          slide.classList.toggle('active', idx === currentIndex);
+        });
+        pills.forEach((pill, idx) => {
+          pill.classList.toggle('active', idx === currentIndex);
+        });
+        if (prevBtn) prevBtn.disabled = currentIndex === 0;
+        if (nextBtn) {
+          nextBtn.textContent = currentIndex === slides.length - 1 ? 'В начало ↺' : 'Дальше →';
+        }
+      }
+
+      pills.forEach((pill, idx) => {
+        pill.addEventListener('click', () => {
+          if (isAllMode) {
+            slides[idx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else {
+            renderStep(idx);
+          }
+        });
+      });
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => renderStep(currentIndex - 1));
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          if (currentIndex === slides.length - 1) {
+            renderStep(0);
+          } else {
+            renderStep(currentIndex + 1);
+          }
+        });
+      }
+
+      if (toggleAllBtn && guideRoot && navControls) {
+        toggleAllBtn.addEventListener('click', () => {
+          isAllMode = !isAllMode;
+          guideRoot.classList.toggle('all-mode', isAllMode);
+          navControls.style.display = isAllMode ? 'none' : 'flex';
+          toggleAllBtn.textContent = isAllMode
+            ? '📱 Показать по одному шагу'
+            : '📄 Показать все 6 шагов одной лентой';
+        });
+      }
+
+      if (feedbackCloseBtn) {
+        feedbackCloseBtn.addEventListener('click', () => {
+          if (tg && typeof tg.sendData === 'function') {
+            try {
+              tg.close();
+            } catch {
+              // ignore close failure on desktop preview
+            }
+          } else {
+            alert('Откройте меню бота @Bake_inform_bot и нажмите «💬 Оставить пожелание».');
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
