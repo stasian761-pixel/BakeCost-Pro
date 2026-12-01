@@ -1,6 +1,5 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useKitchenGuard } from '@/core/hooks/useKitchenGuard';
 import type React from 'react';
-import { useEffect } from 'react';
 import { Platform, StatusBar, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,20 +18,7 @@ export const KitchenScreen: React.FC<KitchenScreenProps> = ({
   testID,
   showOrbs = true,
 }) => {
-  useEffect(() => {
-    // В веб-браузерах navigator.wakeLock может конфликтовать или вызывать ошибки видимости вкладки.
-    // Активируем Keep-Awake только на мобильных устройствах кухни.
-    if (keepAwake && Platform.OS !== 'web') {
-      activateKeepAwakeAsync('KITCHEN_ACTIVE_SCREEN').catch(() => {
-        // Safe fallback in environments where keep-awake is unsupported or page not visible
-      });
-      return () => {
-        deactivateKeepAwake('KITCHEN_ACTIVE_SCREEN').catch(() => {
-          // Safe fallback
-        });
-      };
-    }
-  }, [keepAwake]);
+  useKitchenGuard(keepAwake);
 
   return (
     <View

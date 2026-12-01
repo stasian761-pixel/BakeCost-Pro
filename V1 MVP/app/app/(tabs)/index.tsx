@@ -1,3 +1,4 @@
+import { useKitchenVoice } from '@/core/hooks/useKitchenVoice';
 import { type DessertRecord, getCatalogDesserts } from '@/core/repositories/desserts-repository';
 import {
   type OrderWithInflationView,
@@ -11,7 +12,7 @@ import {
   selectUrgentDashboardOrders,
 } from '@/core/services/dashboard-stats';
 import { selectChefName, useBakerySettingsStore } from '@/core/store/settings-store';
-import { BetaAppreciationCard, BetaWarningBanner, KitchenScreen } from '@/ui';
+import { BetaAppreciationCard, BetaWarningBanner, KitchenScreen, KitchenVoiceOverlay } from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -27,10 +28,9 @@ import {
   Mic,
   Phone,
   Plus,
-  Square,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 export default function DashboardScreen() {
@@ -84,49 +84,8 @@ export default function DashboardScreen() {
   const secondaryOrder = urgentOrders.secondaryOrder;
   const [isUpdatingPrimaryStatus, setIsUpdatingPrimaryStatus] = useState(false);
 
-  // Состояние локальной записи голосовой заметки
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-  const [voiceRecordSeconds, setVoiceRecordSeconds] = useState(0);
-  const [voiceToastMessage, setVoiceToastMessage] = useState<string | null>(null);
-  const voiceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    if (isRecordingVoice) {
-      setVoiceRecordSeconds(0);
-      voiceTimerRef.current = setInterval(() => {
-        setVoiceRecordSeconds((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (voiceTimerRef.current) {
-        clearInterval(voiceTimerRef.current);
-        voiceTimerRef.current = null;
-      }
-    }
-    return () => {
-      if (voiceTimerRef.current) {
-        clearInterval(voiceTimerRef.current);
-      }
-    };
-  }, [isRecordingVoice]);
-
-  const handleToggleVoiceRecord = async () => {
-    if (!isRecordingVoice) {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {}
-      setIsRecordingVoice(true);
-      setVoiceToastMessage(null);
-    } else {
-      try {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } catch {}
-      setIsRecordingVoice(false);
-      setVoiceToastMessage('✓ Голосовая заметка сохранена');
-      setTimeout(() => {
-        setVoiceToastMessage(null);
-      }, 3500);
-    }
-  };
+  // Голосовой помощник кондитера (VF-013: Zero-API STT/TTS + смысловые подсказки)
+  const kitchenVoice = useKitchenVoice();
 
   const handlePrimaryOrderAction = async () => {
     if (!primaryOrder || isUpdatingPrimaryStatus) return;
@@ -195,12 +154,6 @@ export default function DashboardScreen() {
     return `${item.dessertName}${weight}`;
   };
 
-  const formatVoiceTime = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
   return (
     <KitchenScreen>
       <ScrollView
@@ -218,39 +171,35 @@ export default function DashboardScreen() {
 
           <View className="items-end gap-1.5">
             <Pressable
-              onPress={handleToggleVoiceRecord}
+              testID="dashboard-voice-mic-btn"
+              onPress={() => {
+                if (kitchenVoice.isOpen) {
+                  kitchenVoice.closeOverlay();
+                } else {
+                  void kitchenVoice.openAndListen();
+                }
+              }}
               className={`w-12 h-12 rounded-full border items-center justify-center shadow-sm active:scale-95 ${
-                isRecordingVoice
+                kitchenVoice.status === 'listening'
                   ? 'bg-[#C4552D] border-[#C4552D]'
                   : 'border-[rgba(88,80,72,0.12)] bg-white/70'
               }`}
               hitSlop={4}
               accessibilityRole="button"
-              accessibilityLabel={isRecordingVoice ? 'Остановить запись' : 'Голосовой помощник'}
+              accessibilityLabel="Голосовой помощник"
             >
-              {isRecordingVoice ? (
-                <Square size={18} color="#FFFFFF" />
-              ) : (
-                <Mic size={20} color="#C4552D" />
-              )}
+              <Mic size={20} color={kitchenVoice.status === 'listening' ? '#FFFFFF' : '#C4552D'} />
             </Pressable>
-
-            {isRecordingVoice && (
-              <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-[#C4552D]/15">
-                <View className="w-2 h-2 rounded-full bg-[#C4552D]" />
-                <Text className="text-[11px] font-bold text-[#C4552D] font-mono">
-                  {formatVoiceTime(voiceRecordSeconds)}
-                </Text>
-              </View>
-            )}
           </View>
         </View>
 
-        {/* Уведомление о сохранении голосовой заметки */}
-        {voiceToastMessage && (
+        {/* Индикатор последнего ответа голосового помощника */}
+        {kitchenVoice.spokenResponse && !kitchenVoice.isOpen && (
           <View className="mb-3 px-3.5 py-2 rounded-xl bg-[#EAF5EC] border border-[#4E8657]/30 flex-row items-center gap-2 shadow-sm">
             <Check size={16} color="#2A5932" />
-            <Text className="text-xs font-semibold text-[#2A5932] flex-1">{voiceToastMessage}</Text>
+            <Text className="text-xs font-semibold text-[#2A5932] flex-1">
+              {kitchenVoice.spokenResponse}
+            </Text>
           </View>
         )}
 
@@ -784,6 +733,26 @@ export default function DashboardScreen() {
           </View>
         </View>
       </Modal>
+
+      <KitchenVoiceOverlay
+        visible={kitchenVoice.isOpen}
+        status={kitchenVoice.status}
+        liveTranscript={kitchenVoice.liveTranscript}
+        spokenResponse={kitchenVoice.spokenResponse}
+        errorMessage={kitchenVoice.errorMessage}
+        suggestions={kitchenVoice.suggestions}
+        onClose={kitchenVoice.closeOverlay}
+        onStopListening={kitchenVoice.stopAndAnalyze}
+        onRetryListening={() => {
+          void kitchenVoice.openAndListen();
+        }}
+        onSubmitManualText={(text) => {
+          void kitchenVoice.submitManualTranscript(text);
+        }}
+        onSelectSuggestion={(candidate) => {
+          void kitchenVoice.selectSuggestion(candidate);
+        }}
+      />
     </KitchenScreen>
   );
 }

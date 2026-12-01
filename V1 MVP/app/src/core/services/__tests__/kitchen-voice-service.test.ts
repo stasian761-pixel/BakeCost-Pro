@@ -1,0 +1,157 @@
+import type * as ordersRepo from '@/core/repositories/orders-repository';
+import * as contactService from '@/core/services/client-contact-service';
+import { parseKitchenVoiceCommand } from '@/core/services/voice-command-parser';
+import * as voiceSearch from '@/core/services/voice-semantic-search';
+import { usePanScalerStore } from '@/core/store/pan-scaler-store';
+import * as Speech from 'expo-speech';
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  executeParsedVoiceAction,
+  requestVoicePermissions,
+  speakKitchenReply,
+  startVoiceListening,
+} from '../kitchen-voice-service';
+
+describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер действий)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    usePanScalerStore.getState().resetToDefault();
+  });
+
+  it('запрашивает разрешения, запускает нативное распознавание на ru-RU и озвучивает ответы через expo-speech', async () => {
+    const granted = await requestVoicePermissions();
+    expect(granted).toBe(true);
+    expect(ExpoSpeechRecognitionModule.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+
+    await startVoiceListening();
+    expect(Speech.stop).toHaveBeenCalled();
+    expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lang: 'ru-RU',
+        interimResults: true,
+      }),
+    );
+
+    await speakKitchenReply('Перевожу форму на 22 сантиметра');
+    expect(Speech.speak).toHaveBeenCalledWith(
+      'Перевожу форму на 22 сантиметра',
+      expect.objectContaining({ language: 'ru-RU' }),
+    );
+  });
+
+  it('выполняет навигационные и параметрические команды (включая Pan Scaler без жаргона)', async () => {
+    const router = { push: vi.fn() };
+
+    const navRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Открой кладовую'),
+      router,
+    );
+    expect(navRes.executed).toBe(true);
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/pantry');
+
+    const scaleRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Переведи с 16 на 22'),
+      router,
+    );
+    expect(scaleRes.executed).toBe(true);
+    expect(scaleRes.spokenMessage).toContain('22 сантиметров');
+    expect(usePanScalerStore.getState().sourceD).toBe(16);
+    expect(usePanScalerStore.getState().targetD).toBe(22);
+    expect(router.push).toHaveBeenCalledWith('/pan-scaler');
+  });
+
+  it('озвучивает цену ингредиента при QUERY_PRICE без смены экрана', async () => {
+    const router = { push: vi.fn() };
+    vi.spyOn(voiceSearch, 'findIngredientPriceForVoice').mockResolvedValueOnce({
+      ingredient: {
+        id: 'ing_butter_825',
+        name: 'Масло сливочное 82.5%',
+      } as voiceSearch.VoiceIngredientMatch['ingredient'],
+      score: 92,
+      ttsAnswer: 'Масло сливочное 82.5%: 245 рублей за 180 грамм',
+    });
+
+    const res = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Сколько стоит сливочное масло?'),
+      router,
+    );
+
+    expect(res.executed).toBe(true);
+    expect(res.spokenMessage).toContain('245 рублей');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(Speech.speak).toHaveBeenCalledWith(
+      expect.stringContaining('245 рублей'),
+      expect.any(Object),
+    );
+  });
+
+  it('выполняет звонок клиенту и сохраняет голосовую заметку в заказ SQLite', async () => {
+    const router = { push: vi.fn() };
+    vi.spyOn(voiceSearch, 'findOrderByClientVoiceQuery').mockResolvedValueOnce({
+      order: {
+        id: 'ord_1',
+        orderNumber: '#1041',
+        clientName: 'Анна Соколова',
+        clientPhone: '+79991112233',
+      } as ordersRepo.OrderRecord,
+      dessertName: 'Медовик',
+      dessertWeightBufferG: 150,
+      balanceDueRub: 1500,
+      inflationImpact: {
+        orderId: 'ord_1',
+        orderNumber: '#1041',
+        clientName: 'Анна Соколова',
+        dessertId: null,
+        agreedPriceRub: 3000,
+        costPriceSnapshotRub: 1000,
+        currentCalculatedCostRub: 1000,
+        inflationDeltaRub: 0,
+        originalNetProfitRub: 2000,
+        adjustedNetProfitRub: 2000,
+      },
+    });
+    vi.spyOn(contactService, 'makePhoneCall').mockResolvedValueOnce({
+      success: true,
+      action: 'call',
+      targetUrl: 'tel:+79991112233',
+    });
+
+    const callRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Позвони Анне', { knownClientNames: ['Анна Соколова'] }),
+      router,
+    );
+    expect(callRes.executed).toBe(true);
+    expect(contactService.makePhoneCall).toHaveBeenCalledWith('+79991112233');
+
+    vi.spyOn(voiceSearch, 'appendVoiceNoteToOrder').mockResolvedValueOnce({
+      updatedOrder: {
+        id: 'ord_2',
+        clientName: 'Мария Кравцова',
+        decorNotes: '[Голос] без орехов',
+      } as ordersRepo.OrderRecord,
+      previousNotes: null,
+    });
+
+    const noteRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Запиши к заказу Марии: без орехов', {
+        knownClientNames: ['Мария Кравцова'],
+      }),
+      router,
+    );
+    expect(noteRes.executed).toBe(true);
+    expect(noteRes.spokenMessage).toContain('Мария Кравцова');
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/orders?orderId=ord_2');
+  });
+
+  it('проговаривает устный кухонный расчёт вслух без лишней навигации', async () => {
+    const router = { push: vi.fn() };
+    const mathRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Сколько будет 250 грамм умножить на полтора?'),
+      router,
+    );
+    expect(mathRes.executed).toBe(true);
+    expect(mathRes.spokenMessage).toContain('375');
+    expect(router.push).not.toHaveBeenCalled();
+  });
+});

@@ -88,9 +88,21 @@
 - **Включает задачи:**
   - [**`task-15`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-15-e2e-integration-and-release-validation.md): Сквозная интеграция 5 экранов Kitchen UI, прохождение 14-дневного протокола валидации и production сборка автономного APK.
 
+### Этап 7: Голосовой помощник кондитера («Свободные руки» / VF-013)
+- **Цель:** Управление приложением без прикосновения к экрану испачканными руками за счёт нативного офлайн-распознавания речи, алгоритмического смыслового подбора и голосовой озвучки.
+- **Включает задачи:**
+  - [**`task-16`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-16-vf013-kitchen-voice-command-assistant.md): Алгоритмический голосовой ассистент, смысловой фоллбэк на базе SQLite FTS5, диктовка заметок к заказам и устный калькулятор без платных AI API ([VF-013](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Features/VF-013-kitchen-voice-command-assistant.md)).
+
+### Этап 8: Финальный прогон, миграция Beta ➔ Prod и Promo-лендинг релиза
+- **Цель:** Последовательная подготовка к массовой выдаче MVP: сквозные сценарии финального прогона всего функционала, продление тестового периода, бесшовный перенос базы кондитера в рабочую версию и промо-лендинг для скачивания APK.
+- **Включает задачи:**
+  - **Финальный сквозной прогон QA:** Подготовка и выполнение пошаговых сценариев проверки всех 13 фичей (`VF-001`–`VF-013`) после ручного теста Этапа 5 и Голоса.
+  - [**`task-17`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-17-beta-extension-and-seamless-prod-migration.md): Продление тестового периода, единый `applicationId` + резервное копирование/импорт базы `.bakecost` в 1 клик для бесшовного перехода на рабочую версию без потери данных.
+  - [**`task-18`**](file:///F:/%D0%98%D0%B4%D0%B5%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-18-mvp-release-landing-and-apk-distribution.md): Красивый адаптивный лендинг для рекламы релиза, скачивания APK и привлечения кондитеров на тест MVP.
+
 ---
 
-## 4. Сводная таблица задач (Tasks 01–15)
+## 4. Сводная таблица задач (Tasks 01–18)
 
 | № | Файл задачи | Название задачи | Фича / Модуль | Экран | Оценка (часы) |
 |:---:|---|---|:---:|:---:|:---:|
@@ -109,6 +121,9 @@
 | **13** | [**`task-13-vf011-chronological-orders-calendar.md`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-13-vf011-chronological-orders-calendar.md) | Хронологический календарь дедлайнов и быстрые звонки/WhatsApp | VF-011 | Screen 4 | 5–6 ч |
 | **14** | [**`task-14-vf012-kitchen-guard-screen-wake-lock.md`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-14-vf012-kitchen-guard-screen-wake-lock.md) | Kitchen Guard: подсветка экрана (Keep-Awake) и Heavy Haptics | VF-012 | Все экраны | 3–4 ч |
 | **15** | [**`task-15-e2e-integration-and-release-validation.md`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-15-e2e-integration-and-release-validation.md) | Сквозная интеграция, валидация на 15 кондитерах и APK релиз | E2E / Release | Все экраны | 8–10 ч |
+| **16** | [**`task-16-vf013-kitchen-voice-command-assistant.md`**](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-16-vf013-kitchen-voice-command-assistant.md) | Голосовой помощник кондитера (Zero-API STT/TTS + FTS5) | VF-013 | Все экраны | 6–8 ч |
+| **17** | [**`task-17-beta-extension-and-seamless-prod-migration.md`**](file:///F:/%D0%98%D0%B4%D0%B5%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-17-beta-extension-and-seamless-prod-migration.md) | Продление триала и бесшовный переход Beta ➔ Prod без потери данных | Beta / Бэкап | Настройки / Gate | 4–6 ч |
+| **18** | [**`task-18-mvp-release-landing-and-apk-distribution.md`**](file:///F:/%D0%98%D0%B4%D0%B5%20%D0%B8%20MVP/V1%20MVP/Develop/Tasks/task-18-mvp-release-landing-and-apk-distribution.md) | Красивый промо-лендинг для скачивания APK и рекламы релиза | Лендинг / Рост | Web | 4–6 ч |
 
 ---
 
@@ -149,6 +164,15 @@ flowchart TD
         T15["Task 15: E2E Integration, 15 Chefs Validation, APK"]
     end
 
+    subgraph Voice_HandsFree ["Этап 7: Голосовой помощник"]
+        T16["Task 16: Kitchen Voice Assistant & FTS5 (VF-013)"]
+    end
+
+    subgraph Scale_Release ["Этап 8: Финальный прогон, Миграция и Лендинг"]
+        T17["Task 17: Trial Extension & Seamless Prod Migration"]
+        T18["Task 18: Release Promo Landing & APK Download"]
+    end
+
     %% Dependency Links
     T01 --> T02
     T02 --> T03
@@ -162,6 +186,9 @@ flowchart TD
     T08 & T11 --> T13
     T14 -.-> T06 & T10 & T13
     T05 & T08 & T11 & T13 & T14 --> T15
+    T14 & T13 & T10 --> T16
+    T15 & T16 --> T17
+    T17 --> T18
 ```
 
 ---

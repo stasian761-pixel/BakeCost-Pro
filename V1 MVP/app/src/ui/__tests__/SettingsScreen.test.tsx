@@ -320,4 +320,27 @@ describe('SettingsScreen Component', () => {
 
     expect(updateSpy).toHaveBeenCalledWith({ bakeryName: 'Кондитерская Анны' });
   });
+
+  it('переключает режим кухни (Kitchen Guard: не гасить экран) и сохраняет в БД', async () => {
+    const current = useBakerySettingsStore.getState().settings!;
+    const updateSpy = vi
+      .spyOn(settingsRepo, 'updateBakerySettings')
+      .mockResolvedValue({ ...current, enableKeepAwake: false });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<SettingsScreen />);
+    });
+
+    const root = renderer.root;
+    const keepAwakeRow = root.findByProps({ testID: 'settings-row-keep-awake' });
+    expect(keepAwakeRow).toBeDefined();
+
+    await act(async () => {
+      await keepAwakeRow.props.onPress();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith({ enableKeepAwake: false });
+    expect(useBakerySettingsStore.getState().settings?.enableKeepAwake).toBe(false);
+  });
 });

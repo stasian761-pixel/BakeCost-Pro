@@ -3,15 +3,16 @@ import { bootstrapApplication } from '@/core/bootstrap/bootstrap-service';
 import { getExpoSqlite } from '@/core/database/client';
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
 import { useOrderTemplatesStore } from '@/core/store/order-templates-store';
-import { BetaAccessGate } from '@/ui';
+import { BetaAccessGate, GlobalKitchenVoiceLauncher } from '@/ui';
 import { useDrizzleStudio } from 'expo-drizzle-studio-plugin';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 
 export default function RootLayout() {
   const [isReady, setIsReady] = useState(false);
+  const pathname = usePathname();
 
   // Подключение Drizzle Studio DevTools для визуальной инспекции БД в браузере
   useDrizzleStudio(__DEV__ && Platform.OS !== 'web' ? getExpoSqlite() : null);
@@ -102,6 +103,9 @@ export default function RootLayout() {
           }}
         />
       </Stack>
+      <GlobalKitchenVoiceLauncher
+        hideTriggerButton={pathname === '/' || pathname === '/index' || pathname === '/(tabs)'}
+      />
       <BetaAccessGate />
     </View>
   );

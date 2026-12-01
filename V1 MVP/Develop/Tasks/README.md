@@ -42,6 +42,9 @@
 | **13** | [task-13-vf011-chronological-orders-calendar.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-13-vf011-chronological-orders-calendar.md) | Хронологический календарь дедлайнов заказов | VF-011, 8-стадийный статус-флоу, звонки в 1 тап | ✅ Утверждено |
 | **14** | [task-14-vf012-kitchen-guard-screen-wake-lock.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-14-vf012-kitchen-guard-screen-wake-lock.md) | Защита от засыпания экрана Kitchen Guard | VF-012, `expo-keep-awake`, энергосбережение | ✅ Утверждено |
 | **15** | [task-15-e2e-integration-and-release-validation.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-15-e2e-integration-and-release-validation.md) | Сквозная E2E-интеграция и релизная валидация | Smoke/E2E тестирование, профилирование, Android APK | ✅ Утверждено |
+| **16** | [task-16-vf013-kitchen-voice-command-assistant.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-16-vf013-kitchen-voice-command-assistant.md) | Кухонный голосовой помощник и смысловой подбор команд | VF-013, `expo-speech-recognition`, `expo-speech`, SQLite FTS5 | ✅ Утверждено |
+| **17** | [task-17-beta-extension-and-seamless-prod-migration.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-17-beta-extension-and-seamless-prod-migration.md) | Продление триала и бесшовный переход Beta ➔ Prod без потери БД | BetaAccess, экспорт/импорт `.bakecost`, upgrade поверх беты | 📋 Запланировано |
+| **18** | [task-18-mvp-release-landing-and-apk-distribution.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Develop/Tasks/task-18-mvp-release-landing-and-apk-distribution.md) | Промо-лендинг для скачивания APK и рекламы релиза | Static Mobile-First Landing, Serene UI, инструкция Android | 📋 Запланировано |
 
 ---
 
@@ -65,4 +68,7 @@ flowchart TD
     T08 --> T13["Task 13: VF-011 Orders Calendar"]
     T01 --> T14["Task 14: VF-012 Kitchen Guard"]
     T09 & T10 & T11 & T12 & T13 & T14 --> T15["Task 15: E2E Release Validation"]
+    T14 & T13 & T10 --> T16["Task 16: VF-013 Kitchen Voice Assistant"]
+    T15 & T16 --> T17["Task 17: Trial Extension & Seamless Prod Migration"]
+    T17 --> T18["Task 18: Release Promo Landing & APK Hub"]
 ```

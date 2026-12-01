@@ -80,7 +80,7 @@ const mockOrdersForStats: ordersRepo.OrderWithInflationView[] = [
       dessertTitleSnapshot: 'Наполеон',
       cakeWeightKg: 1.5,
       actualWeightKg: null,
-      dueDate: dayjs().add(1, 'day').hour(14).minute(0).toISOString(),
+      dueDate: dayjs().add(2, 'hour').toISOString(),
       agreedPriceRub: 6000,
       costPriceSnapshotRub: 2760, // + 240 налог (4%) = 3000 издержек -> 3000 чистой прибыли
       depositRequiredRub: 3000,
@@ -386,37 +386,46 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
     expect(extractText(root)).toContain('Нет активных заказов');
   });
 
-  it('кнопка микрофона включает запись звука и сохраняет голосовую заметку', async () => {
+  it('кнопка микрофона открывает голосовой помощник (KitchenVoiceOverlay) и запускает распознавание', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = ReactTestRenderer.create(<DashboardScreen />);
     });
 
     const root = renderer.root;
-    let micBtn = root.find(
+    const micBtn = root.find(
       (node) =>
         (node.type as unknown) === 'Pressable' &&
         node.props.accessibilityLabel === 'Голосовой помощник',
     );
 
-    // Старт записи
+    // Открываем голосовой оверлей
     await act(async () => {
-      micBtn.props.onPress();
+      await micBtn.props.onPress();
     });
 
-    micBtn = root.find(
-      (node) =>
-        (node.type as unknown) === 'Pressable' &&
-        node.props.accessibilityLabel === 'Остановить запись',
-    );
-    expect(micBtn).toBeDefined();
+    const overlay = root.findByProps({ testID: 'kitchen-voice-overlay' });
+    expect(overlay).toBeDefined();
+    expect(extractText(overlay)).toContain('Слушаю вашу команду');
 
-    // Остановка записи
+    // Выполняем команду через текстовый ввод внутри оверлея
+    const manualInput = root.findByProps({ testID: 'voice-manual-input' });
+    const submitBtn = root.findByProps({ testID: 'voice-manual-submit-btn' });
+
+    act(() => {
+      manualInput.props.onChangeText('Сколько будет 200 умножить на полтора');
+    });
     await act(async () => {
-      micBtn.props.onPress();
+      submitBtn.props.onPress();
     });
 
-    expect(extractText(root)).toContain('Голосовая заметка сохранена');
+    expect(extractText(overlay)).toContain('300');
+
+    // Закрываем оверлей
+    const closeBtn = root.findByProps({ testID: 'voice-overlay-close-btn' });
+    act(() => {
+      closeBtn.props.onPress();
+    });
   });
 
   it('отображает BetaWarningBanner на главном экране при статусе warning', async () => {

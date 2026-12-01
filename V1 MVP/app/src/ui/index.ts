@@ -8,3 +8,5 @@ export * from './BetaAccessGate';
 export * from './BetaWarningBanner';
 export * from './BetaAppreciationCard';
 export * from './QuoteCardView';
+export * from './OrderCardItem';
+export * from './KitchenVoiceOverlay';

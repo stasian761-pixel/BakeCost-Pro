@@ -64,11 +64,17 @@ export const ScrollView = createMockComponent('ScrollView');
 export const Image = createMockComponent('Image');
 export const Modal = createMockComponent('Modal');
 export const KeyboardAvoidingView = createMockComponent('KeyboardAvoidingView');
+export const RefreshControl = createMockComponent('RefreshControl');
 
 export const Keyboard = {
   addListener: vi.fn(() => ({ remove: vi.fn() })),
   removeListener: vi.fn(),
   dismiss: vi.fn(),
+};
+
+export const AppState = {
+  currentState: 'active',
+  addEventListener: vi.fn(() => ({ remove: vi.fn() })),
 };
 
 export interface FlatListMockProps<T> {

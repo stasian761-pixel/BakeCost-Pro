@@ -148,6 +148,35 @@ vi.mock('expo-image', () => {
   };
 });
 
+// 4.8. Мокирование expo-linking
+vi.mock('expo-linking', () => ({
+  openURL: vi.fn().mockResolvedValue(true),
+  canOpenURL: vi.fn().mockResolvedValue(true),
+  createURL: vi.fn((path: string) => `bakecost://${path}`),
+}));
+
+// 4.9. Мокирование expo-speech и expo-speech-recognition
+vi.mock('expo-speech', () => ({
+  speak: vi.fn((_text: string, options?: { onDone?: () => void }) => {
+    options?.onDone?.();
+  }),
+  stop: vi.fn().mockResolvedValue(undefined),
+  isSpeakingAsync: vi.fn().mockResolvedValue(false),
+  getAvailableVoicesAsync: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: {
+    isRecognitionAvailable: vi.fn().mockReturnValue(true),
+    isAvailableAsync: vi.fn().mockResolvedValue(true),
+    requestPermissionsAsync: vi.fn().mockResolvedValue({ granted: true, status: 'granted' }),
+    start: vi.fn(),
+    stop: vi.fn(),
+    abort: vi.fn(),
+  },
+  useSpeechRecognitionEvent: vi.fn(),
+}));
+
 // 5. Мокирование Expo SQLite делегировано __mocks__/expo-sqlite.ts через vitest alias
 
 // 6. Мокирование lucide-react-native

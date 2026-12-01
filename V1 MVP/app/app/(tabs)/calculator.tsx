@@ -146,6 +146,10 @@ export default function CalculatorScreen() {
     scaledDiameter?: string;
     scaledRatio?: string;
     mode?: string;
+    voiceBakeLoss?: string;
+    voiceTrimLoss?: string;
+    voicePackagingPreset?: string;
+    voiceMargin?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
   const routeOrderId = typeof params.orderId === 'string' ? params.orderId : undefined;
@@ -254,6 +258,57 @@ export default function CalculatorScreen() {
   useEffect(() => {
     setDisplayMarginPct(targetMarginPct);
   }, [targetMarginPct]);
+
+  // Применение голосовых пресетов из VF-013 (упёк, срезка, упаковка, маржа)
+  useEffect(() => {
+    let appliedVoiceParam = false;
+
+    if (params.voiceBakeLoss) {
+      const bake = Number.parseFloat(params.voiceBakeLoss);
+      if (Number.isFinite(bake) && bake >= 0 && bake <= 30) {
+        setSubRecipeCategory('sponge');
+        setBakeLossPct(bake);
+        appliedVoiceParam = true;
+      }
+    }
+    if (params.voiceTrimLoss) {
+      const trim = Number.parseFloat(params.voiceTrimLoss);
+      if (Number.isFinite(trim) && trim >= 0 && trim <= 30) {
+        setSubRecipeCategory('sponge');
+        setTrimLossPct(trim);
+        appliedVoiceParam = true;
+      }
+    }
+    if (params.voicePackagingPreset) {
+      const preset = getPackagingPreset(params.voicePackagingPreset);
+      setSelectedPresetId(preset.id);
+      setActivePackagingItemIds(preset.items.filter((i) => i.isRequiredByDefault).map((i) => i.id));
+      appliedVoiceParam = true;
+    }
+    if (params.voiceMargin) {
+      const margin = Number.parseFloat(params.voiceMargin);
+      if (Number.isFinite(margin) && margin >= 5 && margin <= 85) {
+        setTargetMarginPct(margin);
+        setDisplayMarginPct(margin);
+        appliedVoiceParam = true;
+      }
+    }
+
+    if (appliedVoiceParam && typeof router.setParams === 'function') {
+      router.setParams({
+        voiceBakeLoss: undefined,
+        voiceTrimLoss: undefined,
+        voicePackagingPreset: undefined,
+        voiceMargin: undefined,
+      });
+    }
+  }, [
+    params.voiceBakeLoss,
+    params.voiceTrimLoss,
+    params.voicePackagingPreset,
+    params.voiceMargin,
+    router,
+  ]);
 
   const [isEditedDraft, setIsEditedDraft] = useState<boolean>(isInitialNewMode);
 

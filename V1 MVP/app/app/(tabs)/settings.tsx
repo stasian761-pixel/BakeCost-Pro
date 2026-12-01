@@ -5,6 +5,7 @@ import {
   selectChefName,
   selectDefaultPackagingCost,
   selectDefaultTaxRatePercent,
+  selectEnableKeepAwake,
   selectHourlyRate,
   selectKitchenOverheadPercent,
   selectSbpBankName,
@@ -29,12 +30,13 @@ import {
   Phone,
   QrCode,
   Store,
+  Sun,
   Users,
   X,
 } from 'lucide-react-native';
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 interface SettingsRowProps {
   icon: React.ReactNode;
@@ -42,11 +44,13 @@ interface SettingsRowProps {
   value?: string;
   onPress?: () => void;
   isLast?: boolean;
+  testID?: string;
 }
 
-function SettingsRow({ icon, name, value, onPress, isLast = false }: SettingsRowProps) {
+function SettingsRow({ icon, name, value, onPress, isLast = false, testID }: SettingsRowProps) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       className={`flex-row items-center p-3.5 ${
         !isLast ? 'border-b border-[rgba(88,80,72,0.08)]' : ''
@@ -86,6 +90,7 @@ export default function SettingsScreen() {
   const sbpBankName = useBakerySettingsStore(selectSbpBankName);
   const sbpRecipientName = useBakerySettingsStore(selectSbpRecipientName);
   const bankAccount = useBakerySettingsStore(selectBankAccount);
+  const enableKeepAwake = useBakerySettingsStore(selectEnableKeepAwake);
 
   const [activeModal, setActiveModal] = useState<EditModalType>(null);
   const [inputValue, setInputValue] = useState('');
@@ -125,6 +130,24 @@ export default function SettingsScreen() {
     setActiveModal(null);
     setInputValue('');
     setIsSaved(false);
+  };
+
+  const handleToggleKeepAwake = async () => {
+    const nextValue = !enableKeepAwake;
+    try {
+      if (Platform.OS !== 'web') {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+      useBakerySettingsStore.getState().updateSettings({ enableKeepAwake: nextValue });
+      await updateBakerySettings({ enableKeepAwake: nextValue });
+      showToast(
+        nextValue
+          ? 'Kitchen Guard: Экран не будет гаснуть при расчётах'
+          : 'Kitchen Guard: Экран засыпает в обычном режиме',
+      );
+    } catch (e) {
+      console.warn('[SettingsScreen] Ошибка сохранения enableKeepAwake:', e);
+    }
   };
 
   const handleSave = async () => {
@@ -314,6 +337,13 @@ export default function SettingsScreen() {
               onPress={() => openModal('packaging')}
             />
             <SettingsRow
+              testID="settings-row-keep-awake"
+              icon={<Sun size={20} color="#C4552D" />}
+              name="Не гасить экран (Kitchen Guard)"
+              value={enableKeepAwake ? 'Включен' : 'Выключен'}
+              onPress={() => void handleToggleKeepAwake()}
+            />
+            <SettingsRow
               icon={<Mic size={20} color="#C4552D" />}
               name="Режим кухни"
               value="Голос Алёна"
@@ -463,7 +493,8 @@ export default function SettingsScreen() {
             {/* Input Form */}
             <View className="my-4">
               <Text className="text-xs font-semibold text-[#7F776E] mb-1.5">
-                {activeModal === 'chefName' && 'Имя и фамилия кондитера (например, Анна Воронцова):'}
+                {activeModal === 'chefName' &&
+                  'Имя и фамилия кондитера (например, Анна Воронцова):'}
                 {activeModal === 'bakeryName' && 'Бренд кондитера (например, Торты от Анны):'}
                 {activeModal === 'hourlyRate' && 'Ставка кондитера (₽/час):'}
                 {activeModal === 'taxRate' && 'Ставка налога (%):'}

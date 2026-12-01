@@ -11,6 +11,7 @@ import {
   recordOrderHandover,
   updateOrder,
 } from '@/core/repositories/orders-repository';
+import { makePhoneCall, openWhatsAppChat } from '@/core/services/client-contact-service';
 import {
   DEFAULT_WEIGHT_TOLERANCE_GRAMS,
   WEIGHT_TOLERANCE_PRESETS,
@@ -35,6 +36,7 @@ import {
   Clock,
   FileEdit,
   Lock,
+  MessageCircle,
   Phone,
   Plus,
   Scale,
@@ -313,14 +315,14 @@ export default function OrdersScreen() {
     }
   };
 
-  const handleOpenHandoverModal = (item: OrderWithInflationView) => {
+  const handleOpenHandoverModal = useCallback((item: OrderWithInflationView) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     setSelectedOrderForHandover(item);
     const targetGrams = Math.round((item.order.cakeWeightKg ?? 2.0) * 1000);
     setActualWeightInputGrams(String(targetGrams));
-  };
+  }, []);
 
   const handoverCalculation = useMemo(() => {
     if (!selectedOrderForHandover) return null;
@@ -385,7 +387,11 @@ export default function OrdersScreen() {
     }, [loadOrders]),
   );
 
-  const routeParams = useLocalSearchParams<{ openCreate?: string; orderId?: string }>();
+  const routeParams = useLocalSearchParams<{
+    openCreate?: string;
+    orderId?: string;
+    openHandover?: string;
+  }>();
 
   useEffect(() => {
     if (routeParams.openCreate === 'true') {
@@ -395,6 +401,21 @@ export default function OrdersScreen() {
       void handleOpenCreateModal();
     }
   }, [routeParams.openCreate, handleOpenCreateModal, router]);
+
+  useEffect(() => {
+    if (routeParams.openHandover && ordersList.length > 0) {
+      const targetId = routeParams.openHandover;
+      const match = ordersList.find(
+        (item) => item.order.id === targetId || item.order.orderNumber === targetId,
+      );
+      if (typeof router.setParams === 'function') {
+        router.setParams({ openHandover: undefined });
+      }
+      if (match) {
+        handleOpenHandoverModal(match);
+      }
+    }
+  }, [routeParams.openHandover, ordersList, handleOpenHandoverModal, router]);
 
   useEffect(() => {
     if (routeParams.orderId && ordersList.length > 0) {
@@ -473,22 +494,18 @@ export default function OrdersScreen() {
   }, [selectedMonthDate]);
 
   const handleCall = async (clientName: string, clientPhone: string | null) => {
-    if (!clientPhone) {
+    const res = await makePhoneCall(clientPhone);
+    if (!res.success && !clientPhone) {
       Alert.alert('Телефон не указан', `У клиента «${clientName}» не сохранен номер телефона.`);
-      return;
     }
-    const cleanPhone = clientPhone.replace(/[^\d+]/g, '');
-    const telUrl = `tel:${cleanPhone}`;
-    try {
-      const canOpen = await Linking.canOpenURL(telUrl);
-      if (canOpen) {
-        await Linking.openURL(telUrl);
-      } else {
-        Alert.alert('Звонок клиенту', `${clientName}: ${clientPhone}`);
-      }
-    } catch {
-      Alert.alert('Звонок клиенту', `${clientName}: ${clientPhone}`);
-    }
+  };
+
+  const handleWhatsApp = async (
+    clientPhone: string | null,
+    clientName: string,
+    orderNumber: string,
+  ) => {
+    await openWhatsAppChat(clientPhone, clientName, orderNumber);
   };
 
   const todayDate = dayjs().date();
@@ -807,6 +824,22 @@ export default function OrdersScreen() {
                       >
                         <Phone size={15} color="#34302B" />
                         <Text className="text-xs font-semibold text-[#34302B]">Звонок</Text>
+                      </Pressable>
+                      <Pressable
+                        testID={`order-whatsapp-button-${order.orderNumber}`}
+                        onPress={() =>
+                          void handleWhatsApp(
+                            order.clientPhone,
+                            order.clientName,
+                            order.orderNumber,
+                          )
+                        }
+                        className="flex-1 min-h-[48px] rounded-xl border border-emerald-300 bg-emerald-50/80 flex-row items-center justify-center gap-1.5 active:scale-95"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Написать в WhatsApp ${order.clientName}`}
+                      >
+                        <MessageCircle size={15} color="#059669" />
+                        <Text className="text-xs font-semibold text-emerald-800">WhatsApp</Text>
                       </Pressable>
                       <Pressable
                         onPress={() => router.push(`/quote/${order.id}`)}
