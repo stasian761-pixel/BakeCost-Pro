@@ -157,6 +157,10 @@ vi.mock('expo-linking', () => ({
 
 // 4.9. Мокирование expo-speech и expo-speech-recognition
 vi.mock('expo-speech', () => ({
+  VoiceQuality: {
+    Default: 'Default',
+    Enhanced: 'Enhanced',
+  },
   speak: vi.fn((_text: string, options?: { onDone?: () => void }) => {
     options?.onDone?.();
   }),
@@ -168,7 +172,12 @@ vi.mock('expo-speech', () => ({
 vi.mock('expo-speech-recognition', () => ({
   ExpoSpeechRecognitionModule: {
     isRecognitionAvailable: vi.fn().mockReturnValue(true),
-    isAvailableAsync: vi.fn().mockResolvedValue(true),
+    getSpeechRecognitionServices: vi
+      .fn()
+      .mockReturnValue(['com.google.android.googlequicksearchbox']),
+    getDefaultRecognitionService: vi.fn().mockReturnValue({
+      packageName: 'com.google.android.googlequicksearchbox',
+    }),
     requestPermissionsAsync: vi.fn().mockResolvedValue({ granted: true, status: 'granted' }),
     start: vi.fn(),
     stop: vi.fn(),

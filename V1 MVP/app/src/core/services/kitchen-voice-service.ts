@@ -1,6 +1,10 @@
 import { getOrdersWithInflation, updateOrder } from '@/core/repositories/orders-repository';
 import { makePhoneCall, openWhatsAppChat } from '@/core/services/client-contact-service';
 import { KitchenHaptics } from '@/core/services/kitchen-haptics';
+import {
+  prepareNaturalRussianSpeech,
+  selectBestRussianVoice,
+} from '@/core/services/russian-tts-formatter';
 import type {
   ParsedVoiceCommand,
   VoiceIntentType,
@@ -39,35 +43,101 @@ export async function stopKitchenReply(): Promise<void> {
   }
 }
 
+let cachedVoiceIdentifier: string | null | undefined;
+
 /**
- * Озвучивает текстовый ответ кондитеру через встроенный офлайн-синтезатор ОС (0 ₽ / Offline-First).
+ * Сбрасывает кеш выбранного системного голоса (для тестов).
+ */
+export function resetVoiceSelectionCache(): void {
+  cachedVoiceIdentifier = undefined;
+}
+
+async function getPreferredRussianVoiceId(): Promise<string | undefined> {
+  if (cachedVoiceIdentifier !== undefined) {
+    return cachedVoiceIdentifier ?? undefined;
+  }
+
+  try {
+    const voices = await Speech.getAvailableVoicesAsync();
+    const best = selectBestRussianVoice(voices);
+    cachedVoiceIdentifier = best?.identifier ?? null;
+  } catch {
+    cachedVoiceIdentifier = null;
+  }
+  return cachedVoiceIdentifier ?? undefined;
+}
+
+/**
+ * Озвучивает текстовый ответ кондитеру через лучший доступный нейроголос/улучшенный
+ * русский синтезатор ОС с естественной интонацией и ударениями (0 ₽ / Offline-First).
  */
 export async function speakKitchenReply(text: string): Promise<void> {
-  const clean = text.trim();
-  if (!clean) return;
+  const prepared = prepareNaturalRussianSpeech(text);
+  if (!prepared) return;
 
   try {
     await stopKitchenReply();
-    Speech.speak(clean, {
+    const voiceId = await getPreferredRussianVoiceId();
+    Speech.speak(prepared, {
       language: 'ru-RU',
-      pitch: 1.0,
-      rate: 1.04,
+      pitch: 1.02,
+      rate: 0.92,
+      ...(voiceId ? { voice: voiceId } : {}),
     });
   } catch {
     // Игнорируем в средах без аудио-движка
   }
 }
 
+const PREFERRED_ANDROID_STT_PACKAGES = [
+  'com.google.android.googlequicksearchbox',
+  'com.google.android.as',
+  'com.google.android.tts',
+  'com.samsung.android.bixby.agent',
+] as const;
+
+function resolveAndroidSpeechPackage(): string | undefined {
+  if (Platform.OS !== 'android') return undefined;
+  try {
+    const defaultPkg = ExpoSpeechRecognitionModule.getDefaultRecognitionService?.()?.packageName;
+    if (defaultPkg && defaultPkg.trim().length > 0) {
+      return defaultPkg.trim();
+    }
+    const installed = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() ?? [];
+    for (const preferred of PREFERRED_ANDROID_STT_PACKAGES) {
+      if (installed.includes(preferred)) {
+        return preferred;
+      }
+    }
+    return installed[0];
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Проверяет доступность нативного/браузерного движка распознавания речи.
+ * Использует синхронный нативный метод `isRecognitionAvailable()` в expo-speech-recognition v1.1+.
  */
 export async function isSpeechRecognitionSupported(): Promise<boolean> {
-  try {
-    return await ExpoSpeechRecognitionModule.isAvailableAsync();
-  } catch {
+  if (Platform.OS === 'web') {
     return (
-      Platform.OS === 'web' && typeof window !== 'undefined' && 'webkitSpeechRecognition' in window
+      typeof window !== 'undefined' &&
+      ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
     );
+  }
+
+  try {
+    if (ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      return true;
+    }
+    if (Platform.OS === 'android') {
+      const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() ?? [];
+      return services.length > 0;
+    }
+    return false;
+  } catch {
+    return false;
   }
 }
 
@@ -88,11 +158,14 @@ export async function requestVoicePermissions(): Promise<boolean> {
  */
 export async function startVoiceListening(): Promise<void> {
   await stopKitchenReply();
+  const androidPackage = resolveAndroidSpeechPackage();
   ExpoSpeechRecognitionModule.start({
     lang: 'ru-RU',
     interimResults: true,
-    maxAlternatives: 2,
+    maxAlternatives: 3,
     continuous: false,
+    requiresOnDeviceRecognition: false,
+    ...(androidPackage ? { androidRecognitionServicePackage: androidPackage } : {}),
   });
 }
 

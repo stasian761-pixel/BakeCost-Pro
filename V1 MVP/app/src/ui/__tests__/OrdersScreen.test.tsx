@@ -510,4 +510,20 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
 
     expect(renderer.root.findByProps({ testID: 'dessert-template-custom_medovik' })).toBeDefined();
   });
+
+  it('не дублирует кнопку WhatsApp на карточке в журнале заказов (отправка остаётся в Смете)', async () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const whatsappBtns = renderer.root.findAllByProps({ testID: 'order-whatsapp-button-#1041' });
+    expect(whatsappBtns).toHaveLength(0);
+
+    const handoverBtns = renderer.root.findAllByProps({ testID: 'order-handover-button-#1041' });
+    expect(handoverBtns.length).toBeGreaterThanOrEqual(1);
+  });
 });

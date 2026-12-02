@@ -181,7 +181,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     if (!available) {
       setStatus('suggesting');
       setErrorMessage(
-        'Распознавание с микрофона недоступно на этом устройстве. Введите фразу ниже или выберите команду:',
+        'На этом устройстве не найден системный голосовой ввод (Google Speech Services). Введите фразу текстом ниже или выберите команду:',
       );
       setSuggestions(parseKitchenVoiceCommand('').suggestions);
       return;

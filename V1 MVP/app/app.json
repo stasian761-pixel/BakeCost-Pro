@@ -35,7 +35,7 @@
     },
     "android": {
       "package": "com.bakecostpro.app",
-      "versionCode": 10,
+      "versionCode": 11,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.WAKE_LOCK",
@@ -67,7 +67,13 @@
         "expo-speech-recognition",
         {
           "microphonePermission": "Разрешите BakeCost Pro доступ к микрофону для голосового управления на кухне.",
-          "speechRecognitionPermission": "Разрешите BakeCost Pro распознавание русской речи для команд кондитера."
+          "speechRecognitionPermission": "Разрешите BakeCost Pro распознавание русской речи для команд кондитера.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as",
+            "com.google.android.tts",
+            "com.samsung.android.bixby.agent"
+          ]
         }
       ],
       [

@@ -1,4 +1,4 @@
-import { makePhoneCall, openWhatsAppChat } from '@/core/services/client-contact-service';
+import { makePhoneCall } from '@/core/services/client-contact-service';
 import {
   type CalendarOrderCard,
   type CalendarSection,
@@ -321,9 +321,6 @@ export default function CalendarScreen() {
                       card={card}
                       onPressCard={() => router.push(`/quote/${card.id}`)}
                       onPressCall={() => void makePhoneCall(card.clientPhone)}
-                      onPressWhatsApp={() =>
-                        void openWhatsAppChat(card.clientPhone, card.clientName, card.orderNumber)
-                      }
                       onPressHandover={() => router.push(`/(tabs)/orders?openHandover=${card.id}`)}
                     />
                   ))}

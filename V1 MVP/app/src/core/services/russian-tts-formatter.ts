@@ -1,0 +1,157 @@
+import * as Speech from 'expo-speech';
+
+/**
+ * Слова с частым искажением ударения в Android/iOS TTS без буквы «ё».
+ * Используются явные кириллические границы вместо ASCII `\b`.
+ */
+const YO_STRESS_REPLACEMENTS: readonly [RegExp, string][] = [
+  [/(?<![а-яё])упек([а-яё]*)/gi, 'упёк$1'],
+  [/(?<![а-яё])пересчет([а-яё]*)/gi, 'пересчёт$1'],
+  [/(?<![а-яё])расчет([а-яё]*)/gi, 'расчёт$1'],
+  [/(?<![а-яё])счет([а-яё]*)/gi, 'счёт$1'],
+  [/(?<![а-яё])найдет([а-яё]*)/gi, 'найдёт$1'],
+  [/(?<![а-яё])пойдет([а-яё]*)/gi, 'пойдёт$1'],
+  [/(?<![а-яё])переведет([а-яё]*)/gi, 'переведёт$1'],
+  [/(?<![а-яё])переведен([а-яё]*)/gi, 'переведён$1'],
+  [/(?<![а-яё])тепл([а-яё]+)/gi, 'тёпл$1'],
+  [/(?<![а-яё])мед(?=$|[^а-яё]|а(?![а-яё])|ом(?![а-яё])|у(?![а-яё])|е(?![а-яё]))/gi, 'мёд'],
+  [/(?<![а-яё])сгущен([а-яё]+)/gi, 'сгущён$1'],
+  [/(?<![а-яё])слоен([а-яё]+)/gi, 'слоён$1'],
+  [/(?<![а-яё])зелен([а-яё]+)/gi, 'зелён$1'],
+  [/(?<![а-яё])желт([а-яё]+)/gi, 'жёлт$1'],
+];
+
+function declineRussian(num: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(num));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 19) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
+}
+
+/**
+ * Выбирает наиболее естественный, человекоподобный русский голос из доступных в ОС
+ * (приоритет: Enhanced / neural / network голоса вместо старых сухих локальных движков).
+ */
+export function selectBestRussianVoice(voices: readonly Speech.Voice[]): Speech.Voice | undefined {
+  const ruVoices = voices.filter((v) => v.language?.toLowerCase().startsWith('ru'));
+  if (ruVoices.length === 0) return undefined;
+
+  let bestVoice = ruVoices[0];
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (const voice of ruVoices) {
+    const idLower = `${voice.identifier ?? ''} ${voice.name ?? ''}`.toLowerCase();
+    let score = 0;
+
+    if (voice.quality === Speech.VoiceQuality.Enhanced || idLower.includes('enhanced')) {
+      score += 120;
+    }
+    if (idLower.includes('network') || idLower.includes('neural') || idLower.includes('wavenet')) {
+      score += 70;
+    }
+    if (
+      idLower.includes('dfc') ||
+      idLower.includes('ruc') ||
+      idLower.includes('milena') ||
+      idLower.includes('katya')
+    ) {
+      score += 35;
+    }
+    if (idLower.includes('ruf') && !idLower.includes('network')) {
+      score -= 10;
+    }
+    if (idLower.includes('local') && voice.quality !== Speech.VoiceQuality.Enhanced) {
+      score -= 20;
+    }
+    if (voice.language.toLowerCase() === 'ru-ru') {
+      score += 10;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+
+  return bestVoice;
+}
+
+/**
+ * Подготавливает фразу к живому, грамотному и интонационно естественному озвучиванию:
+ * - переводит стрелки, эмодзи и технические знаки в плавные интонационные паузы
+ * - переводит ₽, г, кг, см, %, × в грамотные русские словоформы
+ * - ставит «ё» для точных ударений
+ */
+export function prepareNaturalRussianSpeech(rawText: string): string {
+  let text = rawText.trim();
+  if (!text) return '';
+
+  // Стрелки и разделители обрабатываем ДО очистки декоративных символов
+  text = text.replace(/\s*[➔→]\s*/g, ', на ');
+  text = text.replace(/\s*[·•]\s*/g, ', ');
+  text = text.replace(/:\s+/g, ' — ');
+
+  // Убираем эмодзи, которые TTS озвучивает странными словами
+  text = text.replace(/(?:[\u{1F300}-\u{1FAFF}]|[\u{2600}-\u{27BF}]|\uFE0F)/gu, '');
+
+  // Множители вроде ×1.89 или x2.5
+  text = text.replace(/[×xх]\s*(\d+)[.,](\d+)/gi, (_m, intPart: string, fracPart: string) => {
+    const fracClean = fracPart.replace(/0+$/, '');
+    if (!fracClean) {
+      return `в ${intPart} раза`;
+    }
+    const unitWord = fracClean.length === 1 ? 'десятых' : 'сотых';
+    return `в ${intPart} целую и ${Number(fracClean)} ${unitWord} раза`;
+  });
+
+  // Весовой допуск ±150 г
+  text = text.replace(/±\s*(\d+)\s*(?:г|гр)?(?=$|[^а-яёa-z0-9])/gi, (_m, numStr: string) => {
+    const n = Number(numStr);
+    return `плюс-минус ${n} ${declineRussian(n, 'грамм', 'грамма', 'граммов')}`;
+  });
+
+  // Валюта ₽ и руб.
+  text = text.replace(/(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?)/gi, (_m, numStr: string) => {
+    const n = Number(numStr.replace(',', '.'));
+    return `${numStr.replace('.', ',')} ${declineRussian(n, 'рубль', 'рубля', 'рублей')}`;
+  });
+
+  // Сантиметры, килограммы, граммы, проценты (без ASCII \b!)
+  text = text.replace(/(\d+(?:[.,]\d+)?)\s*см(?=$|[^а-яёa-z0-9])/gi, (_m, numStr: string) => {
+    const n = Number(numStr.replace(',', '.'));
+    return `${numStr.replace('.', ',')} ${declineRussian(n, 'сантиметр', 'сантиметра', 'сантиметров')}`;
+  });
+
+  text = text.replace(/(\d+(?:[.,]\d+)?)\s*кг(?=$|[^а-яёa-z0-9])/gi, (_m, numStr: string) => {
+    const n = Number(numStr.replace(',', '.'));
+    return `${numStr.replace('.', ',')} ${declineRussian(n, 'килограмм', 'килограмма', 'килограммов')}`;
+  });
+
+  text = text.replace(/(\d+(?:[.,]\d+)?)\s*(?:г|гр)(?=$|[^а-яёa-z0-9])/gi, (_m, numStr: string) => {
+    const n = Number(numStr.replace(',', '.'));
+    return `${numStr.replace('.', ',')} ${declineRussian(n, 'грамм', 'грамма', 'граммов')}`;
+  });
+
+  text = text.replace(/(\d+(?:[.,]\d+)?)\s*%/g, (_m, numStr: string) => {
+    const n = Number(numStr.replace(',', '.'));
+    return `${numStr.replace('.', ',')} ${declineRussian(n, 'процент', 'процента', 'процентов')}`;
+  });
+
+  // Десятичные числа вроде 1.5 -> «1 и 5»
+  text = text.replace(/(\d+)\.(\d+)/g, '$1 и $2');
+
+  // Ударения через «ё» (с сохранением регистра первой буквы)
+  for (const [pattern, replacement] of YO_STRESS_REPLACEMENTS) {
+    text = text.replace(pattern, (match, tail?: string) => {
+      const resolved = replacement.replace('$1', tail ?? '');
+      return match[0] === match[0]?.toUpperCase()
+        ? resolved.charAt(0).toUpperCase() + resolved.slice(1)
+        : resolved;
+    });
+  }
+
+  return text.replace(/\s{2,}/g, ' ').trim();
+}

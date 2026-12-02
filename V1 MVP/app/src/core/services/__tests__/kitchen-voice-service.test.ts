@@ -8,7 +8,9 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   executeParsedVoiceAction,
+  isSpeechRecognitionSupported,
   requestVoicePermissions,
+  resetVoiceSelectionCache,
   speakKitchenReply,
   startVoiceListening,
 } from '../kitchen-voice-service';
@@ -16,7 +18,36 @@ import {
 describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер действий)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetVoiceSelectionCache();
     usePanScalerStore.getState().resetToDefault();
+  });
+
+  it('выбирает лучший русский Enhanced-голос ОС и нормализует ударения/интонацию при озвучке', async () => {
+    vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+      {
+        identifier: 'ru-ru-x-ruf-local',
+        name: 'ru-ru-x-ruf-local',
+        language: 'ru-RU',
+        quality: Speech.VoiceQuality.Default,
+      },
+      {
+        identifier: 'ru-ru-x-dfc-network',
+        name: 'ru-ru-x-dfc-network',
+        language: 'ru-RU',
+        quality: Speech.VoiceQuality.Enhanced,
+      },
+    ]);
+
+    await speakKitchenReply('Упек и расчет на 250 г, цена 180 ₽');
+    expect(Speech.speak).toHaveBeenCalledWith(
+      'Упёк и расчёт на 250 граммов, цена 180 рублей',
+      expect.objectContaining({
+        language: 'ru-RU',
+        voice: 'ru-ru-x-dfc-network',
+        rate: 0.92,
+        pitch: 1.02,
+      }),
+    );
   });
 
   it('запрашивает разрешения, запускает нативное распознавание на ru-RU и озвучивает ответы через expo-speech', async () => {
@@ -153,5 +184,15 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
     expect(mathRes.executed).toBe(true);
     expect(mathRes.spokenMessage).toContain('375');
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('проверяет доступность распознавания через реальный метод isRecognitionAvailable()', async () => {
+    vi.mocked(ExpoSpeechRecognitionModule.isRecognitionAvailable).mockReturnValueOnce(true);
+    expect(await isSpeechRecognitionSupported()).toBe(true);
+    expect(ExpoSpeechRecognitionModule.isRecognitionAvailable).toHaveBeenCalled();
+
+    vi.mocked(ExpoSpeechRecognitionModule.isRecognitionAvailable).mockReturnValueOnce(false);
+    vi.mocked(ExpoSpeechRecognitionModule.getSpeechRecognitionServices).mockReturnValueOnce([]);
+    expect(await isSpeechRecognitionSupported()).toBe(false);
   });
 });

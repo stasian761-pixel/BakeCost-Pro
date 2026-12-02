@@ -247,15 +247,17 @@ export function OrderCardItem({
               testID={`btn-call-${card.id}`}
             />
 
-            <KitchenButton
-              title="WhatsApp"
-              variant="secondary"
-              size="base"
-              icon={<MessageCircle size={15} color="#059669" />}
-              onPress={handleWhatsAppPress}
-              className="flex-1 min-h-[48px]"
-              testID={`btn-whatsapp-${card.id}`}
-            />
+            {onPressWhatsApp && (
+              <KitchenButton
+                title="WhatsApp"
+                variant="secondary"
+                size="base"
+                icon={<MessageCircle size={15} color="#059669" />}
+                onPress={handleWhatsAppPress}
+                className="flex-1 min-h-[48px]"
+                testID={`btn-whatsapp-${card.id}`}
+              />
+            )}
           </>
         )}
 
