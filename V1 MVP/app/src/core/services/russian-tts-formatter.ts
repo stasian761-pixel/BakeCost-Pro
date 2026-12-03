@@ -1,4 +1,33 @@
+import type { VoiceGender } from '@/core/services/voice-settings-storage';
 import * as Speech from 'expo-speech';
+
+export interface SelectedVoiceResolution {
+  voice: Speech.Voice | undefined;
+  hasDedicatedGenderVoice: boolean;
+}
+
+const FEMALE_VOICE_HINTS = [
+  'dfc',
+  'ruc',
+  'female',
+  'milena',
+  'katya',
+  'irina',
+  'alena',
+  'svetlana',
+];
+const MALE_VOICE_HINTS = [
+  'ruf',
+  'rud',
+  'rue',
+  'male',
+  'yuri',
+  'pavel',
+  'dmitry',
+  'maxim',
+  'nicolai',
+  'boris',
+];
 
 /**
  * Слова с частым искажением ударения в Android/iOS TTS без буквы «ё».
@@ -32,18 +61,27 @@ function declineRussian(num: number, one: string, few: string, many: string): st
 }
 
 /**
- * Выбирает наиболее естественный, человекоподобный русский голос из доступных в ОС
- * (приоритет: Enhanced / neural / network голоса вместо старых сухих локальных движков).
+ * Выбирает наиболее естественный, человекоподобный русский голос ОС нужного пола
+ * и сообщает, нашёлся ли отдельный профиль выбранного пола в системе.
  */
-export function selectBestRussianVoice(voices: readonly Speech.Voice[]): Speech.Voice | undefined {
+export function selectBestRussianVoiceWithMeta(
+  voices: readonly Speech.Voice[],
+  gender: VoiceGender = 'female',
+): SelectedVoiceResolution {
   const ruVoices = voices.filter((v) => v.language?.toLowerCase().startsWith('ru'));
-  if (ruVoices.length === 0) return undefined;
+  if (ruVoices.length === 0) {
+    return { voice: undefined, hasDedicatedGenderVoice: false };
+  }
 
   let bestVoice = ruVoices[0];
   let bestScore = Number.NEGATIVE_INFINITY;
+  let bestMatchedTargetGender = false;
 
   for (const voice of ruVoices) {
     const idLower = `${voice.identifier ?? ''} ${voice.name ?? ''}`.toLowerCase();
+    const isFemale = FEMALE_VOICE_HINTS.some((hint) => idLower.includes(hint));
+    const isMale = MALE_VOICE_HINTS.some((hint) => idLower.includes(hint));
+
     let score = 0;
 
     if (voice.quality === Speech.VoiceQuality.Enhanced || idLower.includes('enhanced')) {
@@ -52,31 +90,43 @@ export function selectBestRussianVoice(voices: readonly Speech.Voice[]): Speech.
     if (idLower.includes('network') || idLower.includes('neural') || idLower.includes('wavenet')) {
       score += 70;
     }
-    if (
-      idLower.includes('dfc') ||
-      idLower.includes('ruc') ||
-      idLower.includes('milena') ||
-      idLower.includes('katya')
-    ) {
-      score += 35;
-    }
-    if (idLower.includes('ruf') && !idLower.includes('network')) {
-      score -= 10;
-    }
     if (idLower.includes('local') && voice.quality !== Speech.VoiceQuality.Enhanced) {
-      score -= 20;
+      score -= 15;
     }
     if (voice.language.toLowerCase() === 'ru-ru') {
       score += 10;
     }
 
+    const matchesTargetGender = gender === 'male' ? isMale : isFemale;
+    if (gender === 'male') {
+      if (isMale) score += 160;
+      if (isFemale) score -= 140;
+    } else {
+      if (isFemale) score += 160;
+      if (isMale) score -= 140;
+    }
+
     if (score > bestScore) {
       bestScore = score;
       bestVoice = voice;
+      bestMatchedTargetGender = matchesTargetGender;
     }
   }
 
-  return bestVoice;
+  return {
+    voice: bestVoice,
+    hasDedicatedGenderVoice: bestMatchedTargetGender,
+  };
+}
+
+/**
+ * Обратно-совместимая обёртка выбора лучшего русского голоса ОС.
+ */
+export function selectBestRussianVoice(
+  voices: readonly Speech.Voice[],
+  gender: VoiceGender = 'female',
+): Speech.Voice | undefined {
+  return selectBestRussianVoiceWithMeta(voices, gender).voice;
 }
 
 /**

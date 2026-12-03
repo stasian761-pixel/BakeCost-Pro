@@ -25,8 +25,11 @@ describe('Russian TTS Formatter (интонация, ударения и выб�
       },
     ];
 
-    const best = selectBestRussianVoice(voices);
-    expect(best?.identifier).toBe('ru-ru-x-dfc-network');
+    const bestFemale = selectBestRussianVoice(voices, 'female');
+    expect(bestFemale?.identifier).toBe('ru-ru-x-dfc-network');
+
+    const bestMale = selectBestRussianVoice(voices, 'male');
+    expect(bestMale?.identifier).toBe('ru-ru-x-ruf-local');
   });
 
   it('правильно склоняет валюту, вес, размеры и раскрывает множители без сухого чтения знаков', () => {

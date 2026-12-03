@@ -2,6 +2,7 @@ import type * as ordersRepo from '@/core/repositories/orders-repository';
 import * as contactService from '@/core/services/client-contact-service';
 import { parseKitchenVoiceCommand } from '@/core/services/voice-command-parser';
 import * as voiceSearch from '@/core/services/voice-semantic-search';
+import { resetVoiceGenderCache, saveVoiceGender } from '@/core/services/voice-settings-storage';
 import { usePanScalerStore } from '@/core/store/pan-scaler-store';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
@@ -19,7 +20,37 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
   beforeEach(() => {
     vi.clearAllMocks();
     resetVoiceSelectionCache();
+    resetVoiceGenderCache();
     usePanScalerStore.getState().resetToDefault();
+  });
+
+  it('переключается на мужской голос (Дмитрий) при сохранении настройки в приложении', async () => {
+    vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+      {
+        identifier: 'ru-ru-x-dfc-network',
+        name: 'ru-ru-x-dfc-network',
+        language: 'ru-RU',
+        quality: Speech.VoiceQuality.Enhanced,
+      },
+      {
+        identifier: 'ru-ru-x-ruf-network',
+        name: 'ru-ru-x-ruf-network',
+        language: 'ru-RU',
+        quality: Speech.VoiceQuality.Enhanced,
+      },
+    ]);
+
+    await saveVoiceGender('male');
+    await speakKitchenReply('Готов к расчёту торта');
+
+    expect(Speech.speak).toHaveBeenCalledWith(
+      'Готов к расчёту торта',
+      expect.objectContaining({
+        language: 'ru-RU',
+        voice: 'ru-ru-x-ruf-network',
+        pitch: 0.96,
+      }),
+    );
   });
 
   it('выбирает лучший русский Enhanced-голос ОС и нормализует ударения/интонацию при озвучке', async () => {
@@ -61,6 +92,9 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       expect.objectContaining({
         lang: 'ru-RU',
         interimResults: true,
+        maxAlternatives: 3,
+        contextualStrings: expect.arrayContaining(['Пересчитай форму на 22']),
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
       }),
     );
 

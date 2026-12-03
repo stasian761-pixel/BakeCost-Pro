@@ -4,7 +4,11 @@ import React from 'react';
 import { View } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type UseKitchenVoiceReturn, useKitchenVoice } from '../useKitchenVoice';
+import {
+  type UseKitchenVoiceReturn,
+  selectBestRecognizedTranscript,
+  useKitchenVoice,
+} from '../useKitchenVoice';
 
 const mockPush = vi.fn();
 
@@ -151,5 +155,13 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     expect(abortSpy).toHaveBeenCalled();
     expect(stopSpeakSpy).toHaveBeenCalled();
     unmount();
+  });
+
+  it('выбирает лучшую по смыслу альтернативу среди нескольких вариантов распознавания речи', () => {
+    const picked = selectBestRecognizedTranscript(
+      ['перечитай на двадцать два', 'пересчитай форму на 22'],
+      ['Анна Соколова'],
+    );
+    expect(picked).toBe('пересчитай форму на 22');
   });
 });

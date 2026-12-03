@@ -3,7 +3,7 @@ import { makePhoneCall, openWhatsAppChat } from '@/core/services/client-contact-
 import { KitchenHaptics } from '@/core/services/kitchen-haptics';
 import {
   prepareNaturalRussianSpeech,
-  selectBestRussianVoice,
+  selectBestRussianVoiceWithMeta,
 } from '@/core/services/russian-tts-formatter';
 import type {
   ParsedVoiceCommand,
@@ -17,6 +17,7 @@ import {
   getInflationSummaryForVoice,
   getTodayOrdersSummaryForVoice,
 } from '@/core/services/voice-semantic-search';
+import { type VoiceGender, loadVoiceGender } from '@/core/services/voice-settings-storage';
 import { usePanScalerStore } from '@/core/store/pan-scaler-store';
 import type { Href, Router } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -43,51 +44,83 @@ export async function stopKitchenReply(): Promise<void> {
   }
 }
 
-let cachedVoiceIdentifier: string | null | undefined;
+interface CachedVoiceChoice {
+  voiceId: string | undefined;
+  hasDedicatedGenderVoice: boolean;
+}
+
+const cachedVoicesByGender: Partial<Record<VoiceGender, CachedVoiceChoice>> = {};
 
 /**
  * Сбрасывает кеш выбранного системного голоса (для тестов).
  */
 export function resetVoiceSelectionCache(): void {
-  cachedVoiceIdentifier = undefined;
+  cachedVoicesByGender.female = undefined;
+  cachedVoicesByGender.male = undefined;
 }
 
-async function getPreferredRussianVoiceId(): Promise<string | undefined> {
-  if (cachedVoiceIdentifier !== undefined) {
-    return cachedVoiceIdentifier ?? undefined;
+async function getPreferredRussianVoiceChoice(gender: VoiceGender): Promise<CachedVoiceChoice> {
+  const existing = cachedVoicesByGender[gender];
+  if (existing !== undefined) {
+    return existing;
   }
 
   try {
     const voices = await Speech.getAvailableVoicesAsync();
-    const best = selectBestRussianVoice(voices);
-    cachedVoiceIdentifier = best?.identifier ?? null;
+    const resolved = selectBestRussianVoiceWithMeta(voices, gender);
+    const choice: CachedVoiceChoice = {
+      voiceId: resolved.voice?.identifier,
+      hasDedicatedGenderVoice: resolved.hasDedicatedGenderVoice,
+    };
+    cachedVoicesByGender[gender] = choice;
+    return choice;
   } catch {
-    cachedVoiceIdentifier = null;
+    const fallback: CachedVoiceChoice = { voiceId: undefined, hasDedicatedGenderVoice: false };
+    cachedVoicesByGender[gender] = fallback;
+    return fallback;
   }
-  return cachedVoiceIdentifier ?? undefined;
 }
 
 /**
- * Озвучивает текстовый ответ кондитеру через лучший доступный нейроголос/улучшенный
- * русский синтезатор ОС с естественной интонацией и ударениями (0 ₽ / Offline-First).
+ * Озвучивает текстовый ответ кондитеру через лучший доступный женский или мужской голос ОС
+ * с естественной интонацией и ударениями (0 ₽ / Offline-First).
  */
-export async function speakKitchenReply(text: string): Promise<void> {
+export async function speakKitchenReply(text: string, overrideGender?: VoiceGender): Promise<void> {
   const prepared = prepareNaturalRussianSpeech(text);
   if (!prepared) return;
 
   try {
     await stopKitchenReply();
-    const voiceId = await getPreferredRussianVoiceId();
+    const gender = overrideGender ?? (await loadVoiceGender());
+    const { voiceId, hasDedicatedGenderVoice } = await getPreferredRussianVoiceChoice(gender);
+    const pitch = gender === 'male' ? (hasDedicatedGenderVoice ? 0.96 : 0.8) : 1.02;
+    const rate = gender === 'male' ? 0.91 : 0.92;
+
     Speech.speak(prepared, {
       language: 'ru-RU',
-      pitch: 1.02,
-      rate: 0.92,
+      pitch,
+      rate,
       ...(voiceId ? { voice: voiceId } : {}),
     });
   } catch {
     // Игнорируем в средах без аудио-движка
   }
 }
+
+const KITCHEN_CONTEXT_STRINGS: readonly string[] = [
+  'Пересчитай форму на 22',
+  'Другой диаметр',
+  'Сколько стоит сливочное масло',
+  'Сколько стоит сыр Креметте',
+  'Запиши к заказу',
+  'Открой кладовую',
+  'Открой калькулятор',
+  'Открой заказы',
+  'Открой календарь',
+  'Умножить на',
+  'Сливки 33 процента',
+  'Шоколад Callebaut',
+];
 
 const PREFERRED_ANDROID_STT_PACKAGES = [
   'com.google.android.googlequicksearchbox',
@@ -96,12 +129,12 @@ const PREFERRED_ANDROID_STT_PACKAGES = [
   'com.samsung.android.bixby.agent',
 ] as const;
 
-function resolveAndroidSpeechPackage(): string | undefined {
+function resolveFallbackAndroidSpeechPackage(): string | undefined {
   if (Platform.OS !== 'android') return undefined;
   try {
-    const defaultPkg = ExpoSpeechRecognitionModule.getDefaultRecognitionService?.()?.packageName;
-    if (defaultPkg && defaultPkg.trim().length > 0) {
-      return defaultPkg.trim();
+    if (ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      // Используем системный SpeechRecognizer по умолчанию — он надёжнее работает с сетью и микрофоном
+      return undefined;
     }
     const installed = ExpoSpeechRecognitionModule.getSpeechRecognitionServices?.() ?? [];
     for (const preferred of PREFERRED_ANDROID_STT_PACKAGES) {
@@ -154,18 +187,35 @@ export async function requestVoicePermissions(): Promise<boolean> {
 }
 
 /**
- * Запускает сеанс распознавания русской речи.
+ * Запускает сеанс распознавания русской речи с увеличенным временем ожидания пауз
+ * и подсказками кондитерской лексики для снижения числа срывов на кухне.
  */
 export async function startVoiceListening(): Promise<void> {
   await stopKitchenReply();
-  const androidPackage = resolveAndroidSpeechPackage();
+  const fallbackAndroidPackage = resolveFallbackAndroidSpeechPackage();
   ExpoSpeechRecognitionModule.start({
     lang: 'ru-RU',
     interimResults: true,
     maxAlternatives: 3,
     continuous: false,
     requiresOnDeviceRecognition: false,
-    ...(androidPackage ? { androidRecognitionServicePackage: androidPackage } : {}),
+    contextualStrings: [...KITCHEN_CONTEXT_STRINGS],
+    volumeChangeEventOptions: {
+      enabled: true,
+      intervalMillis: 120,
+    },
+    ...(Platform.OS === 'android'
+      ? {
+          androidIntentOptions: {
+            EXTRA_LANGUAGE_MODEL: 'free_form',
+            EXTRA_PREFER_OFFLINE: false,
+            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 3500,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 2500,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1800,
+          },
+        }
+      : {}),
+    ...(fallbackAndroidPackage ? { androidRecognitionServicePackage: fallbackAndroidPackage } : {}),
   });
 }
 

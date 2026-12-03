@@ -322,7 +322,10 @@ describe('SettingsScreen Component', () => {
   });
 
   it('переключает режим кухни (Kitchen Guard: не гасить экран) и сохраняет в БД', async () => {
-    const current = useBakerySettingsStore.getState().settings!;
+    const current = useBakerySettingsStore.getState().settings;
+    if (!current) {
+      throw new Error('Настройки должны быть загружены');
+    }
     const updateSpy = vi
       .spyOn(settingsRepo, 'updateBakerySettings')
       .mockResolvedValue({ ...current, enableKeepAwake: false });
@@ -342,5 +345,30 @@ describe('SettingsScreen Component', () => {
 
     expect(updateSpy).toHaveBeenCalledWith({ enableKeepAwake: false });
     expect(useBakerySettingsStore.getState().settings?.enableKeepAwake).toBe(false);
+  });
+
+  it('позволяет выбрать мужской голос ассистента в Настройках и проигрывает пример', async () => {
+    const Speech = await import('expo-speech');
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<SettingsScreen />);
+    });
+
+    const voiceRow = renderer.root.findByProps({ testID: 'settings-row-voice-gender' });
+    await act(async () => {
+      voiceRow.props.onPress();
+    });
+
+    const maleOption = renderer.root.findByProps({ testID: 'voice-option-male' });
+    expect(maleOption.props.className).toContain('min-h-[56px]');
+
+    await act(async () => {
+      await maleOption.props.onPress();
+    });
+
+    const updatedVoiceRow = renderer.root.findByProps({ testID: 'settings-row-voice-gender' });
+    expect(updatedVoiceRow.props.value).toBe('Мужской (Дмитрий)');
+    expect(Speech.speak).toHaveBeenCalled();
   });
 });

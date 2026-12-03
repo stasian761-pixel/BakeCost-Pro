@@ -1,4 +1,12 @@
 import { updateBakerySettings } from '@/core/repositories/settings-repository';
+import { speakKitchenReply } from '@/core/services/kitchen-voice-service';
+import {
+  type VoiceGender,
+  getCachedVoiceGender,
+  getVoiceDisplayName,
+  loadVoiceGender,
+  saveVoiceGender,
+} from '@/core/services/voice-settings-storage';
 import {
   selectBakeryName,
   selectBankAccount,
@@ -35,7 +43,7 @@ import {
   X,
 } from 'lucide-react-native';
 import type React from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 interface SettingsRowProps {
@@ -77,6 +85,7 @@ type EditModalType =
   | 'sbpBankName'
   | 'sbpRecipientName'
   | 'bankAccount'
+  | 'voiceGender'
   | null;
 
 export default function SettingsScreen() {
@@ -97,6 +106,11 @@ export default function SettingsScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [voiceGender, setVoiceGender] = useState<VoiceGender>(() => getCachedVoiceGender());
+
+  useEffect(() => {
+    void loadVoiceGender().then(setVoiceGender);
+  }, []);
 
   const monogram = useMemo(() => {
     const parts = chefName.trim().split(/\s+/).filter(Boolean);
@@ -147,6 +161,25 @@ export default function SettingsScreen() {
       );
     } catch (e) {
       console.warn('[SettingsScreen] Ошибка сохранения enableKeepAwake:', e);
+    }
+  };
+
+  const handleSelectVoiceGender = async (gender: VoiceGender) => {
+    try {
+      if (Platform.OS !== 'web') {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+      const saved = await saveVoiceGender(gender);
+      setVoiceGender(saved);
+      closeModal();
+      showToast(`Голос ассистента: ${getVoiceDisplayName(saved)}`);
+      const sampleText =
+        saved === 'male'
+          ? 'Привет! Это мужской голос Дмитрий, готов помочь на кухне'
+          : 'Привет! Это женский голос Алёна, готова помочь на кухне';
+      void speakKitchenReply(sampleText, saved);
+    } catch (e) {
+      console.warn('[SettingsScreen] Ошибка сохранения голоса:', e);
     }
   };
 
@@ -344,11 +377,12 @@ export default function SettingsScreen() {
               onPress={() => void handleToggleKeepAwake()}
             />
             <SettingsRow
+              testID="settings-row-voice-gender"
               icon={<Mic size={20} color="#C4552D" />}
-              name="Режим кухни"
-              value="Голос Алёна"
+              name="Голос помощника"
+              value={getVoiceDisplayName(voiceGender)}
               isLast
-              onPress={() => handleInfo('Режим кухни', 'Голосовой ассистент «Алёна»')}
+              onPress={() => openModal('voiceGender')}
             />
           </View>
         </View>
@@ -470,13 +504,16 @@ export default function SettingsScreen() {
                   {activeModal === 'sbpBankName' && 'Банк получателя СБП'}
                   {activeModal === 'sbpRecipientName' && 'ФИО получателя СБП'}
                   {activeModal === 'bankAccount' && 'Расчетный счет (ИП)'}
+                  {activeModal === 'voiceGender' && 'Голос ассистента'}
                 </Text>
                 <Text className="text-xs text-[#7F776E] mt-0.5">
                   {activeModal === 'chefName'
                     ? 'Отображается в профиле и приветствии на главном экране'
                     : activeModal === 'bakeryName'
                       ? 'Отображается в шапке смет и счетах клиентов'
-                      : 'Базовые параметры расчета себестоимости'}
+                      : activeModal === 'voiceGender'
+                        ? 'Выберите женский или мужской голос для ответов на кухне'
+                        : 'Базовые параметры расчета себестоимости'}
                 </Text>
               </View>
               <Pressable
@@ -490,154 +527,209 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
 
-            {/* Input Form */}
-            <View className="my-4">
-              <Text className="text-xs font-semibold text-[#7F776E] mb-1.5">
-                {activeModal === 'chefName' &&
-                  'Имя и фамилия кондитера (например, Анна Воронцова):'}
-                {activeModal === 'bakeryName' && 'Бренд кондитера (например, Торты от Анны):'}
-                {activeModal === 'hourlyRate' && 'Ставка кондитера (₽/час):'}
-                {activeModal === 'taxRate' && 'Ставка налога (%):'}
-                {activeModal === 'overhead' && 'Коммуналка и амортизация (%):'}
-                {activeModal === 'packaging' && 'Стоимость комплекта тары (₽):'}
-                {activeModal === 'sbpPhone' && 'Номер телефона для переводов СБП:'}
-                {activeModal === 'sbpBankName' && 'Название банка (например, Т-Банк, Сбер):'}
-                {activeModal === 'sbpRecipientName' && 'Имя получателя:'}
-                {activeModal === 'bankAccount' && '20-значный номер расчетного счета:'}
-              </Text>
-              <TextInput
-                value={inputValue}
-                onChangeText={setInputValue}
-                keyboardType={
-                  activeModal === 'sbpPhone'
-                    ? 'phone-pad'
-                    : activeModal === 'bankAccount'
-                      ? 'numeric'
-                      : activeModal === 'sbpBankName' ||
-                          activeModal === 'sbpRecipientName' ||
-                          activeModal === 'bakeryName' ||
-                          activeModal === 'chefName'
-                        ? 'default'
-                        : 'numeric'
-                }
-                className="w-full h-12 rounded-xl bg-white border border-[rgba(88,80,72,0.2)] px-4 font-display text-lg font-bold text-[#34302B]"
-                autoFocus
-                selectTextOnFocus
-              />
+            {activeModal === 'voiceGender' ? (
+              <View className="my-4 gap-3">
+                <Pressable
+                  testID="voice-option-female"
+                  onPress={() => void handleSelectVoiceGender('female')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Выбрать женский голос Алёна"
+                  className={`min-h-[56px] rounded-2xl border p-3.5 flex-row items-center justify-between active:scale-[0.98] ${
+                    voiceGender === 'female'
+                      ? 'bg-[#FFF5EC] border-[#C4552D]'
+                      : 'bg-white border-[rgba(88,80,72,0.16)]'
+                  }`}
+                >
+                  <View className="flex-1 mr-2">
+                    <Text className="text-sm font-bold text-[#34302B] font-display">
+                      Женский (Алёна)
+                    </Text>
+                    <Text className="text-xs text-[#7F776E] mt-0.5">
+                      Мягкий, тёплый голос по умолчанию
+                    </Text>
+                  </View>
+                  {voiceGender === 'female' && <Check size={18} color="#C4552D" />}
+                </Pressable>
 
-              {/* Quick Presets */}
-              <View className="flex-row flex-wrap gap-2 mt-3">
-                {activeModal === 'hourlyRate' &&
-                  [350, 400, 450, 500, 600].map((val) => (
-                    <Pressable
-                      key={val}
-                      onPress={() => setInputValue(String(val))}
-                      hitSlop={6}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        inputValue === String(val)
-                          ? 'bg-[#C4552D] border-[#C4552D]'
-                          : 'bg-white border-[rgba(88,80,72,0.15)]'
-                      } active:scale-95`}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
-                        }`}
-                      >
-                        {val} ₽
-                      </Text>
-                    </Pressable>
-                  ))}
+                <Pressable
+                  testID="voice-option-male"
+                  onPress={() => void handleSelectVoiceGender('male')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Выбрать мужской голос Дмитрий"
+                  className={`min-h-[56px] rounded-2xl border p-3.5 flex-row items-center justify-between active:scale-[0.98] ${
+                    voiceGender === 'male'
+                      ? 'bg-[#FFF5EC] border-[#C4552D]'
+                      : 'bg-white border-[rgba(88,80,72,0.16)]'
+                  }`}
+                >
+                  <View className="flex-1 mr-2">
+                    <Text className="text-sm font-bold text-[#34302B] font-display">
+                      Мужской (Дмитрий)
+                    </Text>
+                    <Text className="text-xs text-[#7F776E] mt-0.5">
+                      Спокойный низкий голос с чёткими паузами
+                    </Text>
+                  </View>
+                  {voiceGender === 'male' && <Check size={18} color="#C4552D" />}
+                </Pressable>
 
-                {activeModal === 'taxRate' &&
-                  [4, 6].map((val) => (
-                    <Pressable
-                      key={val}
-                      onPress={() => setInputValue(String(val))}
-                      hitSlop={6}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        inputValue === String(val)
-                          ? 'bg-[#C4552D] border-[#C4552D]'
-                          : 'bg-white border-[rgba(88,80,72,0.15)]'
-                      } active:scale-95`}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
-                        }`}
-                      >
-                        {val}% {val === 4 ? '(Физлица)' : '(Юрлица)'}
-                      </Text>
-                    </Pressable>
-                  ))}
-
-                {activeModal === 'overhead' &&
-                  [5, 8, 10].map((val) => (
-                    <Pressable
-                      key={val}
-                      onPress={() => setInputValue(String(val))}
-                      hitSlop={6}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        inputValue === String(val)
-                          ? 'bg-[#C4552D] border-[#C4552D]'
-                          : 'bg-white border-[rgba(88,80,72,0.15)]'
-                      } active:scale-95`}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
-                        }`}
-                      >
-                        {val}%
-                      </Text>
-                    </Pressable>
-                  ))}
-
-                {activeModal === 'packaging' &&
-                  [180, 280, 450].map((val) => (
-                    <Pressable
-                      key={val}
-                      onPress={() => setInputValue(String(val))}
-                      hitSlop={6}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        inputValue === String(val)
-                          ? 'bg-[#C4552D] border-[#C4552D]'
-                          : 'bg-white border-[rgba(88,80,72,0.15)]'
-                      } active:scale-95`}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
-                        }`}
-                      >
-                        {val} ₽ {val === 280 ? '(Стандарт)' : ''}
-                      </Text>
-                    </Pressable>
-                  ))}
+                <Text className="text-[11px] text-[#7F776E] leading-snug">
+                  Нажмите на голос для сохранения и прослушивания примера. Если в телефоне нет
+                  отдельного мужского пакета Google TTS, будет включён глубокий мужской тембр.
+                </Text>
               </View>
-            </View>
+            ) : (
+              <>
+                {/* Input Form */}
+                <View className="my-4">
+                  <Text className="text-xs font-semibold text-[#7F776E] mb-1.5">
+                    {activeModal === 'chefName' &&
+                      'Имя и фамилия кондитера (например, Анна Воронцова):'}
+                    {activeModal === 'bakeryName' && 'Бренд кондитера (например, Торты от Анны):'}
+                    {activeModal === 'hourlyRate' && 'Ставка кондитера (₽/час):'}
+                    {activeModal === 'taxRate' && 'Ставка налога (%):'}
+                    {activeModal === 'overhead' && 'Коммуналка и амортизация (%):'}
+                    {activeModal === 'packaging' && 'Стоимость комплекта тары (₽):'}
+                    {activeModal === 'sbpPhone' && 'Номер телефона для переводов СБП:'}
+                    {activeModal === 'sbpBankName' && 'Название банка (например, Т-Банк, Сбер):'}
+                    {activeModal === 'sbpRecipientName' && 'Имя получателя:'}
+                    {activeModal === 'bankAccount' && '20-значный номер расчетного счета:'}
+                  </Text>
+                  <TextInput
+                    value={inputValue}
+                    onChangeText={setInputValue}
+                    keyboardType={
+                      activeModal === 'sbpPhone'
+                        ? 'phone-pad'
+                        : activeModal === 'bankAccount'
+                          ? 'numeric'
+                          : activeModal === 'sbpBankName' ||
+                              activeModal === 'sbpRecipientName' ||
+                              activeModal === 'bakeryName' ||
+                              activeModal === 'chefName'
+                            ? 'default'
+                            : 'numeric'
+                    }
+                    className="w-full h-12 rounded-xl bg-white border border-[rgba(88,80,72,0.2)] px-4 font-display text-lg font-bold text-[#34302B]"
+                    autoFocus
+                    selectTextOnFocus
+                  />
 
-            {/* Actions */}
-            <View className="flex-row gap-3 pt-2">
-              <View className="flex-1">
-                <KitchenButton
-                  title="Отмена"
-                  variant="secondary"
-                  size="base"
-                  onPress={closeModal}
-                />
-              </View>
-              <View className="flex-1">
-                <KitchenButton
-                  title={isSaved ? '✓ Сохранено' : isSaving ? 'Запись...' : 'Сохранить'}
-                  accessibilityLabel="Сохранить"
-                  variant={isSaved ? 'success' : 'primary'}
-                  size="base"
-                  onPress={handleSave}
-                  disabled={isSaving || isSaved}
-                />
-              </View>
-            </View>
+                  {/* Quick Presets */}
+                  <View className="flex-row flex-wrap gap-2 mt-3">
+                    {activeModal === 'hourlyRate' &&
+                      [350, 400, 450, 500, 600].map((val) => (
+                        <Pressable
+                          key={val}
+                          onPress={() => setInputValue(String(val))}
+                          hitSlop={6}
+                          className={`px-3 py-1.5 rounded-lg border ${
+                            inputValue === String(val)
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.15)]'
+                          } active:scale-95`}
+                        >
+                          <Text
+                            className={`text-xs font-bold ${
+                              inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {val} ₽
+                          </Text>
+                        </Pressable>
+                      ))}
+
+                    {activeModal === 'taxRate' &&
+                      [4, 6].map((val) => (
+                        <Pressable
+                          key={val}
+                          onPress={() => setInputValue(String(val))}
+                          hitSlop={6}
+                          className={`px-3 py-1.5 rounded-lg border ${
+                            inputValue === String(val)
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.15)]'
+                          } active:scale-95`}
+                        >
+                          <Text
+                            className={`text-xs font-bold ${
+                              inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {val}% {val === 4 ? '(Физлица)' : '(Юрлица)'}
+                          </Text>
+                        </Pressable>
+                      ))}
+
+                    {activeModal === 'overhead' &&
+                      [5, 8, 10].map((val) => (
+                        <Pressable
+                          key={val}
+                          onPress={() => setInputValue(String(val))}
+                          hitSlop={6}
+                          className={`px-3 py-1.5 rounded-lg border ${
+                            inputValue === String(val)
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.15)]'
+                          } active:scale-95`}
+                        >
+                          <Text
+                            className={`text-xs font-bold ${
+                              inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {val}%
+                          </Text>
+                        </Pressable>
+                      ))}
+
+                    {activeModal === 'packaging' &&
+                      [180, 280, 450].map((val) => (
+                        <Pressable
+                          key={val}
+                          onPress={() => setInputValue(String(val))}
+                          hitSlop={6}
+                          className={`px-3 py-1.5 rounded-lg border ${
+                            inputValue === String(val)
+                              ? 'bg-[#C4552D] border-[#C4552D]'
+                              : 'bg-white border-[rgba(88,80,72,0.15)]'
+                          } active:scale-95`}
+                        >
+                          <Text
+                            className={`text-xs font-bold ${
+                              inputValue === String(val) ? 'text-white' : 'text-[#34302B]'
+                            }`}
+                          >
+                            {val} ₽ {val === 280 ? '(Стандарт)' : ''}
+                          </Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                </View>
+
+                {/* Actions */}
+                <View className="flex-row gap-3 pt-2">
+                  <View className="flex-1">
+                    <KitchenButton
+                      title="Отмена"
+                      variant="secondary"
+                      size="base"
+                      onPress={closeModal}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <KitchenButton
+                      title={isSaved ? '✓ Сохранено' : isSaving ? 'Запись...' : 'Сохранить'}
+                      accessibilityLabel="Сохранить"
+                      variant={isSaved ? 'success' : 'primary'}
+                      size="base"
+                      onPress={handleSave}
+                      disabled={isSaving || isSaved}
+                    />
+                  </View>
+                </View>
+              </>
+            )}
           </Pressable>
         </Pressable>
       </Modal>

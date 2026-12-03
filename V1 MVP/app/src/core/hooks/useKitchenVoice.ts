@@ -30,6 +30,7 @@ export interface UseKitchenVoiceReturn {
   isOpen: boolean;
   status: KitchenVoiceStatus;
   liveTranscript: string;
+  volumeLevel: number;
   spokenResponse: string | null;
   errorMessage: string | null;
   suggestions: VoiceSuggestionCandidate[];
@@ -42,15 +43,43 @@ export interface UseKitchenVoiceReturn {
 }
 
 /**
+ * Выбирает наиболее подходящую по смыслу альтернативу среди вариантов распознавания речи.
+ */
+export function selectBestRecognizedTranscript(
+  alternatives: readonly string[],
+  knownClientNames: readonly string[],
+): string {
+  const cleaned = alternatives.map((item) => item.trim()).filter((item) => item.length > 0);
+  if (cleaned.length <= 1) {
+    return cleaned[0] ?? '';
+  }
+
+  let bestTranscript = cleaned[0];
+  let bestScore = -1;
+
+  for (const candidate of cleaned) {
+    const parsed = parseKitchenVoiceCommand(candidate, { knownClientNames });
+    const score = parsed.shouldAutoExecute ? parsed.confidence + 50 : parsed.confidence;
+    if (score > bestScore) {
+      bestScore = score;
+      bestTranscript = candidate;
+    }
+  }
+
+  return bestTranscript;
+}
+
+/**
  * Контекстный хук голосового помощника кондитера (VF-013).
- * Объединяет нативное распознавание речи, алгоритмический NLU-парсер,
- * смысловой фоллбэк с крупными кнопками-вариантами и офлайн озвучку.
+ * Объединяет нативное распознавание речи, выбор лучшей из 3 альтернатив,
+ * защиту от потери промежуточного текста при таймауте и офлайн озвучку.
  */
 export function useKitchenVoice(): UseKitchenVoiceReturn {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<KitchenVoiceStatus>('idle');
   const [liveTranscript, setLiveTranscript] = useState('');
+  const [volumeLevel, setVolumeLevel] = useState(0);
   const [spokenResponse, setSpokenResponse] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<VoiceSuggestionCandidate[]>([]);
@@ -58,7 +87,14 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
 
   const knownClientsRef = useRef<string[]>([]);
   const isActiveSessionRef = useRef(false);
+  const latestTranscriptRef = useRef('');
+  const latestAlternativesRef = useRef<string[]>([]);
+  const statusRef = useRef<KitchenVoiceStatus>('idle');
   const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     void isSpeechRecognitionSupported().then(setIsRecognitionAvailable);
@@ -88,7 +124,9 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       }
 
       setStatus('processing');
+      setErrorMessage(null);
       setLiveTranscript(cleanText);
+      latestTranscriptRef.current = cleanText;
 
       if (knownClientsRef.current.length === 0) {
         knownClientsRef.current = await getClientNamesForVoiceContext();
@@ -123,42 +161,74 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
   useSpeechRecognitionEvent('start', () => {
     if (!isActiveSessionRef.current) return;
     setStatus('listening');
+    statusRef.current = 'listening';
     setErrorMessage(null);
+  });
+
+  useSpeechRecognitionEvent('volumechange', (event) => {
+    if (!isActiveSessionRef.current) return;
+    const normalizedVolume = Math.min(1, Math.max(0, (event.value + 2) / 12));
+    setVolumeLevel(normalizedVolume);
   });
 
   useSpeechRecognitionEvent('result', (event) => {
     if (!isActiveSessionRef.current) return;
-    const transcript = event.results[0]?.transcript ?? '';
-    if (transcript) {
-      setLiveTranscript(transcript);
+    const rawAlternatives = event.results
+      .map((item) => item?.transcript ?? '')
+      .filter((t) => t.trim().length > 0);
+
+    const bestTranscript =
+      rawAlternatives.length > 0
+        ? selectBestRecognizedTranscript(rawAlternatives, knownClientsRef.current)
+        : '';
+
+    if (bestTranscript) {
+      latestAlternativesRef.current = rawAlternatives;
+      latestTranscriptRef.current = bestTranscript;
+      setLiveTranscript(bestTranscript);
     }
-    if (event.isFinal && transcript) {
+
+    if (event.isFinal && bestTranscript) {
       isActiveSessionRef.current = false;
-      void processTranscript(transcript);
+      setVolumeLevel(0);
+      void processTranscript(bestTranscript);
     }
   });
 
   useSpeechRecognitionEvent('error', (event) => {
     if (!isActiveSessionRef.current) return;
     isActiveSessionRef.current = false;
+    setVolumeLevel(0);
+
+    // Если до таймаута тишины слова уже успели распознаться в interim — не теряем их!
+    const rescuedTranscript = latestTranscriptRef.current.trim();
+    if (rescuedTranscript && event.error !== 'not-allowed') {
+      void processTranscript(rescuedTranscript);
+      return;
+    }
+
     setStatus('error');
+    statusRef.current = 'error';
     const isPermissionError = event.error === 'not-allowed';
     setErrorMessage(
       isPermissionError
         ? 'Нет доступа к микрофону. Включите разрешение в настройках или введите команду ниже.'
-        : 'Шумно на кухне или речь не распознана. Повторите или выберите команду:',
+        : 'Не расслышал слова — говорите чуть ближе к микрофону или подправьте текст в поле ниже:',
     );
     setSuggestions(parseKitchenVoiceCommand('').suggestions);
     void KitchenHaptics.warning();
   });
 
   useSpeechRecognitionEvent('end', () => {
-    if (isActiveSessionRef.current && status === 'listening') {
+    setVolumeLevel(0);
+    if (isActiveSessionRef.current && statusRef.current === 'listening') {
       isActiveSessionRef.current = false;
-      if (liveTranscript.trim()) {
-        void processTranscript(liveTranscript);
+      const captured = latestTranscriptRef.current.trim();
+      if (captured) {
+        void processTranscript(captured);
       } else {
         setStatus('suggesting');
+        statusRef.current = 'suggesting';
         setSuggestions(parseKitchenVoiceCommand('').suggestions);
       }
     }
@@ -169,6 +239,9 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     void KitchenHaptics.tap();
     setIsOpen(true);
     setLiveTranscript('');
+    latestTranscriptRef.current = '';
+    latestAlternativesRef.current = [];
+    setVolumeLevel(0);
     setSpokenResponse(null);
     setErrorMessage(null);
     setSuggestions([]);
@@ -201,10 +274,12 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     try {
       isActiveSessionRef.current = true;
       setStatus('listening');
+      statusRef.current = 'listening';
       await startVoiceListening();
     } catch {
       isActiveSessionRef.current = false;
       setStatus('error');
+      statusRef.current = 'error';
       setErrorMessage('Не удалось запустить микрофон. Введите фразу вручную:');
       setSuggestions(parseKitchenVoiceCommand('').suggestions);
     }
@@ -212,10 +287,12 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
 
   const stopAndAnalyze = useCallback(() => {
     void KitchenHaptics.lightTap();
+    setVolumeLevel(0);
     stopVoiceListening();
-    if (liveTranscript.trim()) {
+    const captured = (latestTranscriptRef.current || liveTranscript).trim();
+    if (captured) {
       isActiveSessionRef.current = false;
-      void processTranscript(liveTranscript);
+      void processTranscript(captured);
     }
   }, [liveTranscript, processTranscript]);
 
@@ -223,6 +300,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     async (text: string) => {
       clearAutoCloseTimer();
       isActiveSessionRef.current = false;
+      setVolumeLevel(0);
       stopVoiceListening();
       await processTranscript(text);
     },
@@ -233,6 +311,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     async (candidate: VoiceSuggestionCandidate) => {
       clearAutoCloseTimer();
       isActiveSessionRef.current = false;
+      setVolumeLevel(0);
       void KitchenHaptics.tap();
       const execResult = await executeParsedVoiceAction(candidate, router, { speak: true });
       setSpokenResponse(execResult.spokenMessage);
@@ -249,6 +328,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
   const closeOverlay = useCallback(() => {
     clearAutoCloseTimer();
     isActiveSessionRef.current = false;
+    setVolumeLevel(0);
     abortVoiceListening();
     void stopKitchenReply();
     setIsOpen(false);
@@ -260,6 +340,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     isOpen,
     status,
     liveTranscript,
+    volumeLevel,
     spokenResponse,
     errorMessage,
     suggestions,

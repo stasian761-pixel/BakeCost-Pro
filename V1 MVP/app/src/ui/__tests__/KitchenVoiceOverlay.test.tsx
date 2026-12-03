@@ -72,8 +72,9 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
     });
     expect(onSelectSuggestion).toHaveBeenCalledWith(parsed.suggestions[0]);
 
-    // Ручной ввод команды
+    // Поле ввода автоматически отображает распознанную речь
     const input = root.findByProps({ testID: 'voice-manual-input' });
+    expect(input.props.value).toBe(parsed.rawTranscript);
     const sendBtn = root.findByProps({ testID: 'voice-manual-submit-btn' });
     expect(sendBtn.props.className).toContain('w-12 h-12');
 
@@ -125,6 +126,7 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
 
     const stopBtn = renderer.root.findByProps({ testID: 'voice-stop-record-btn' });
     expect(stopBtn.props.className).toContain('min-h-[56px]');
+    expect(renderer.root.findByProps({ testID: 'voice-volume-meter' })).toBeDefined();
     act(() => {
       stopBtn.props.onPress();
     });

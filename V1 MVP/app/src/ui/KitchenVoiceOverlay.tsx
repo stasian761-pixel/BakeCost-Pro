@@ -24,13 +24,14 @@ import {
   X,
 } from 'lucide-react-native';
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 export interface KitchenVoiceOverlayProps {
   visible: boolean;
   status: KitchenVoiceStatus;
   liveTranscript: string;
+  volumeLevel?: number;
   spokenResponse: string | null;
   errorMessage: string | null;
   suggestions: VoiceSuggestionCandidate[];
@@ -96,6 +97,7 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
   visible,
   status,
   liveTranscript,
+  volumeLevel = 0,
   spokenResponse,
   errorMessage,
   suggestions,
@@ -105,13 +107,35 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
   onSubmitManualText,
   onSelectSuggestion,
 }) => {
-  const [manualText, setManualText] = useState('');
+  const [manualText, setManualText] = useState(liveTranscript);
+  const hasUserEditedRef = useRef(false);
+
+  useEffect(() => {
+    if (!visible) {
+      hasUserEditedRef.current = false;
+      setManualText('');
+      return;
+    }
+    if (status === 'listening' && !liveTranscript) {
+      hasUserEditedRef.current = false;
+      setManualText('');
+      return;
+    }
+    if (liveTranscript && !hasUserEditedRef.current) {
+      setManualText(liveTranscript);
+    }
+  }, [visible, status, liveTranscript]);
+
+  const handleManualTextChange = (value: string) => {
+    hasUserEditedRef.current = true;
+    setManualText(value);
+  };
 
   const handleManualSend = () => {
     const clean = manualText.trim();
     if (!clean) return;
+    hasUserEditedRef.current = false;
     onSubmitManualText(clean);
-    setManualText('');
   };
 
   return (
@@ -145,6 +169,17 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
                   {getStatusHeadline(status)}
                 </Text>
                 <Text className="text-xs text-[#7F776E] font-sans">Кухонный помощник без рук</Text>
+                {status === 'listening' && (
+                  <View
+                    testID="voice-volume-meter"
+                    className="mt-1.5 h-1.5 w-full rounded-full bg-[#E8CBB5]/50 overflow-hidden"
+                  >
+                    <View
+                      style={{ width: `${Math.max(12, Math.round(volumeLevel * 100))}%` }}
+                      className="h-full rounded-full bg-[#C4552D]"
+                    />
+                  </View>
+                )}
               </View>
             </View>
 
@@ -240,7 +275,7 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
             <TextInput
               testID="voice-manual-input"
               value={manualText}
-              onChangeText={setManualText}
+              onChangeText={handleManualTextChange}
               placeholder="Или введите команду текстом..."
               placeholderTextColor="#9A9188"
               onSubmitEditing={handleManualSend}
@@ -326,6 +361,7 @@ export const GlobalKitchenVoiceLauncher: React.FC<{ hideTriggerButton?: boolean 
         visible={voice.isOpen}
         status={voice.status}
         liveTranscript={voice.liveTranscript}
+        volumeLevel={voice.volumeLevel}
         spokenResponse={voice.spokenResponse}
         errorMessage={voice.errorMessage}
         suggestions={voice.suggestions}

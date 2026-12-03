@@ -738,6 +738,7 @@ export default function DashboardScreen() {
         visible={kitchenVoice.isOpen}
         status={kitchenVoice.status}
         liveTranscript={kitchenVoice.liveTranscript}
+        volumeLevel={kitchenVoice.volumeLevel}
         spokenResponse={kitchenVoice.spokenResponse}
         errorMessage={kitchenVoice.errorMessage}
         suggestions={kitchenVoice.suggestions}
