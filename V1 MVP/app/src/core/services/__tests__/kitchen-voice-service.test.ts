@@ -9,6 +9,7 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   executeParsedVoiceAction,
+  isKitchenVoiceSpeaking,
   isSpeechRecognitionSupported,
   requestVoicePermissions,
   resetVoiceSelectionCache,
@@ -75,8 +76,8 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       expect.objectContaining({
         language: 'ru-RU',
         voice: 'ru-ru-x-dfc-network',
-        rate: 0.92,
-        pitch: 1.02,
+        rate: 0.96,
+        pitch: 1.03,
       }),
     );
   });
@@ -276,5 +277,80 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
     );
     expect(genderRes.executed).toBe(true);
     expect(genderRes.spokenMessage).toContain('мужской голос Дмитрия');
+  });
+
+  it('не кеширует пустой список голосов при холодном старте Android TTS и дожидается полного проговаривания после onStart', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(Speech.getAvailableVoicesAsync)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            identifier: 'ru-ru-x-rud-network',
+            name: 'ru-ru-x-rud-network',
+            language: 'ru-RU',
+            quality: Speech.VoiceQuality.Enhanced,
+          },
+        ]);
+
+      await saveVoiceGender('male');
+      await speakKitchenReply('Прогрев движка');
+      await speakKitchenReply('Перехожу в создание десерта');
+
+      expect(Speech.speak).toHaveBeenLastCalledWith(
+        'Перехожу в создание десерта',
+        expect.objectContaining({
+          voice: 'ru-ru-x-rud-network',
+          pitch: 0.96,
+          rate: 0.95,
+        }),
+      );
+
+      let completed = false;
+      vi.mocked(Speech.speak).mockImplementationOnce((_text, options) => {
+        setTimeout(() => options?.onStart?.(), 2200);
+        setTimeout(() => options?.onDone?.(), 5200);
+      });
+
+      const speechPromise = speakKitchenReply('Перехожу в создание десерта', 'male', {
+        awaitSpeechInTests: true,
+      }).then(() => {
+        completed = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(2800);
+      expect(completed).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2500);
+      await speechPromise;
+      expect(completed).toBe(true);
+
+      vi.mocked(Speech.isSpeakingAsync).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      expect(await isKitchenVoiceSpeaking()).toBe(true);
+      expect(await isKitchenVoiceSpeaking()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('произносит осмысленный стартовый отклик даже при запуске через кнопку-подсказку без ttsResponse', async () => {
+    const router = { push: vi.fn() };
+    const result = await executeParsedVoiceAction(
+      {
+        intent: 'CREATE_DESSERT',
+        confidence: 95,
+        label: 'Создать новый десерт',
+        icon: 'calculator',
+        params: { mode: 'new', prefillName: 'Наполеон' },
+      },
+      router,
+    );
+
+    expect(result.executed).toBe(true);
+    expect(result.spokenMessage).toBe('Перехожу в создание десерта');
+    expect(result.navigatedTo).toBe(
+      '/(tabs)/calculator?mode=new&prefillName=%D0%9D%D0%B0%D0%BF%D0%BE%D0%BB%D0%B5%D0%BE%D0%BD',
+    );
+    expect(Speech.speak).toHaveBeenCalledWith('Перехожу в создание десерта', expect.any(Object));
   });
 });

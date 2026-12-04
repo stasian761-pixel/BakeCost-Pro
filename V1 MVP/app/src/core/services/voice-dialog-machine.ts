@@ -1,4 +1,13 @@
 import {
+  type VoiceAddEntityCategory,
+  type VoiceEntitySnapshotLite,
+  buildConfirmCreateOrEditPrompt,
+  buildVoiceAddActionCandidate,
+  classifyVoiceAddIntent,
+  detectExplicitAddCategory,
+  getVoiceAddGrammar,
+} from '@/core/services/voice-add-classifier';
+import {
   type GoalSnapshotContext,
   type GoalWorkflowStep,
   buildGoalWorkflowPlan,
@@ -23,6 +32,8 @@ export type VoiceDialogStage =
   | 'choose_section'
   | 'choose_crud'
   | 'choose_param'
+  | 'clarify_add_category'
+  | 'confirm_create_or_edit'
   | 'confirm_save_or_preview';
 
 export interface VoiceDialogState {
@@ -32,6 +43,9 @@ export interface VoiceDialogState {
   selectedCrud?: 'create' | 'edit';
   pendingCandidate?: VoiceSuggestionCandidate;
   pendingGoalSteps?: GoalWorkflowStep[];
+  pendingAddCategory?: VoiceAddEntityCategory;
+  pendingAddSubject?: string;
+  pendingAddMatchedName?: string;
 }
 
 export interface VoiceDialogStepOutput {
@@ -87,6 +101,79 @@ function detectSaveModeFromSpeech(cleaned: string): VoiceSaveMode | null {
   }
   if (/(?:сохран|перезаполн|перезапи|в\s+основн)/.test(cleaned)) {
     return 'save';
+  }
+  return null;
+}
+
+function buildAddCategoryButtons(subjectQuery: string): VoiceSuggestionCandidate[] {
+  const categories: { cat: VoiceAddEntityCategory; label: string; desc: string }[] = [
+    { cat: 'subrecipe', label: 'Заготовка / полуфабрикат', desc: 'Крем, ганаш, бисквит, начинка' },
+    { cat: 'pantry', label: 'Кладовая (сырьё)', desc: 'Ингредиенты и закупочные цены' },
+    { cat: 'dessert', label: 'Десерт / торт', desc: 'Рецепт и расчёт себестоимости' },
+    { cat: 'order', label: 'Заказ / смета', desc: 'Новый заказ клиента или смета' },
+  ];
+
+  return categories.map(({ cat, label, desc }, idx) => {
+    const action = buildVoiceAddActionCandidate({ category: cat, mode: 'create', subjectQuery });
+    return {
+      ...action,
+      confidence: 82 - idx * 2,
+      label,
+      description: desc,
+      params: {
+        dialogAddCategory: cat,
+        dialogAddSubject: subjectQuery,
+      },
+    };
+  });
+}
+
+function buildCreateOrEditButtons(
+  category: VoiceAddEntityCategory,
+  subjectQuery: string,
+  matchedExistingName?: string,
+): VoiceSuggestionCandidate[] {
+  const editCandidate = buildVoiceAddActionCandidate({
+    category,
+    mode: 'edit',
+    subjectQuery,
+    matchedExistingName,
+  });
+  const createCandidate = buildVoiceAddActionCandidate({
+    category,
+    mode: 'create',
+    subjectQuery,
+    matchedExistingName,
+  });
+
+  return [
+    {
+      ...editCandidate,
+      params: {
+        ...editCandidate.params,
+        dialogAddCategory: category,
+        dialogAddCrud: 'edit',
+        dialogAddSubject: subjectQuery,
+        ...(matchedExistingName ? { dialogAddMatchedName: matchedExistingName } : {}),
+      },
+    },
+    {
+      ...createCandidate,
+      params: {
+        ...createCandidate.params,
+        dialogAddCategory: category,
+        dialogAddCrud: 'create',
+        dialogAddSubject: subjectQuery,
+        ...(matchedExistingName ? { dialogAddMatchedName: matchedExistingName } : {}),
+      },
+    },
+  ];
+}
+
+function detectAddModeChoice(cleaned: string): 'create' | 'edit' | null {
+  if (/(?:нов(?:ый|ое|ую)|созда|добав|с\s+нуля)/.test(cleaned)) return 'create';
+  if (/(?:редакт|измен|существующ|кладов|баз|похож|правок|откро[йм]|эт[уо]|его)/.test(cleaned)) {
+    return 'edit';
   }
   return null;
 }
@@ -270,18 +357,147 @@ export function stepVoiceDialog(params: {
   rawTranscript: string;
   parsedCommand: ParsedVoiceCommand | null;
   gender: VoiceGender;
-  goalSnapshot?: GoalSnapshotContext;
+  goalSnapshot?: GoalSnapshotContext & Partial<VoiceEntitySnapshotLite>;
 }): VoiceDialogStepOutput {
   const {
     state,
     rawTranscript,
     parsedCommand,
     gender,
-    goalSnapshot = { pantryNames: [], subRecipeNames: [] },
+    goalSnapshot = { pantryNames: [], subRecipeNames: [], dessertNames: [], orderClientNames: [] },
   } = params;
+
+  const fullSnapshot: VoiceEntitySnapshotLite = {
+    pantryNames: goalSnapshot.pantryNames,
+    subRecipeNames: goalSnapshot.subRecipeNames,
+    dessertNames: goalSnapshot.dessertNames ?? [],
+    orderClientNames: goalSnapshot.orderClientNames ?? [],
+  };
 
   const cleaned = cleanSpeechNoise(rawTranscript);
   const meaningful = hasMeaningfulSpeech(rawTranscript);
+
+  // 0.1. Если уточняем категорию после фразы «Добавь / Внеси X»
+  if (state.stage === 'clarify_add_category') {
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, если понадоблюсь — нажмите на микрофон',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    const subject = state.pendingAddSubject ?? '';
+    const explicitCat = detectExplicitAddCategory(cleaned);
+    const resolvedCategory =
+      explicitCat ??
+      classifyVoiceAddIntent(`добавь ${rawTranscript}`, fullSnapshot).category ??
+      null;
+
+    if (resolvedCategory) {
+      const dbRecheck = subject
+        ? classifyVoiceAddIntent(
+            `добавь ${getVoiceAddGrammar(resolvedCategory).nounAcc} ${subject}`,
+            fullSnapshot,
+          )
+        : undefined;
+      const matchedName = dbRecheck?.matchedExistingName;
+      return {
+        nextState: {
+          stage: 'confirm_create_or_edit',
+          missCount: 0,
+          pendingAddCategory: resolvedCategory,
+          pendingAddSubject: subject,
+          pendingAddMatchedName: matchedName,
+        },
+        ttsMessage: buildConfirmCreateOrEditPrompt(resolvedCategory, subject, matchedName),
+        shouldAutoListenAfterTts: true,
+        suggestions: buildCreateOrEditButtons(resolvedCategory, subject, matchedName),
+      };
+    }
+
+    const subjectHint = subject ? ` «${subject}»` : '';
+    return {
+      nextState: state,
+      ttsMessage: `К какому разделу отнести${subjectHint}: Заготовка, Кладовая, Десерт или Заказ?`,
+      shouldAutoListenAfterTts: true,
+      suggestions: buildAddCategoryButtons(subject),
+    };
+  }
+
+  // 0.2. Подтверждение: «Будем редактировать или создаём новый / новое / новую ...?»
+  if (state.stage === 'confirm_create_or_edit' && state.pendingAddCategory) {
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, отменяю добавление',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    const chosenMode = detectAddModeChoice(cleaned);
+    const category = state.pendingAddCategory;
+    const subject = state.pendingAddSubject ?? '';
+    const matchedName = state.pendingAddMatchedName;
+
+    if (chosenMode === 'create') {
+      const candidate = buildVoiceAddActionCandidate({
+        category,
+        mode: 'create',
+        subjectQuery: subject,
+        matchedExistingName: matchedName,
+      });
+      const ack = String(candidate.params.voiceTtsReply ?? 'Перехожу к созданию');
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: ack,
+        shouldAutoListenAfterTts: false,
+        suggestions: [candidate],
+        executeCandidate: candidate,
+      };
+    }
+
+    if (chosenMode === 'edit') {
+      const candidate = buildVoiceAddActionCandidate({
+        category,
+        mode: 'edit',
+        subjectQuery: subject,
+        matchedExistingName: matchedName,
+      });
+      const ack = String(candidate.params.voiceTtsReply ?? 'Открываю редактирование');
+
+      if (candidate.requiresSaveConfirmation) {
+        return {
+          nextState: {
+            stage: 'confirm_save_or_preview',
+            missCount: 0,
+            selectedSection: getVoiceAddGrammar(category).sectionId,
+            pendingCandidate: candidate,
+          },
+          ttsMessage: `${ack}. Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?`,
+          shouldAutoListenAfterTts: true,
+          suggestions: buildSaveOrPreviewButtons(candidate),
+        };
+      }
+
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: ack,
+        shouldAutoListenAfterTts: false,
+        suggestions: [candidate],
+        executeCandidate: candidate,
+      };
+    }
+
+    return {
+      nextState: state,
+      ttsMessage: buildConfirmCreateOrEditPrompt(category, subject, matchedName),
+      shouldAutoListenAfterTts: true,
+      suggestions: buildCreateOrEditButtons(category, subject, matchedName),
+    };
+  }
 
   // 0. Если пользователь в диалоге подтверждения сохранения/проверки
   if (state.stage === 'confirm_save_or_preview') {
@@ -513,7 +729,59 @@ export function stepVoiceDialog(params: {
     }
   }
 
-  // 5. Корневой или повторный проход: проверяем распознанную прямую команду
+  // 5. Корневой или повторный проход: быстрые точные команды vs триггер «Добавь / Внеси X»
+  const isGenericCreateIntent =
+    parsedCommand?.primaryIntent === 'CREATE_DESSERT' ||
+    parsedCommand?.primaryIntent === 'CREATE_SUBRECIPE' ||
+    parsedCommand?.primaryIntent === 'CREATE_PANTRY_ITEM' ||
+    parsedCommand?.primaryIntent === 'CREATE_ORDER';
+
+  const isOrderNoteCandidate = parsedCommand?.primaryIntent === 'DICTATE_ORDER_NOTE';
+  const addClassification = classifyVoiceAddIntent(rawTranscript, fullSnapshot);
+  const shouldInterceptAsAddDialog =
+    addClassification.isAddTrigger &&
+    !isOrderNoteCandidate &&
+    (!parsedCommand?.shouldAutoExecute || isGenericCreateIntent);
+
+  if (shouldInterceptAsAddDialog) {
+    if (!addClassification.category) {
+      const subjectHint = addClassification.subjectQuery
+        ? ` «${addClassification.subjectQuery}»`
+        : '';
+      return {
+        nextState: {
+          stage: 'clarify_add_category',
+          missCount: 0,
+          pendingAddSubject: addClassification.subjectQuery,
+        },
+        ttsMessage: `К какому разделу отнести${subjectHint}: Заготовка, Кладовая, Десерт или Заказ?`,
+        shouldAutoListenAfterTts: true,
+        suggestions: buildAddCategoryButtons(addClassification.subjectQuery),
+      };
+    }
+
+    return {
+      nextState: {
+        stage: 'confirm_create_or_edit',
+        missCount: 0,
+        pendingAddCategory: addClassification.category,
+        pendingAddSubject: addClassification.subjectQuery,
+        pendingAddMatchedName: addClassification.matchedExistingName,
+      },
+      ttsMessage: buildConfirmCreateOrEditPrompt(
+        addClassification.category,
+        addClassification.subjectQuery,
+        addClassification.matchedExistingName,
+      ),
+      shouldAutoListenAfterTts: true,
+      suggestions: buildCreateOrEditButtons(
+        addClassification.category,
+        addClassification.subjectQuery,
+        addClassification.matchedExistingName,
+      ),
+    };
+  }
+
   if (parsedCommand?.shouldAutoExecute) {
     if (parsedCommand.requiresSaveConfirmation) {
       const candidate: VoiceSuggestionCandidate = {

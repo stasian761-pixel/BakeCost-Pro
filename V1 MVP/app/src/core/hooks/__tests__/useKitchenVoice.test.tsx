@@ -229,4 +229,45 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     );
     expect(picked).toBe('пересчитай форму на 22');
   });
+
+  it('проводит диалог «Добавь позитивчик» -> выбор раздела Десерты -> Создание с живым стартовым откликом', async () => {
+    const { getHook, unmount } = renderKitchenVoiceHook();
+
+    await act(async () => {
+      await getHook().openAndListen();
+    });
+
+    await act(async () => {
+      await getHook().submitManualTranscript('Добавь позитивчик');
+    });
+
+    expect(getHook().dialogStage).toBe('clarify_add_category');
+    expect(getHook().suggestions.length).toBe(4);
+
+    // Тапаем по кнопке раздела «Десерт / торт»
+    const dessertCatBtn = getHook().suggestions.find(
+      (s) => s.params.dialogAddCategory === 'dessert',
+    );
+    expect(dessertCatBtn).toBeDefined();
+
+    await act(async () => {
+      if (dessertCatBtn) {
+        await getHook().selectSuggestion(dessertCatBtn);
+      }
+    });
+
+    expect(getHook().dialogStage).toBe('confirm_create_or_edit');
+
+    // Отвечаем голосом «создаём новый» -> переход с откликом
+    await act(async () => {
+      await getHook().submitManualTranscript('создаём новый');
+    });
+
+    expect(getHook().status).toBe('executed');
+    expect(getHook().spokenResponse).toBe('Перехожу в создание десерта');
+    expect(mockPush).toHaveBeenCalledWith(
+      '/(tabs)/calculator?mode=new&prefillName=%D0%BF%D0%BE%D0%B7%D0%B8%D1%82%D0%B8%D0%B2%D1%87%D0%B8%D0%BA',
+    );
+    unmount();
+  });
 });

@@ -2,6 +2,7 @@ import { KitchenHaptics } from '@/core/services/kitchen-haptics';
 import {
   abortVoiceListening,
   executeParsedVoiceAction,
+  isKitchenVoiceSpeaking,
   isSpeechRecognitionSupported,
   requestVoicePermissions,
   speakKitchenReply,
@@ -9,6 +10,7 @@ import {
   stopKitchenReply,
   stopVoiceListening,
 } from '@/core/services/kitchen-voice-service';
+import type { VoiceAddEntityCategory } from '@/core/services/voice-add-classifier';
 import {
   type VoiceSuggestionCandidate,
   parseKitchenVoiceCommand,
@@ -183,6 +185,23 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     }
   }, []);
 
+  const waitForTtsAndResumeMic = useCallback(
+    async (attempt = 0) => {
+      if (!isOverlayOpenRef.current || isActiveSessionRef.current) return;
+      const stillSpeaking = await isKitchenVoiceSpeaking();
+      if (stillSpeaking && attempt < 16) {
+        autoListenTimerRef.current = setTimeout(() => {
+          void waitForTtsAndResumeMic(attempt + 1);
+        }, 250);
+        return;
+      }
+      if (isOverlayOpenRef.current && !isActiveSessionRef.current) {
+        void beginMicCapture();
+      }
+    },
+    [beginMicCapture],
+  );
+
   const scheduleAutoResumeMic = useCallback(async () => {
     const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
     if (isTestEnv || !isOverlayOpenRef.current) return;
@@ -192,11 +211,9 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
 
     clearTimers();
     autoListenTimerRef.current = setTimeout(() => {
-      if (isOverlayOpenRef.current && !isActiveSessionRef.current) {
-        void beginMicCapture();
-      }
+      void waitForTtsAndResumeMic(0);
     }, ANTI_ECHO_TAIL_MS);
-  }, [beginMicCapture, clearTimers]);
+  }, [clearTimers, waitForTtsAndResumeMic]);
 
   const applyDialogOutcome = useCallback(
     async (outcome: ReturnType<typeof stepVoiceDialog>) => {
@@ -248,13 +265,20 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       }
 
       let clientNames = getCachedVoiceClientNames();
-      let goalSnapshot = { pantryNames: [] as string[], subRecipeNames: [] as string[] };
+      let goalSnapshot = {
+        pantryNames: [] as string[],
+        subRecipeNames: [] as string[],
+        dessertNames: [] as string[],
+        orderClientNames: [] as string[],
+      };
       try {
         const snapshot = await getVoiceSearchSnapshot();
         clientNames = snapshot.clientNames;
         goalSnapshot = {
           pantryNames: snapshot.pantry.map((i) => i.name),
           subRecipeNames: snapshot.subRecipes.map((s) => s.name),
+          dessertNames: snapshot.desserts.map((d) => d.name),
+          orderClientNames: snapshot.clientNames,
         };
       } catch {
         // Fallback на уже известные имена при сбое кэша
@@ -415,6 +439,49 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
           rawTranscript: sectionName,
           parsedCommand: null,
           gender: getCachedVoiceGender(),
+        });
+        await applyDialogOutcome(out);
+        return;
+      }
+
+      // Кнопки диалогового уточнения категории и выбора «Создать vs Редактировать»
+      if (typeof p.dialogAddCategory === 'string' && !p.dialogAddCrud) {
+        const catLabelMap: Record<VoiceAddEntityCategory, string> = {
+          subrecipe: 'заготовка',
+          pantry: 'кладовая',
+          dessert: 'десерт',
+          order: 'заказ',
+          quote: 'смета',
+        };
+        const cat = p.dialogAddCategory as VoiceAddEntityCategory;
+        const subject = typeof p.dialogAddSubject === 'string' ? p.dialogAddSubject : '';
+        let snapshotArg = {
+          pantryNames: [] as string[],
+          subRecipeNames: [] as string[],
+          dessertNames: [] as string[],
+          orderClientNames: [] as string[],
+        };
+        try {
+          const snap = await getVoiceSearchSnapshot();
+          snapshotArg = {
+            pantryNames: snap.pantry.map((i) => i.name),
+            subRecipeNames: snap.subRecipes.map((s) => s.name),
+            dessertNames: snap.desserts.map((d) => d.name),
+            orderClientNames: snap.clientNames,
+          };
+        } catch {
+          // Безопасный фоллбэк без блокировки UI
+        }
+        const out = stepVoiceDialog({
+          state: {
+            stage: 'clarify_add_category',
+            missCount: 0,
+            pendingAddSubject: subject,
+          },
+          rawTranscript: catLabelMap[cat] ?? 'десерт',
+          parsedCommand: null,
+          gender: getCachedVoiceGender(),
+          goalSnapshot: snapshotArg,
         });
         await applyDialogOutcome(out);
         return;

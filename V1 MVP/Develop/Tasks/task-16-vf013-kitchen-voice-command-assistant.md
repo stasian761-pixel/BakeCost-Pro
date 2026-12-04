@@ -1,6 +1,6 @@
 # Task 16: Implementation of Kitchen Voice Command Assistant & Semantic Fallback Engine (VF-013)
 
-> **Статус:** ✅ Выполнено и оптимизировано под слабые устройства (Этапы 7–8, APK v13)  
+> **Статус:** ✅ Выполнено и оптимизировано под слабые устройства (Этапы 7–9, APK v14)  
 > **Дата:** Декабрь 2026  
 > **Раздел:** Develop / Tasks  
 > **Связанная фича:** [VF-013: Kitchen Voice Command Assistant](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Features/VF-013-kitchen-voice-command-assistant.md)  
@@ -97,15 +97,17 @@ export interface ParsedVoiceCommand {
 * **Нативный STT (`@jamsch/expo-speech-recognition`):**
   * Поддержка непрерывного слушания (`lang: 'ru-RU'`, `interimResults: true`) на Android `SpeechRecognizer`, iOS `SFSpeechRecognizer` и браузерах (Web Speech API).
   * Запрос разрешений `requestPermissionsAsync()` с дружелюбным диалогом на русском.
-* **Офлайн TTS (`expo-speech`):**
-  * `Speech.speak(responseText, { language: 'ru-RU', rate: 1.05 })`.
-  * Перед началом нового прослушивания автоматически останавливает текущую речь (`Speech.stop()`), чтобы микрофон не слышал сам себя.
+* **Офлайн TTS (`expo-speech` & `russian-tts-formatter.ts`):**
+  * Приоритетный выбор нейронных / `Enhanced` профилей ОС («Алёна» / «Дмитрий») поверх устаревших `-local` пакетов, отмена кеширования пустого списка до прогрева движка и словарь ударений `YO_STRESS_REPLACEMENTS` (*«внесём»*, *«найдём»*, *«упёк»* и др.).
+  * Страховочный таймер речи запускается от фактического события `onStart` + проверка `Speech.isSpeakingAsync()` перед авто-возобновлением микрофона — устраняет обрыв озвучки после 2 слов на слабых Android-устройствах.
+  * Гарантированный голосовой отклик на каждом распознанном стартовом действии (`resolveDefaultActionAck`, например *«Перехожу в создание десерта»*).
 
 ### 2.4. UI Оверлей и диспетчер действий (`src/ui/KitchenVoiceOverlay.tsx` & `src/core/hooks/useKitchenVoice.ts`)
 
 * **Чисто голосовой UI (`src/ui/KitchenVoiceOverlay.tsx` & `src/core/store/kitchen-voice-store.ts`):**
   * Полностью убран текстовый чат (`TextInput`) — оставлено только табло чтения «Что я услышал», вопрос/ответ помощника, квантованный индикатор громкости (`VoiceLevelMeter`, `250 мс`, `0` перерисовок Главного экрана) и крупные кнопки ($\ge 56$ dp).
   * Единая DRY-матрица сценариев (`voice-scenarios-catalog.ts`) + косинусный векторный движок и чанкер в ОЗУ (`voice-vector-engine.ts` + `voice-cache-bus.ts`, без пересборки FTS5 на каждый запрос) + конечный автомат диалога (`voice-dialog-machine.ts`) с выбором пола голоса («Алёна» / «Дмитрий»), авто-перезапуском микрофона с паузой `230 мс` после TTS и защитой рецепта (*«Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?»*).
+  * Компактный классификатор `voice-add-classifier.ts` + стадии `clarify_add_category` и `confirm_create_or_edit` поверх автомата `voice-dialog-machine.ts`: при фразах *«Добавь / Давай внесём …»* сверяет позицию по RAM-кэшу БД, определяет категорию по ключам/вектору (или переспрашивает пользователя) и уточняет *«Будем редактировать или создаём новый/новое/новую …?»*.
   * Виртуализация списков `<FlatList>` в `desserts.tsx` и `orders.tsx` для плавной работы на смартфонах с 2–3 ГБ ОЗУ.
   * Все цвета strictly соответствуют Serene UI (без `#000000`).
 

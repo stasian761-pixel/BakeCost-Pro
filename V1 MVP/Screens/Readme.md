@@ -18,10 +18,10 @@ app/
 ├── (tabs)/
 │   ├── _layout.tsx                         # Bottom tab bar (5 primary tabs)
 │   ├── index.tsx                           # [Screen 1] Daily operations dashboard
-│   ├── desserts.tsx                        # [Screen 2] Desserts & sub-recipes catalog (FlatList, ?openCreateSubRecipe)
-│   ├── calculator.tsx                      # [Screen 3] Dessert constructor («Единый кухонный чек», ?mode=new, ?voiceSaveMode)
+│   ├── desserts.tsx                        # [Screen 2] Desserts & sub-recipes catalog (FlatList, ?openCreateSubRecipe, ?prefillName)
+│   ├── calculator.tsx                      # [Screen 3] Dessert constructor («Единый кухонный чек», ?mode=new, ?prefillName, ?voiceSaveMode)
 │   ├── pantry.tsx                          # [Screen 3b] Raw material pantry (?openCreate=true, ?prefillName)
-│   ├── orders.tsx                          # [Screen 4] Orders journal & calendar (FlatList, ?openCreate=true, ?orderId=...)
+│   ├── orders.tsx                          # [Screen 4] Orders journal & calendar (FlatList, ?openCreate=true, ?prefillName, ?orderId=...)
 │   └── settings.tsx                        # [Screen 5] Bakery settings & chef profile
 ├── pan-scaler.tsx                          # [Screen 7] Pan Scaler express conversion modal (real catalog dessert scaling)
 └── (modals)/

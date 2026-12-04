@@ -6,6 +6,7 @@ import { computeDashboardStats } from '@/core/services/dashboard-stats';
 import { KitchenHaptics } from '@/core/services/kitchen-haptics';
 import {
   prepareNaturalRussianSpeech,
+  resolveNaturalVoiceTuning,
   selectBestRussianVoiceWithMeta,
 } from '@/core/services/russian-tts-formatter';
 import type {
@@ -42,6 +43,17 @@ export interface VoiceExecutionResult {
 }
 
 /**
+ * Проверяет, воспроизводится ли в данный момент голосовой ответ TTS.
+ */
+export async function isKitchenVoiceSpeaking(): Promise<boolean> {
+  try {
+    return await Speech.isSpeakingAsync();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Останавливает текущую голосовую озвучку TTS.
  */
 export async function stopKitchenReply(): Promise<void> {
@@ -75,25 +87,38 @@ async function getPreferredRussianVoiceChoice(gender: VoiceGender): Promise<Cach
 
   try {
     const voices = await Speech.getAvailableVoicesAsync();
+    if (!voices || voices.length === 0) {
+      // Android TextToSpeech инициализируется лениво до первого speak(): не кешируем пустой список
+      return { voiceId: undefined, hasDedicatedGenderVoice: false };
+    }
     const resolved = selectBestRussianVoiceWithMeta(voices, gender);
     const choice: CachedVoiceChoice = {
       voiceId: resolved.voice?.identifier,
       hasDedicatedGenderVoice: resolved.hasDedicatedGenderVoice,
     };
-    cachedVoicesByGender[gender] = choice;
+    if (choice.voiceId) {
+      cachedVoicesByGender[gender] = choice;
+    }
     return choice;
   } catch {
-    const fallback: CachedVoiceChoice = { voiceId: undefined, hasDedicatedGenderVoice: false };
-    cachedVoicesByGender[gender] = fallback;
-    return fallback;
+    return { voiceId: undefined, hasDedicatedGenderVoice: false };
   }
+}
+
+export interface SpeakKitchenReplyOptions {
+  /** В тестовой среде дожидаться onStart/onDone вместо мгновенного возврата */
+  awaitSpeechInTests?: boolean;
 }
 
 /**
  * Озвучивает текстовый ответ кондитеру через лучший доступный женский или мужской голос ОС
  * с естественной интонацией и ударениями (0 ₽ / Offline-First).
  */
-export async function speakKitchenReply(text: string, overrideGender?: VoiceGender): Promise<void> {
+export async function speakKitchenReply(
+  text: string,
+  overrideGender?: VoiceGender,
+  runtimeOptions?: SpeakKitchenReplyOptions,
+): Promise<void> {
   const prepared = prepareNaturalRussianSpeech(text);
   if (!prepared) return;
 
@@ -101,11 +126,10 @@ export async function speakKitchenReply(text: string, overrideGender?: VoiceGend
     await stopKitchenReply();
     const gender = overrideGender ?? (await loadVoiceGender());
     const { voiceId, hasDedicatedGenderVoice } = await getPreferredRussianVoiceChoice(gender);
-    const pitch = gender === 'male' ? (hasDedicatedGenderVoice ? 0.96 : 0.8) : 1.02;
-    const rate = gender === 'male' ? 0.91 : 0.92;
+    const { pitch, rate } = resolveNaturalVoiceTuning(gender, hasDedicatedGenderVoice);
 
     const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
-    if (isTestEnv) {
+    if (isTestEnv && !runtimeOptions?.awaitSpeechInTests) {
       Speech.speak(prepared, {
         language: 'ru-RU',
         pitch,
@@ -117,19 +141,43 @@ export async function speakKitchenReply(text: string, overrideGender?: VoiceGend
 
     await new Promise<void>((resolve) => {
       let settled = false;
+      let coldStartTimer: ReturnType<typeof setTimeout> | null = null;
+      let speakingGuardTimer: ReturnType<typeof setTimeout> | null = null;
+
       const done = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(guardTimer);
+        if (coldStartTimer) {
+          clearTimeout(coldStartTimer);
+          coldStartTimer = null;
+        }
+        if (speakingGuardTimer) {
+          clearTimeout(speakingGuardTimer);
+          speakingGuardTimer = null;
+        }
         resolve();
       };
-      const guardTimer = setTimeout(done, Math.min(10_000, Math.max(2500, prepared.length * 95)));
+
+      // На слабых Android-смартфонах холодный старт TTS занимает 1–2.5с:
+      // отсчёт длины речи запускаем только после фактического события onStart.
+      coldStartTimer = setTimeout(done, 10_000);
 
       Speech.speak(prepared, {
         language: 'ru-RU',
         pitch,
         rate,
         ...(voiceId ? { voice: voiceId } : {}),
+        onStart: () => {
+          if (settled) return;
+          if (coldStartTimer) {
+            clearTimeout(coldStartTimer);
+            coldStartTimer = null;
+          }
+          if (!speakingGuardTimer) {
+            const maxSpeechMs = Math.min(24_000, Math.max(4500, prepared.length * 145));
+            speakingGuardTimer = setTimeout(done, maxSpeechMs);
+          }
+        },
         onDone: done,
         onStopped: done,
         onError: done,
@@ -270,6 +318,47 @@ export function abortVoiceListening(): void {
   } catch {}
 }
 
+function resolveDefaultActionAck(intent: VoiceIntentType): string {
+  switch (intent) {
+    case 'NAVIGATE_HOME':
+      return 'Перехожу на главную';
+    case 'NAVIGATE_PANTRY':
+      return 'Перехожу в кладовую';
+    case 'NAVIGATE_CALCULATOR':
+      return 'Перехожу в калькулятор десерта';
+    case 'NAVIGATE_PAN_RESCALE':
+      return 'Открываю пересчёт формы';
+    case 'NAVIGATE_ORDERS':
+      return 'Перехожу в заказы';
+    case 'NAVIGATE_CALENDAR':
+      return 'Открываю календарь дедлайнов';
+    case 'NAVIGATE_SETTINGS':
+      return 'Открываю настройки';
+    case 'CREATE_DESSERT':
+      return 'Перехожу в создание десерта';
+    case 'CREATE_SUBRECIPE':
+      return 'Перехожу в создание новой заготовки';
+    case 'EDIT_LAYERS':
+      return 'Открываю редактирование слоёв и заготовок';
+    case 'EDIT_FLAVOR':
+      return 'Открываю редактирование вкуса и начинки';
+    case 'CREATE_ORDER':
+      return 'Перехожу в создание нового заказа';
+    case 'CREATE_PANTRY_ITEM':
+      return 'Перехожу к добавлению нового сырья в кладовую';
+    case 'OPEN_ORDER_QUOTE':
+      return 'Перехожу к смете заказа';
+    case 'OPEN_ORDER_HANDOVER':
+      return 'Открываю выдачу заказа';
+    case 'SET_LOSS_PRESET':
+    case 'SET_PACKAGING':
+    case 'SET_MARGIN':
+      return 'Применяю параметры расчёта';
+    default:
+      return 'Команда выполнена';
+  }
+}
+
 /**
  * Выполняет выбранное голосовое действие (навигация, пересчет формы, поиск цены,
  * звонок клиенту, сохранение заметки в SQLite) и озвучивает итог.
@@ -284,8 +373,12 @@ export async function executeParsedVoiceAction(
     'primaryIntent' in command ? command.primaryIntent : command.intent;
   const params = command.params ?? {};
 
+  const customAck = typeof params.voiceTtsReply === 'string' ? params.voiceTtsReply : '';
   let spokenMessage =
-    'ttsResponse' in command && command.ttsResponse ? command.ttsResponse : 'Команда выполнена';
+    customAck ||
+    ('ttsResponse' in command && command.ttsResponse
+      ? command.ttsResponse
+      : resolveDefaultActionAck(intent));
   let executed = true;
   let navigatedTo: string | undefined;
 
@@ -330,15 +423,20 @@ export async function executeParsedVoiceAction(
       router.push('/(tabs)/settings');
       break;
 
-    case 'CREATE_DESSERT':
-      navigatedTo = '/(tabs)/calculator?mode=new';
-      router.push('/(tabs)/calculator?mode=new');
+    case 'CREATE_DESSERT': {
+      const prefill = typeof params.prefillName === 'string' ? params.prefillName : '';
+      navigatedTo = prefill
+        ? `/(tabs)/calculator?mode=new&prefillName=${encodeURIComponent(prefill)}`
+        : '/(tabs)/calculator?mode=new';
+      router.push(navigatedTo as Href);
       break;
+    }
 
     case 'CREATE_SUBRECIPE': {
       const cat = typeof params.subRecipeCategory === 'string' ? params.subRecipeCategory : 'cream';
       const bake = typeof params.voiceBakeLoss === 'number' ? String(params.voiceBakeLoss) : '';
       const trim = typeof params.voiceTrimLoss === 'number' ? String(params.voiceTrimLoss) : '';
+      const prefill = typeof params.prefillName === 'string' ? params.prefillName : '';
       const qs = new URLSearchParams({
         segment: 'prep',
         openCreateSubRecipe: 'true',
@@ -346,6 +444,7 @@ export async function executeParsedVoiceAction(
       });
       if (bake) qs.set('voiceBakeLoss', bake);
       if (trim) qs.set('voiceTrimLoss', trim);
+      if (prefill) qs.set('prefillName', prefill);
       navigatedTo = `/(tabs)/desserts?${qs.toString()}`;
       router.push(navigatedTo as Href);
       break;
@@ -360,10 +459,14 @@ export async function executeParsedVoiceAction(
       break;
     }
 
-    case 'CREATE_ORDER':
-      navigatedTo = '/(tabs)/orders?openCreate=true';
-      router.push('/(tabs)/orders?openCreate=true');
+    case 'CREATE_ORDER': {
+      const prefill = typeof params.prefillName === 'string' ? params.prefillName : '';
+      navigatedTo = prefill
+        ? `/(tabs)/orders?openCreate=true&prefillName=${encodeURIComponent(prefill)}`
+        : '/(tabs)/orders?openCreate=true';
+      router.push(navigatedTo as Href);
       break;
+    }
 
     case 'CREATE_PANTRY_ITEM': {
       const prefill = typeof params.prefillName === 'string' ? params.prefillName : '';

@@ -76,6 +76,12 @@ function getStatusHeadline(
   status: KitchenVoiceStatus,
   dialogStage: VoiceDialogStage = 'root',
 ): string {
+  if (dialogStage === 'clarify_add_category' && status === 'suggesting') {
+    return 'К какому разделу отнести?';
+  }
+  if (dialogStage === 'confirm_create_or_edit' && status === 'suggesting') {
+    return 'Редактировать или создать новое?';
+  }
   if (dialogStage === 'confirm_save_or_preview' && status === 'suggesting') {
     return 'Сохранить в рецепт или проверить?';
   }

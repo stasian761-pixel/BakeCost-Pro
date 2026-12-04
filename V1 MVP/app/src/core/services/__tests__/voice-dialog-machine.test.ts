@@ -136,4 +136,85 @@ describe('VoiceDialogMachine (Конечный автомат живого ди�
     expect(saveConfirm.resolvedSaveMode).toBe('save');
     expect(saveConfirm.executeCandidate?.params.voiceSaveMode).toBe('save');
   });
+
+  it('Надстройка Добавь/Внеси: «Давай внесём ганаш» (с проверкой БД) -> редактировать/создать -> защита рецепта', () => {
+    // 1. Похожая заготовка найдена в базе
+    const foundStep = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: 'Давай внесем ганаш',
+      parsedCommand: parseKitchenVoiceCommand('Давай внесем ганаш'),
+      gender: 'female',
+      goalSnapshot: {
+        pantryNames: ['Сливки 33%'],
+        subRecipeNames: ['Ганаш тёмный'],
+      },
+    });
+    expect(foundStep.nextState.stage).toBe('confirm_create_or_edit');
+    expect(foundStep.ttsMessage).toContain('В базе есть заготовка «Ганаш тёмный»');
+    expect(foundStep.ttsMessage).toContain(
+      'Будем редактировать из кладовой или создаём новую заготовку?',
+    );
+
+    // Выбираем «редактировать» -> попадаем под защиту основного рецепта (confirm_save_or_preview)
+    const editChoice = stepVoiceDialog({
+      state: foundStep.nextState,
+      rawTranscript: 'будем редактировать из кладовой',
+      parsedCommand: null,
+      gender: 'female',
+    });
+    expect(editChoice.nextState.stage).toBe('confirm_save_or_preview');
+    expect(editChoice.ttsMessage).toContain('Открываю редактирование заготовки «Ганаш тёмный»');
+    expect(editChoice.ttsMessage).toContain(
+      'Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?',
+    );
+
+    // 2. Позиции нет в базе -> выбираем «создаём новую» -> мгновенный отклик и запуск создания
+    const missingStep = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: 'Нужно добавить ганаш белый',
+      parsedCommand: parseKitchenVoiceCommand('Нужно добавить ганаш белый'),
+      gender: 'male',
+      goalSnapshot: { pantryNames: [], subRecipeNames: [] },
+    });
+    expect(missingStep.nextState.stage).toBe('confirm_create_or_edit');
+    expect(missingStep.ttsMessage).toContain('В базе пока нет заготовки');
+
+    const createChoice = stepVoiceDialog({
+      state: missingStep.nextState,
+      rawTranscript: 'создаём новую',
+      parsedCommand: null,
+      gender: 'male',
+    });
+    expect(createChoice.executeCandidate?.intent).toBe('CREATE_SUBRECIPE');
+    expect(createChoice.ttsMessage).toBe('Перехожу в создание новой заготовки');
+  });
+
+  it('Надстройка Добавь/Внеси: уточняет категорию при неопределённости и не ломает быстрые команды («Добавь стандартную коробку»)', () => {
+    const unknownCat = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: 'Добавь позитивчик',
+      parsedCommand: parseKitchenVoiceCommand('Добавь позитивчик'),
+      gender: 'female',
+    });
+    expect(unknownCat.nextState.stage).toBe('clarify_add_category');
+    expect(unknownCat.ttsMessage).toContain('К какому разделу отнести «позитивчик»');
+
+    const clarified = stepVoiceDialog({
+      state: unknownCat.nextState,
+      rawTranscript: 'в десерты',
+      parsedCommand: null,
+      gender: 'female',
+    });
+    expect(clarified.nextState.stage).toBe('confirm_create_or_edit');
+    expect(clarified.ttsMessage).toContain('Создаём новый десерт');
+
+    const fastBox = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: 'Добавь стандартную коробку',
+      parsedCommand: parseKitchenVoiceCommand('Добавь стандартную коробку'),
+      gender: 'female',
+    });
+    expect(fastBox.nextState.stage).toBe('root');
+    expect(fastBox.executeCandidate?.intent).toBe('SET_PACKAGING');
+  });
 });

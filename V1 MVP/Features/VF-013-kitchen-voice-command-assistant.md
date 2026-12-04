@@ -33,6 +33,12 @@ flowchart TD
     CLEAN --> PARSE{"3. Единая матрица фич VF-01..VF-13<br/>+ Косинусный векторный индекс в ОЗУ (< 2 мс)"}
 
     PARSE -->|"Чёткий интент (≥ 80%)"| SAVE_CHECK{"Затрагивает рецепт / вес / слои?"}
+    PARSE -->|"«Добавь / Внеси X»"| ADD_CLS["🧠 voice-add-classifier + RAM-кэш БД<br/>(Поиск категории + новый / новое / новую)"]
+    ADD_CLS -->|"Категория неясна"| ASK_CAT["❓ Заготовка, Кладовая, Десерт или Заказ?"]
+    ASK_CAT --> CRUD_ASK
+    ADD_CLS -->|"Категория определена"| CRUD_ASK["⚖️ Будем редактировать или создаём новый/новое/новую?"]
+    CRUD_ASK -->|"Создать"| EXEC
+    CRUD_ASK -->|"Редактировать"| SAVE_CHECK
     PARSE -->|"1-й сбой"| RETRY["🔁 «Я не понял(а) фразу, можете повторить?»<br/>+ Авто-включение микрофона"]
     RETRY -->|"2-й сбой"| FALLBACK{"Тишина или сложная цель?"}
     FALLBACK -->|"Тишина/шум"| VAR["📂 «Предложить вам варианты?»<br/>➔ Заказы / Десерты / Кладовая<br/>➔ Создание / Редактирование ➔ Параметр"]
@@ -74,10 +80,10 @@ Technical jargon (such as «Скейлер» or «Геометрия») is compl
 
 1. **AC-1 (100% Offline & Zero API Cost):** Voice parsing, semantic suggestion scoring, SQLite FTS5 search, and TTS responses (`expo-speech`) operate with zero external paid APIs and zero network dependencies during processing.
 2. **AC-2 (Natural Russian Number & Kitchen Parsing):** Spoken Russian numerals («двадцать два», «полтора килограмма», «две тысячи сто») accurately normalize into numeric parameters (`22`, `1.5`, `2100`).
-3. **AC-3 (Conversational Dialog Machine & Goal Chunking):** Pure voice overlay (no text-chat input box) provides a gender-inflected multi-turn state machine (`retry_after_miss` -> `offer_variants` / `ask_goal` -> section `Заказы/Десерты/Кладовая` -> `Создание/Редактирование` -> parameter) with automatic hands-free mic restart (`230 ms` anti-echo guard after TTS), semantic clause chunking (`splitIntoSemanticChunks`), and RAM vector lookup (`< 5 ms`).
+3. **AC-3 (Conversational Dialog Machine, Add/Insert Classifier & Goal Chunking):** Pure voice overlay (no text-chat input box) provides a gender-inflected multi-turn state machine (`retry_after_miss` -> `offer_variants` / `ask_goal` -> section `Заказы/Десерты/Кладовая` -> `Создание/Редактирование` -> parameter) plus an add/insert classifier (`voice-add-classifier.ts`: `clarify_add_category` -> `confirm_create_or_edit` with DB RAM check and grammatical gender `новый / новое / новую`), guaranteed startup spoken acknowledgment on recognized triggers, automatic hands-free mic restart (`isSpeakingAsync()` check + `230 ms` anti-echo guard), semantic clause chunking (`splitIntoSemanticChunks`), and RAM vector lookup (`< 5 ms`).
 4. **AC-4 (Recipe Protection Confirmation & No Jargon):** Any recipe/weight/layers/losses edit asks *«Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?»* (`voiceSaveMode='preview' | 'save'`), and all UI hints exclusively use baker terminology without «Скейлер» or «Геометрия».
 5. **AC-5 (Low-RAM Performance & Kitchen Ergonomics):** Voice state is isolated in `useKitchenVoiceStore` (`0` Dashboard re-renders), volume level updates are quantized (`250 ms`), catalogs cache in RAM via `voice-cache-bus.ts` (instead of per-query FTS5 rebuilds), `desserts.tsx`/`orders.tsx` use virtualized `<FlatList>`, buttons are $\ge 48 / 56$ dp, with zero `#000000` colors.
-6. **AC-6 (Male & Female Voice Selection):** Users can switch between Female («Алёна») and Male («Дмитрий») offline Russian voices in Settings (saved in SQLite) or by voice command.
+6. **AC-6 (Natural Neural Male & Female Voices without Cutoff):** Users can switch between Female («Алёна») and Male («Дмитрий») offline Russian voices in Settings (saved in SQLite) or by voice command. `selectBestRussianVoiceWithMeta` prioritizes `Enhanced`/neural system voices over legacy `-local` packs, avoids caching empty cold-start voice lists, calibrates stress/intonation (`YO_STRESS_REPLACEMENTS`), and anchors playback timers to `onStart` + `Speech.isSpeakingAsync()` so responses speak completely without cutting off after two words.
 
 ---
 
