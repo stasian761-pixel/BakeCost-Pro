@@ -71,6 +71,16 @@ export const SUB_RECIPE_CATEGORY_LABELS: Record<SubRecipeCategory, string> = {
   other: 'Другое',
 };
 
+export const SUB_RECIPE_CATEGORY_FULL_LABELS: Record<SubRecipeCategory, string> = {
+  sponge: 'Бисквит / Корж',
+  cream: 'Крем / Начинка',
+  confit: 'Конфи / Ягоды',
+  caramel: 'Карамель / Пралине',
+  crunch: 'Хрустящий слой',
+  syrup: 'Пропитка / Сироп',
+  other: 'Полуфабрикат',
+};
+
 /**
  * Возвращает дефолтную конфигурацию кулинарных потерь для категории полуфабриката (VF-004).
  * Для бисквита ('sponge') это +10% упёк и +12% срезка; для кремов и начинок — 0% / 0%.

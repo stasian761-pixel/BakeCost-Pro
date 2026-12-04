@@ -1,5 +1,10 @@
 import { type AppDatabase, db } from '@/core/database/client';
-import { type DessertRecord, getCatalogDesserts } from '@/core/repositories/desserts-repository';
+import {
+  type CatalogSubRecipeItem,
+  type DessertRecord,
+  getCatalogDesserts,
+  getCatalogSubRecipes,
+} from '@/core/repositories/desserts-repository';
 import {
   type PantryIngredientItem,
   getPantryIngredients,
@@ -11,7 +16,13 @@ import {
   updateOrder,
 } from '@/core/repositories/orders-repository';
 import { getChronologicalOrders } from '@/core/services/orders-calendar-service';
-import { levenshteinDistance, stemRussianWord } from '@/core/services/voice-command-parser';
+import { bumpVoiceCacheEpoch, getVoiceCacheEpoch } from '@/core/services/voice-cache-bus';
+import {
+  InMemoryVectorIndex,
+  cleanSpeechNoise,
+  levenshteinDistance,
+  stemRussianWord,
+} from '@/core/services/voice-vector-engine';
 import { sql } from 'drizzle-orm';
 import { Platform } from 'react-native';
 
@@ -28,11 +39,25 @@ export interface VoiceDessertMatch {
 }
 
 export interface VoiceFtsHit {
-  entityType: 'ingredient' | 'dessert' | 'order';
+  entityType: 'ingredient' | 'dessert' | 'order' | 'sub_recipe';
   entityId: string;
   title: string;
   body: string;
 }
+
+interface VoiceCacheEntry {
+  epoch: number;
+  pantry: PantryIngredientItem[];
+  desserts: DessertRecord[];
+  subRecipes: CatalogSubRecipeItem[];
+  orders: OrderWithInflationView[];
+  clientNames: string[];
+  vectorIndex: InMemoryVectorIndex<VoiceFtsHit>;
+  ftsSynced: boolean;
+}
+
+const voiceCacheByDb = new WeakMap<object, VoiceCacheEntry>();
+const pendingLoadByDb = new WeakMap<object, Promise<VoiceCacheEntry>>();
 
 const BRAND_PHONETIC_ALIASES: Record<string, string> = {
   cremette: 'креметте кремет криметте кремаетте',
@@ -66,7 +91,7 @@ function escapeFtsToken(token: string): string {
 }
 
 function scoreNameSimilarity(query: string, candidateName: string): number {
-  const qNorm = expandWithPhoneticAliases(query).toLowerCase().replace(/ё/g, 'е').trim();
+  const qNorm = cleanSpeechNoise(expandWithPhoneticAliases(query));
   const cNorm = expandWithPhoneticAliases(candidateName).toLowerCase().replace(/ё/g, 'е').trim();
   if (!qNorm || !cNorm) return 0;
 
@@ -109,8 +134,147 @@ function formatIngredientUnitDescription(item: PantryIngredientItem): string {
 }
 
 /**
- * Создаёт и синхронизирует локальный полнотекстовый индекс SQLite FTS5
- * для мгновенного поиска по ингредиентам, десертам и заказам без внешних API.
+ * Сбрасывает голосовой кэш в ОЗУ и флаг актуальности FTS5.
+ * Вызывается автоматически после записи в БД — не блокирует UI во время речи.
+ */
+export function invalidateVoiceSearchCache(database: AppDatabase = db): void {
+  const key = database as unknown as object;
+  bumpVoiceCacheEpoch(database);
+  voiceCacheByDb.delete(key);
+  pendingLoadByDb.delete(key);
+}
+
+async function buildVoiceCacheEntry(database: AppDatabase): Promise<VoiceCacheEntry> {
+  const epoch = getVoiceCacheEpoch(database);
+  const [pantry, desserts, subRecipes, orders] = await Promise.all([
+    getPantryIngredients({}, database).catch(() => [] as PantryIngredientItem[]),
+    getCatalogDesserts({}, database).catch(() => [] as DessertRecord[]),
+    getCatalogSubRecipes(undefined, database).catch(() => [] as CatalogSubRecipeItem[]),
+    getOrdersWithInflation(database).catch(() => [] as OrderWithInflationView[]),
+  ]);
+
+  const clientSet = new Set<string>();
+  const indexDocs: { id: string; item: VoiceFtsHit; searchText: string }[] = [];
+
+  for (const ing of pantry) {
+    const body = `${ing.category} ${ing.packagePriceRub} ${expandWithPhoneticAliases(ing.name)}`;
+    const hit: VoiceFtsHit = {
+      entityType: 'ingredient',
+      entityId: ing.id,
+      title: ing.name,
+      body,
+    };
+    indexDocs.push({
+      id: `ing:${ing.id}`,
+      item: hit,
+      searchText: `${ing.name} ${body}`,
+    });
+  }
+
+  for (const des of desserts) {
+    const body = des.flavorDescription ?? '';
+    const hit: VoiceFtsHit = {
+      entityType: 'dessert',
+      entityId: des.id,
+      title: des.name,
+      body,
+    };
+    indexDocs.push({
+      id: `des:${des.id}`,
+      item: hit,
+      searchText: `${des.name} ${body} ${des.category}`,
+    });
+  }
+
+  for (const sub of subRecipes) {
+    const body = `${sub.category} потери ${sub.bakeLossPct}% ${sub.trimLossPct}%`;
+    const hit: VoiceFtsHit = {
+      entityType: 'sub_recipe',
+      entityId: sub.id,
+      title: sub.name,
+      body,
+    };
+    indexDocs.push({
+      id: `sub:${sub.id}`,
+      item: hit,
+      searchText: `${sub.name} ${body}`,
+    });
+  }
+
+  for (const ordView of orders) {
+    const o = ordView.order;
+    const trimmedName = o.clientName.trim();
+    if (trimmedName) {
+      clientSet.add(trimmedName);
+    }
+    const body = `${ordView.dessertName} ${o.decorNotes ?? ''}`;
+    const hit: VoiceFtsHit = {
+      entityType: 'order',
+      entityId: o.id,
+      title: o.clientName,
+      body,
+    };
+    indexDocs.push({
+      id: `ord:${o.id}`,
+      item: hit,
+      searchText: `${o.clientName} ${body}`,
+    });
+  }
+
+  return {
+    epoch,
+    pantry,
+    desserts,
+    subRecipes,
+    orders,
+    clientNames: Array.from(clientSet),
+    vectorIndex: new InMemoryVectorIndex(indexDocs),
+    ftsSynced: false,
+  };
+}
+
+/**
+ * Возвращает прогретый снимок каталога, заготовок, заказов и векторный индекс из ОЗУ (< 1 мс).
+ */
+export async function getVoiceSearchSnapshot(database: AppDatabase = db): Promise<VoiceCacheEntry> {
+  const key = database as unknown as object;
+  const currentEpoch = getVoiceCacheEpoch(database);
+  const cached = voiceCacheByDb.get(key);
+  if (cached && cached.epoch === currentEpoch) {
+    return cached;
+  }
+
+  const inflight = pendingLoadByDb.get(key);
+  if (inflight) {
+    return inflight;
+  }
+
+  const promise = buildVoiceCacheEntry(database)
+    .then((entry) => {
+      voiceCacheByDb.set(key, entry);
+      pendingLoadByDb.delete(key);
+      return entry;
+    })
+    .catch((err) => {
+      pendingLoadByDb.delete(key);
+      throw err;
+    });
+
+  pendingLoadByDb.set(key, promise);
+  return promise;
+}
+
+/**
+ * Безблокировочный доступ к кэшированному снимку (если уже прогрет в фоне).
+ */
+export function getCachedVoiceClientNames(database: AppDatabase = db): string[] {
+  const cached = voiceCacheByDb.get(database as unknown as object);
+  return cached ? cached.clientNames : [];
+}
+
+/**
+ * Создаёт и синхронизирует локальный полнотекстовый индекс SQLite FTS5 только когда кэш устарел
+ * (без пересборки на каждый голосовой запрос, чтобы не нагружать слабые телефоны).
  */
 export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<boolean> {
   if (Platform.OS === 'web') {
@@ -118,6 +282,11 @@ export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<b
   }
 
   try {
+    const snapshot = await getVoiceSearchSnapshot(database);
+    if (snapshot.ftsSynced) {
+      return true;
+    }
+
     database.run(sql`
       CREATE VIRTUAL TABLE IF NOT EXISTS kitchen_voice_search_fts USING fts5(
         entity_type UNINDEXED,
@@ -128,15 +297,9 @@ export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<b
       );
     `);
 
-    const [pantryList, dessertList, ordersList] = await Promise.all([
-      getPantryIngredients({}, database),
-      getCatalogDesserts({}, database),
-      getOrdersWithInflation(database),
-    ]);
-
     database.run(sql`DELETE FROM kitchen_voice_search_fts;`);
 
-    for (const ing of pantryList) {
+    for (const ing of snapshot.pantry) {
       const ftsBody = `${ing.category} ${ing.packagePriceRub} ${expandWithPhoneticAliases(ing.name)}`;
       database.run(sql`
         INSERT INTO kitchen_voice_search_fts (entity_type, entity_id, title, body)
@@ -144,14 +307,14 @@ export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<b
       `);
     }
 
-    for (const des of dessertList) {
+    for (const des of snapshot.desserts) {
       database.run(sql`
         INSERT INTO kitchen_voice_search_fts (entity_type, entity_id, title, body)
         VALUES ('dessert', ${des.id}, ${des.name}, ${des.flavorDescription ?? ''});
       `);
     }
 
-    for (const ordView of ordersList) {
+    for (const ordView of snapshot.orders) {
       const o = ordView.order;
       database.run(sql`
         INSERT INTO kitchen_voice_search_fts (entity_type, entity_id, title, body)
@@ -159,6 +322,7 @@ export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<b
       `);
     }
 
+    snapshot.ftsSynced = true;
     return true;
   } catch {
     return false;
@@ -166,21 +330,27 @@ export async function ensureVoiceFtsIndex(database: AppDatabase = db): Promise<b
 }
 
 /**
- * Выполняет полнотекстовый поиск через SQLite FTS5 с префиксным сопоставлением (`token*`).
+ * Выполняет быстрый векторный поиск по кэшу в ОЗУ (< 2 мс), с мягким fallback на SQLite FTS5.
  */
 export async function queryVoiceFtsHits(
   rawQuery: string,
   database: AppDatabase = db,
 ): Promise<VoiceFtsHit[]> {
+  const cleaned = cleanSpeechNoise(expandWithPhoneticAliases(rawQuery));
+  if (!cleaned) return [];
+
+  const snapshot = await getVoiceSearchSnapshot(database);
+  const vectorHits = snapshot.vectorIndex.search(cleaned, 8, 0.14);
+  if (vectorHits.length > 0) {
+    return vectorHits.map((h) => h.item);
+  }
+
   if (Platform.OS === 'web') return [];
 
-  const tokens = rawQuery
-    .toLowerCase()
-    .replace(/ё/g, 'е')
+  const tokens = cleaned
     .split(/\s+/)
     .map(escapeFtsToken)
     .filter((t) => t.length >= 2);
-
   if (tokens.length === 0) return [];
 
   const ftsQuery = tokens.map((t) => `${t}*`).join(' OR ');
@@ -212,7 +382,7 @@ export async function queryVoiceFtsHits(
 }
 
 /**
- * Нечёткий поиск закупочной цены ингредиента по голосовой фразе (SQLite FTS5 + Левенштейн).
+ * Нечёткий векторно-фонетический поиск закупочной цены ингредиента в Кладовой (< 2 мс).
  */
 export async function findIngredientPriceForVoice(
   query: string,
@@ -221,30 +391,30 @@ export async function findIngredientPriceForVoice(
   const trimmed = query.trim();
   if (!trimmed) return null;
 
-  const pantry = await getPantryIngredients({}, database);
-  if (pantry.length === 0) return null;
+  const snapshot = await getVoiceSearchSnapshot(database);
+  if (snapshot.pantry.length === 0) return null;
 
-  // Сначала пробуем FTS5-подсказки, затем уточняем рейтингом Левенштейна/стемминга
-  const ftsHits = await queryVoiceFtsHits(trimmed, database);
-  const ftsIds = new Set(
-    ftsHits.filter((h) => h.entityType === 'ingredient').map((h) => h.entityId),
-  );
+  const expanded = expandWithPhoneticAliases(trimmed);
+  const vectorHits = snapshot.vectorIndex.search(expanded, 6, 0.12);
+  const vectorBoost = new Map<string, number>();
+  for (const hit of vectorHits) {
+    if (hit.item.entityType === 'ingredient') {
+      vectorBoost.set(hit.item.entityId, Math.round(hit.score * 25));
+    }
+  }
 
   let best: PantryIngredientItem | null = null;
   let bestScore = 0;
 
-  for (const item of pantry) {
-    let score = scoreNameSimilarity(trimmed, item.name);
-    if (ftsIds.has(item.id)) {
-      score += 12;
-    }
+  for (const item of snapshot.pantry) {
+    const score = scoreNameSimilarity(trimmed, item.name) + (vectorBoost.get(item.id) ?? 0);
     if (score > bestScore) {
       bestScore = score;
       best = item;
     }
   }
 
-  if (!best || bestScore < 40) {
+  if (!best || bestScore < 38) {
     return null;
   }
 
@@ -258,7 +428,7 @@ export async function findIngredientPriceForVoice(
 }
 
 /**
- * Поиск десерта из каталога по голосовой фразе.
+ * Поиск десерта из каталога по голосовой фразе (с использованием векторного кэша).
  */
 export async function findDessertForVoice(
   query: string,
@@ -267,12 +437,17 @@ export async function findDessertForVoice(
   const trimmed = query.trim();
   if (!trimmed) return null;
 
-  const desserts = await getCatalogDesserts({}, database);
+  const snapshot = await getVoiceSearchSnapshot(database);
   let best: DessertRecord | null = null;
   let bestScore = 0;
 
-  for (const d of desserts) {
-    const score = scoreNameSimilarity(trimmed, d.name);
+  const vectorHits = snapshot.vectorIndex.search(trimmed, 4, 0.12);
+  const boostIds = new Set(
+    vectorHits.filter((h) => h.item.entityType === 'dessert').map((h) => h.item.entityId),
+  );
+
+  for (const d of snapshot.desserts) {
+    const score = scoreNameSimilarity(trimmed, d.name) + (boostIds.has(d.id) ? 10 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = d;
@@ -289,17 +464,37 @@ export async function findDessertForVoice(
 }
 
 /**
+ * Поиск заготовки (полуфабриката) в каталоге по голосовой фразе.
+ */
+export async function findSubRecipeForVoice(
+  query: string,
+  database: AppDatabase = db,
+): Promise<CatalogSubRecipeItem | null> {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+
+  const snapshot = await getVoiceSearchSnapshot(database);
+  let best: CatalogSubRecipeItem | null = null;
+  let bestScore = 0;
+
+  for (const sub of snapshot.subRecipes) {
+    const score = scoreNameSimilarity(trimmed, sub.name);
+    if (score > bestScore) {
+      bestScore = score;
+      best = sub;
+    }
+  }
+
+  return bestScore >= 40 ? best : null;
+}
+
+/**
  * Возвращает список имён клиентов из базы заказов для контекстной подсказки парсеру речи.
  */
 export async function getClientNamesForVoiceContext(database: AppDatabase = db): Promise<string[]> {
   try {
-    const orders = await getOrdersWithInflation(database);
-    const names = new Set<string>();
-    for (const item of orders) {
-      const trimmed = item.order.clientName.trim();
-      if (trimmed) names.add(trimmed);
-    }
-    return Array.from(names);
+    const snapshot = await getVoiceSearchSnapshot(database);
+    return snapshot.clientNames;
   } catch {
     return [];
   }
@@ -315,8 +510,8 @@ export async function findOrderByClientVoiceQuery(
   const trimmed = clientNameQuery.trim();
   if (!trimmed) return null;
 
-  const orders = await getOrdersWithInflation(database);
-  const activeFirst = [...orders].sort((a, b) => {
+  const snapshot = await getVoiceSearchSnapshot(database);
+  const activeFirst = [...snapshot.orders].sort((a, b) => {
     const aDone = a.order.status === 'delivered' || a.order.status === 'cancelled' ? 1 : 0;
     const bDone = b.order.status === 'delivered' || b.order.status === 'cancelled' ? 1 : 0;
     return aDone - bDone;
@@ -365,6 +560,7 @@ export async function appendVoiceNoteToOrder(
     { decorNotes: combinedNotes },
     database,
   );
+  invalidateVoiceSearchCache(database);
 
   return { updatedOrder, previousNotes };
 }
@@ -375,8 +571,8 @@ export async function appendVoiceNoteToOrder(
 export async function getInflationSummaryForVoice(
   database: AppDatabase = db,
 ): Promise<{ summaryText: string; affectedCount: number }> {
-  const orders = await getOrdersWithInflation(database);
-  const affected = orders.filter(
+  const snapshot = await getVoiceSearchSnapshot(database);
+  const affected = snapshot.orders.filter(
     (o) =>
       o.order.status !== 'delivered' &&
       o.order.status !== 'cancelled' &&

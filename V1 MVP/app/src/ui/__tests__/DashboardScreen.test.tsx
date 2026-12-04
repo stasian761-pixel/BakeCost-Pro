@@ -2,6 +2,7 @@ import DashboardScreen from '@/../app/(tabs)/index';
 import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import * as ordersRepo from '@/core/repositories/orders-repository';
 import { useBetaAccessStore } from '@/core/store/beta-access-store';
+import { useKitchenVoiceStore } from '@/core/store/kitchen-voice-store';
 import dayjs from 'dayjs';
 import { useRouter } from 'expo-router';
 import React from 'react';
@@ -160,6 +161,7 @@ const mockOrdersForStats: ordersRepo.OrderWithInflationView[] = [
 describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useKitchenVoiceStore.getState().resetForTests();
     vi.spyOn(ordersRepo, 'getOrdersWithInflation').mockResolvedValue(mockOrdersForStats);
     vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([]);
     useBetaAccessStore.setState({
@@ -399,27 +401,15 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
         node.props.accessibilityLabel === 'Голосовой помощник',
     );
 
-    // Открываем голосовой оверлей
+    // Открываем голосовой оверлей через изолированный стор (0 перерисовок дашборда)
     await act(async () => {
-      await micBtn.props.onPress();
+      micBtn.props.onPress();
     });
 
     const overlay = root.findByProps({ testID: 'kitchen-voice-overlay' });
     expect(overlay).toBeDefined();
     expect(extractText(overlay)).toContain('Слушаю вашу команду');
-
-    // Выполняем команду через текстовый ввод внутри оверлея
-    const manualInput = root.findByProps({ testID: 'voice-manual-input' });
-    const submitBtn = root.findByProps({ testID: 'voice-manual-submit-btn' });
-
-    act(() => {
-      manualInput.props.onChangeText('Сколько будет 200 умножить на полтора');
-    });
-    await act(async () => {
-      submitBtn.props.onPress();
-    });
-
-    expect(extractText(overlay)).toContain('300');
+    expect(root.findAllByProps({ testID: 'voice-manual-input' })).toHaveLength(0);
 
     // Закрываем оверлей
     const closeBtn = root.findByProps({ testID: 'voice-overlay-close-btn' });

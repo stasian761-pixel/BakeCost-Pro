@@ -1,4 +1,3 @@
-import { useKitchenVoice } from '@/core/hooks/useKitchenVoice';
 import { type DessertRecord, getCatalogDesserts } from '@/core/repositories/desserts-repository';
 import {
   type OrderWithInflationView,
@@ -11,8 +10,14 @@ import {
   computeDashboardStats,
   selectUrgentDashboardOrders,
 } from '@/core/services/dashboard-stats';
+import { useKitchenVoiceStore } from '@/core/store/kitchen-voice-store';
 import { selectChefName, useBakerySettingsStore } from '@/core/store/settings-store';
-import { BetaAppreciationCard, BetaWarningBanner, KitchenScreen, KitchenVoiceOverlay } from '@/ui';
+import {
+  BetaAppreciationCard,
+  BetaWarningBanner,
+  DashboardVoiceFallbackHost,
+  KitchenScreen,
+} from '@/ui';
 import { formatCurrency } from '@/utils/currency';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -21,7 +26,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import {
   BarChart3,
   Bell,
-  Check,
   ChevronRight,
   CookingPot,
   Maximize2,
@@ -83,9 +87,6 @@ export default function DashboardScreen() {
   const primaryOrder = urgentOrders.primaryOrder;
   const secondaryOrder = urgentOrders.secondaryOrder;
   const [isUpdatingPrimaryStatus, setIsUpdatingPrimaryStatus] = useState(false);
-
-  // Голосовой помощник кондитера (VF-013: Zero-API STT/TTS + смысловые подсказки)
-  const kitchenVoice = useKitchenVoice();
 
   const handlePrimaryOrderAction = async () => {
     if (!primaryOrder || isUpdatingPrimaryStatus) return;
@@ -173,35 +174,17 @@ export default function DashboardScreen() {
             <Pressable
               testID="dashboard-voice-mic-btn"
               onPress={() => {
-                if (kitchenVoice.isOpen) {
-                  kitchenVoice.closeOverlay();
-                } else {
-                  void kitchenVoice.openAndListen();
-                }
+                useKitchenVoiceStore.getState().requestVoiceOpen();
               }}
-              className={`w-12 h-12 rounded-full border items-center justify-center shadow-sm active:scale-95 ${
-                kitchenVoice.status === 'listening'
-                  ? 'bg-[#C4552D] border-[#C4552D]'
-                  : 'border-[rgba(88,80,72,0.12)] bg-white/70'
-              }`}
+              className="w-12 h-12 rounded-full border border-[rgba(88,80,72,0.12)] bg-white/70 items-center justify-center shadow-sm active:scale-95"
               hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel="Голосовой помощник"
             >
-              <Mic size={20} color={kitchenVoice.status === 'listening' ? '#FFFFFF' : '#C4552D'} />
+              <Mic size={20} color="#C4552D" />
             </Pressable>
           </View>
         </View>
-
-        {/* Индикатор последнего ответа голосового помощника */}
-        {kitchenVoice.spokenResponse && !kitchenVoice.isOpen && (
-          <View className="mb-3 px-3.5 py-2 rounded-xl bg-[#EAF5EC] border border-[#4E8657]/30 flex-row items-center gap-2 shadow-sm">
-            <Check size={16} color="#2A5932" />
-            <Text className="text-xs font-semibold text-[#2A5932] flex-1">
-              {kitchenVoice.spokenResponse}
-            </Text>
-          </View>
-        )}
 
         {/* Ненавязчивый баннер срока бета-теста (за 5 дней до окончания) */}
         <BetaWarningBanner />
@@ -734,26 +717,7 @@ export default function DashboardScreen() {
         </View>
       </Modal>
 
-      <KitchenVoiceOverlay
-        visible={kitchenVoice.isOpen}
-        status={kitchenVoice.status}
-        liveTranscript={kitchenVoice.liveTranscript}
-        volumeLevel={kitchenVoice.volumeLevel}
-        spokenResponse={kitchenVoice.spokenResponse}
-        errorMessage={kitchenVoice.errorMessage}
-        suggestions={kitchenVoice.suggestions}
-        onClose={kitchenVoice.closeOverlay}
-        onStopListening={kitchenVoice.stopAndAnalyze}
-        onRetryListening={() => {
-          void kitchenVoice.openAndListen();
-        }}
-        onSubmitManualText={(text) => {
-          void kitchenVoice.submitManualTranscript(text);
-        }}
-        onSelectSuggestion={(candidate) => {
-          void kitchenVoice.selectSuggestion(candidate);
-        }}
-      />
+      <DashboardVoiceFallbackHost />
     </KitchenScreen>
   );
 }

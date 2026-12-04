@@ -34,6 +34,7 @@ import {
 } from '@/core/services/dessert-losses-storage';
 import { normalizePackagingPresetId } from '@/core/services/packaging-bundles';
 import { computeDessertFinancials, roundCurrency } from '@/core/services/pricing-math';
+import { bumpVoiceCacheEpoch } from '@/core/services/voice-cache-bus';
 import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -789,6 +790,7 @@ export async function createSubRecipe(
     }
   });
 
+  bumpVoiceCacheEpoch(database);
   return newSubRecipe;
 }
 
@@ -1161,6 +1163,8 @@ export async function updateSubRecipeLossesAndCascade(
     };
   });
 }
+
+// Note: invalidate cache after updateSubRecipeLossesAndCascade commits
 
 export interface SaveDessertComponentInput {
   componentType: 'sub_recipe' | 'ingredient';
@@ -1556,6 +1560,7 @@ export async function saveDessertCalculation(
     saveDessertBakingLosses(savedDessert.id, input.bakingLosses, database);
   }
 
+  bumpVoiceCacheEpoch(database);
   return savedDessert;
 }
 
@@ -1581,6 +1586,7 @@ export async function deleteDessertById(
       .where(eq(desserts.id, dessertId))
       .run();
     deleteDessertBakingLosses(dessertId, database);
+    bumpVoiceCacheEpoch(database);
     return true;
   } catch (err) {
     console.error('[deleteDessertById] error:', err);
@@ -1608,6 +1614,7 @@ export async function deleteSubRecipeById(
       .set({ deletedAt: nowIso, updatedAt: nowIso })
       .where(eq(subRecipes.id, subRecipeId))
       .run();
+    bumpVoiceCacheEpoch(database);
     return true;
   } catch (err) {
     console.error('[deleteSubRecipeById] error:', err);

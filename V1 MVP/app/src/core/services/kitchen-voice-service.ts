@@ -1,5 +1,8 @@
+import { getCatalogDesserts } from '@/core/repositories/desserts-repository';
 import { getOrdersWithInflation, updateOrder } from '@/core/repositories/orders-repository';
+import { updateBakerySettings } from '@/core/repositories/settings-repository';
 import { makePhoneCall, openWhatsAppChat } from '@/core/services/client-contact-service';
+import { computeDashboardStats } from '@/core/services/dashboard-stats';
 import { KitchenHaptics } from '@/core/services/kitchen-haptics';
 import {
   prepareNaturalRussianSpeech,
@@ -17,8 +20,13 @@ import {
   getInflationSummaryForVoice,
   getTodayOrdersSummaryForVoice,
 } from '@/core/services/voice-semantic-search';
-import { type VoiceGender, loadVoiceGender } from '@/core/services/voice-settings-storage';
+import {
+  type VoiceGender,
+  loadVoiceGender,
+  saveVoiceGender,
+} from '@/core/services/voice-settings-storage';
 import { usePanScalerStore } from '@/core/store/pan-scaler-store';
+import { useBakerySettingsStore } from '@/core/store/settings-store';
 import type { Href, Router } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
@@ -96,11 +104,36 @@ export async function speakKitchenReply(text: string, overrideGender?: VoiceGend
     const pitch = gender === 'male' ? (hasDedicatedGenderVoice ? 0.96 : 0.8) : 1.02;
     const rate = gender === 'male' ? 0.91 : 0.92;
 
-    Speech.speak(prepared, {
-      language: 'ru-RU',
-      pitch,
-      rate,
-      ...(voiceId ? { voice: voiceId } : {}),
+    const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
+    if (isTestEnv) {
+      Speech.speak(prepared, {
+        language: 'ru-RU',
+        pitch,
+        rate,
+        ...(voiceId ? { voice: voiceId } : {}),
+      });
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guardTimer);
+        resolve();
+      };
+      const guardTimer = setTimeout(done, Math.min(10_000, Math.max(2500, prepared.length * 95)));
+
+      Speech.speak(prepared, {
+        language: 'ru-RU',
+        pitch,
+        rate,
+        ...(voiceId ? { voice: voiceId } : {}),
+        onDone: done,
+        onStopped: done,
+        onError: done,
+      });
     });
   } catch {
     // Игнорируем в средах без аудио-движка
@@ -196,22 +229,22 @@ export async function startVoiceListening(): Promise<void> {
   ExpoSpeechRecognitionModule.start({
     lang: 'ru-RU',
     interimResults: true,
-    maxAlternatives: 3,
+    maxAlternatives: 5,
     continuous: false,
     requiresOnDeviceRecognition: false,
     contextualStrings: [...KITCHEN_CONTEXT_STRINGS],
     volumeChangeEventOptions: {
       enabled: true,
-      intervalMillis: 120,
+      intervalMillis: 250,
     },
     ...(Platform.OS === 'android'
       ? {
           androidIntentOptions: {
             EXTRA_LANGUAGE_MODEL: 'free_form',
             EXTRA_PREFER_OFFLINE: false,
-            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 3500,
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 2500,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1800,
+            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 4500,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3000,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2200,
           },
         }
       : {}),
@@ -272,10 +305,15 @@ export async function executeParsedVoiceAction(
       router.push('/(tabs)/calculator?mode=new');
       break;
 
-    case 'NAVIGATE_PAN_RESCALE':
-      navigatedTo = '/pan-scaler';
-      router.push('/pan-scaler');
+    case 'NAVIGATE_PAN_RESCALE': {
+      const saveMode =
+        params.voiceSaveMode === 'save' || params.voiceSaveMode === 'preview'
+          ? String(params.voiceSaveMode)
+          : '';
+      navigatedTo = saveMode ? `/pan-scaler?voiceSaveMode=${saveMode}` : '/pan-scaler';
+      router.push(navigatedTo as Href);
       break;
+    }
 
     case 'NAVIGATE_ORDERS':
       navigatedTo = '/(tabs)/orders';
@@ -291,6 +329,121 @@ export async function executeParsedVoiceAction(
       navigatedTo = '/(tabs)/settings';
       router.push('/(tabs)/settings');
       break;
+
+    case 'CREATE_DESSERT':
+      navigatedTo = '/(tabs)/calculator?mode=new';
+      router.push('/(tabs)/calculator?mode=new');
+      break;
+
+    case 'CREATE_SUBRECIPE': {
+      const cat = typeof params.subRecipeCategory === 'string' ? params.subRecipeCategory : 'cream';
+      const bake = typeof params.voiceBakeLoss === 'number' ? String(params.voiceBakeLoss) : '';
+      const trim = typeof params.voiceTrimLoss === 'number' ? String(params.voiceTrimLoss) : '';
+      const qs = new URLSearchParams({
+        segment: 'prep',
+        openCreateSubRecipe: 'true',
+        voiceCategory: cat,
+      });
+      if (bake) qs.set('voiceBakeLoss', bake);
+      if (trim) qs.set('voiceTrimLoss', trim);
+      navigatedTo = `/(tabs)/desserts?${qs.toString()}`;
+      router.push(navigatedTo as Href);
+      break;
+    }
+
+    case 'EDIT_LAYERS':
+    case 'EDIT_FLAVOR': {
+      const saveMode = params.voiceSaveMode === 'save' ? 'save' : 'preview';
+      const focus = intent === 'EDIT_LAYERS' ? 'layers' : 'flavor';
+      navigatedTo = `/(tabs)/calculator?voiceFocus=${focus}&voiceSaveMode=${saveMode}`;
+      router.push(navigatedTo as Href);
+      break;
+    }
+
+    case 'CREATE_ORDER':
+      navigatedTo = '/(tabs)/orders?openCreate=true';
+      router.push('/(tabs)/orders?openCreate=true');
+      break;
+
+    case 'CREATE_PANTRY_ITEM': {
+      const prefill = typeof params.prefillName === 'string' ? params.prefillName : '';
+      navigatedTo = prefill
+        ? `/(tabs)/pantry?openCreate=true&prefillName=${encodeURIComponent(prefill)}`
+        : '/(tabs)/pantry?openCreate=true';
+      router.push(navigatedTo as Href);
+      break;
+    }
+
+    case 'OPEN_ORDER_HANDOVER': {
+      const orders = await getOrdersWithInflation();
+      const active = orders.find(
+        (o) => o.order.status !== 'delivered' && o.order.status !== 'cancelled',
+      );
+      if (active) {
+        navigatedTo = `/(tabs)/orders?openHandover=${active.order.id}`;
+        router.push(navigatedTo as Href);
+      } else {
+        navigatedTo = '/(tabs)/orders';
+        router.push('/(tabs)/orders');
+      }
+      break;
+    }
+
+    case 'OPEN_ORDER_QUOTE': {
+      const clientName = typeof params.clientName === 'string' ? params.clientName : '';
+      const matched = clientName
+        ? await findOrderByClientVoiceQuery(clientName)
+        : ((await getOrdersWithInflation())[0] ?? null);
+      if (matched) {
+        navigatedTo = `/quote/${matched.order.id}`;
+        router.push(navigatedTo as Href);
+      } else {
+        navigatedTo = '/(tabs)/orders';
+        router.push('/(tabs)/orders');
+      }
+      break;
+    }
+
+    case 'QUERY_DASHBOARD_SUMMARY': {
+      const [ordersList, dessertsList] = await Promise.all([
+        getOrdersWithInflation(),
+        getCatalogDesserts(),
+      ]);
+      const defaultTax = useBakerySettingsStore.getState().settings?.defaultTaxRatePercent ?? 4.0;
+      const stats = computeDashboardStats({
+        orders: ordersList,
+        period: 'month',
+        desserts: dessertsList,
+        defaultTaxRatePercent: defaultTax,
+      });
+      spokenMessage = `За месяц: чистая прибыль ${Math.round(stats.current.netProfitRub)} рублей при выручке ${Math.round(stats.current.revenueRub)} рублей.`;
+      navigatedTo = '/(tabs)';
+      router.push('/(tabs)');
+      break;
+    }
+
+    case 'TOGGLE_KITCHEN_GUARD': {
+      const enable = params.enable !== false;
+      const updated = await updateBakerySettings({ enableKeepAwake: enable });
+      useBakerySettingsStore.getState().setSettings(updated);
+      spokenMessage = enable
+        ? 'Экран не будет гаснуть во время готовки'
+        : 'Подсветка кухни отключена';
+      break;
+    }
+
+    case 'SET_VOICE_GENDER': {
+      const targetGender: VoiceGender = params.gender === 'male' ? 'male' : 'female';
+      await saveVoiceGender(targetGender);
+      spokenMessage =
+        targetGender === 'male' ? 'Включён мужской голос Дмитрия' : 'Включён женский голос Алёны';
+      if (shouldSpeak) {
+        await speakKitchenReply(spokenMessage, targetGender);
+        void KitchenHaptics.success();
+        return { executed: true, intent, spokenMessage };
+      }
+      break;
+    }
 
     case 'SCALE_DIAMETER': {
       const store = usePanScalerStore.getState();
@@ -323,6 +476,10 @@ export async function executeParsedVoiceAction(
     case 'SET_LOSS_PRESET':
     case 'SET_PACKAGING':
     case 'SET_MARGIN': {
+      const saveModeParam =
+        params.voiceSaveMode === 'save' || params.voiceSaveMode === 'preview'
+          ? String(params.voiceSaveMode)
+          : undefined;
       navigatedTo = '/(tabs)/calculator';
       router.push({
         pathname: '/(tabs)/calculator',
@@ -339,6 +496,7 @@ export async function executeParsedVoiceAction(
           ...(params.marginPercent !== undefined
             ? { voiceMargin: String(params.marginPercent) }
             : {}),
+          ...(saveModeParam ? { voiceSaveMode: saveModeParam } : {}),
         },
       });
       break;

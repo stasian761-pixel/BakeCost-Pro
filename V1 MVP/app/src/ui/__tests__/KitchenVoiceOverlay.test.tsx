@@ -20,14 +20,13 @@ function extractText(node: ReactTestRenderer.ReactTestInstance): string {
     .trim();
 }
 
-describe('KitchenVoiceOverlay Component (VF-013)', () => {
-  it('отображает живую речь, Топ-подсказки со смыслом (>= 56 dp) и без запрещённого жаргона/цвета #000000', () => {
+describe('KitchenVoiceOverlay Component (VF-013: Чисто голосовой режим без чата)', () => {
+  it('отображает живую речь, Топ-подсказки (>= 56 dp), НЕ содержит текстовый чат и без #000000', () => {
     const parsed = parseKitchenVoiceCommand(
       'Слушай, у меня форма слишком маленькая, нужно этот торт сделать побольше под гостей',
     );
 
     const onSelectSuggestion = vi.fn();
-    const onSubmitManualText = vi.fn();
     const onClose = vi.fn();
 
     let renderer!: ReactTestRenderer.ReactTestRenderer;
@@ -43,7 +42,6 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
           onClose={onClose}
           onStopListening={vi.fn()}
           onRetryListening={vi.fn()}
-          onSubmitManualText={onSubmitManualText}
           onSelectSuggestion={onSelectSuggestion}
         />,
       );
@@ -52,9 +50,14 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
     const root = renderer.root;
     const text = extractText(root);
     expect(text).toContain('Уточните, что именно открыть?');
-    expect(text).toContain('Пересчёт формы и яиц');
+    expect(text).toContain('Что я услышал');
+    expect(text).toContain(parsed.rawTranscript);
     expect(text.toLowerCase()).not.toContain('скейлер');
     expect(text.toLowerCase()).not.toContain('геометр');
+
+    // Текстовый чат удалён полностью
+    expect(root.findAllByProps({ testID: 'voice-manual-input' })).toHaveLength(0);
+    expect(root.findAllByProps({ testID: 'voice-manual-submit-btn' })).toHaveLength(0);
 
     // Проверка эргономики тач-таргетов >= 48 / 56 dp
     const closeBtn = root.findByProps({ testID: 'voice-overlay-close-btn' });
@@ -66,25 +69,10 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
     const retryBtn = root.findByProps({ testID: 'voice-retry-listen-btn' });
     expect(retryBtn.props.className).toContain('min-h-[56px]');
 
-    // Тап по крупной предложенной кнопке
     act(() => {
       suggestion0.props.onPress();
     });
     expect(onSelectSuggestion).toHaveBeenCalledWith(parsed.suggestions[0]);
-
-    // Поле ввода автоматически отображает распознанную речь
-    const input = root.findByProps({ testID: 'voice-manual-input' });
-    expect(input.props.value).toBe(parsed.rawTranscript);
-    const sendBtn = root.findByProps({ testID: 'voice-manual-submit-btn' });
-    expect(sendBtn.props.className).toContain('w-12 h-12');
-
-    act(() => {
-      input.props.onChangeText('Сколько стоит масло?');
-    });
-    act(() => {
-      sendBtn.props.onPress();
-    });
-    expect(onSubmitManualText).toHaveBeenCalledWith('Сколько стоит масло?');
 
     // Проверка запрета чистого чёрного цвета #000000
     const hasPureBlack = root.findAll((node) => {
@@ -102,6 +90,47 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
     expect(hasPureBlack).toHaveLength(0);
   });
 
+  it('показывает подтверждение «сохранить в рецепт или проверить» на стадии confirm_save_or_preview', () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(
+        <KitchenVoiceOverlay
+          visible
+          status="suggesting"
+          dialogStage="confirm_save_or_preview"
+          liveTranscript="увеличь торт"
+          spokenResponse="Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?"
+          errorMessage={null}
+          suggestions={[
+            {
+              intent: 'NAVIGATE_PAN_RESCALE',
+              confidence: 90,
+              label: 'Просто заполнить поля для проверки',
+              icon: 'ruler',
+              params: { voiceSaveMode: 'preview' },
+            },
+            {
+              intent: 'NAVIGATE_PAN_RESCALE',
+              confidence: 90,
+              label: 'Перезаполнить с сохранением в основной рецепт',
+              icon: 'ruler',
+              params: { voiceSaveMode: 'save' },
+            },
+          ]}
+          onClose={vi.fn()}
+          onStopListening={vi.fn()}
+          onRetryListening={vi.fn()}
+          onSelectSuggestion={vi.fn()}
+        />,
+      );
+    });
+
+    const text = extractText(renderer.root);
+    expect(text).toContain('Сохранить в рецепт или проверить?');
+    expect(text).toContain('Просто заполнить поля для проверки');
+    expect(text).toContain('Перезаполнить с сохранением в основной рецепт');
+  });
+
   it('показывает крупную кнопку остановки записи (>= 56 dp) во время слушания', () => {
     const onStop = vi.fn();
 
@@ -112,13 +141,13 @@ describe('KitchenVoiceOverlay Component (VF-013)', () => {
           visible
           status="listening"
           liveTranscript=""
+          volumeLevel={0.6}
           spokenResponse={null}
           errorMessage={null}
           suggestions={[]}
           onClose={vi.fn()}
           onStopListening={onStop}
           onRetryListening={vi.fn()}
-          onSubmitManualText={vi.fn()}
           onSelectSuggestion={vi.fn()}
         />,
       );

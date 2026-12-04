@@ -14,6 +14,7 @@ import {
   getIngredientCascadeImpact,
   updateIngredientPriceAndCascade,
 } from '@/core/services/cascading-repricing';
+import { bumpVoiceCacheEpoch } from '@/core/services/voice-cache-bus';
 import {
   getWebIngredientCascadeImpact,
   updateWebIngredientPriceAndCascade,
@@ -269,10 +270,12 @@ export async function createCustomIngredient(
     const list = getWebIngredients();
     list.unshift(newRecord);
     persistWebIngredients(list);
+    bumpVoiceCacheEpoch(database);
     return { ...newRecord };
   }
 
   database.insert(ingredients).values(newRecord).run();
+  bumpVoiceCacheEpoch(database);
 
   try {
     const created = database.select().from(ingredients).where(eq(ingredients.id, id)).get();
@@ -306,4 +309,5 @@ export async function deleteIngredient(id: string): Promise<void> {
     })
     .where(eq(ingredients.id, id))
     .run();
+  bumpVoiceCacheEpoch(db);
 }

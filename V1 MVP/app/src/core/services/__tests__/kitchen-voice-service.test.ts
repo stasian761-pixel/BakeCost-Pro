@@ -92,9 +92,9 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       expect.objectContaining({
         lang: 'ru-RU',
         interimResults: true,
-        maxAlternatives: 3,
+        maxAlternatives: 5,
         contextualStrings: expect.arrayContaining(['Пересчитай форму на 22']),
-        volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 250 },
       }),
     );
 
@@ -228,5 +228,53 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
     vi.mocked(ExpoSpeechRecognitionModule.isRecognitionAvailable).mockReturnValueOnce(false);
     vi.mocked(ExpoSpeechRecognitionModule.getSpeechRecognitionServices).mockReturnValueOnce([]);
     expect(await isSpeechRecognitionSupported()).toBe(false);
+  });
+
+  it('поддерживает голосовые действия по всем разделам (создание, сметы, голос и Kitchen Guard)', async () => {
+    const router = { push: vi.fn() };
+
+    const createDessertRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Создай новый торт'),
+      router,
+    );
+    expect(createDessertRes.executed).toBe(true);
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/calculator?mode=new');
+
+    const createSubRes = await executeParsedVoiceAction(
+      {
+        intent: 'CREATE_SUBRECIPE',
+        confidence: 90,
+        label: 'Создать заготовку',
+        icon: 'note',
+        params: { subRecipeCategory: 'confit', voiceBakeLoss: 0 },
+      },
+      router,
+    );
+    expect(createSubRes.executed).toBe(true);
+    expect(router.push).toHaveBeenCalledWith(
+      expect.stringContaining('/(tabs)/desserts?segment=prep&openCreateSubRecipe=true'),
+    );
+
+    const createPantryRes = await executeParsedVoiceAction(
+      {
+        intent: 'CREATE_PANTRY_ITEM',
+        confidence: 90,
+        label: 'Добавить сырьё',
+        icon: 'shopping-bag',
+        params: { prefillName: 'Малина' },
+      },
+      router,
+    );
+    expect(createPantryRes.executed).toBe(true);
+    expect(router.push).toHaveBeenCalledWith(
+      '/(tabs)/pantry?openCreate=true&prefillName=%D0%9C%D0%B0%D0%BB%D0%B8%D0%BD%D0%B0',
+    );
+
+    const genderRes = await executeParsedVoiceAction(
+      parseKitchenVoiceCommand('Включи мужской голос'),
+      router,
+    );
+    expect(genderRes.executed).toBe(true);
+    expect(genderRes.spokenMessage).toContain('мужской голос Дмитрия');
   });
 });

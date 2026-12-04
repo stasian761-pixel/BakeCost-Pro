@@ -150,6 +150,8 @@ export default function CalculatorScreen() {
     voiceTrimLoss?: string;
     voicePackagingPreset?: string;
     voiceMargin?: string;
+    voiceSaveMode?: string;
+    voiceFocus?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
   const routeOrderId = typeof params.orderId === 'string' ? params.orderId : undefined;
@@ -293,6 +295,18 @@ export default function CalculatorScreen() {
         appliedVoiceParam = true;
       }
     }
+    if (params.voiceFocus === 'flavor') {
+      setIsEditingCard(true);
+      appliedVoiceParam = true;
+    } else if (params.voiceFocus === 'layers') {
+      setIsSubRecipePickerOpen(true);
+      appliedVoiceParam = true;
+    }
+    if (params.voiceSaveMode === 'preview') {
+      setIsEditedDraft(true);
+      setSaveToast('Режим проверки: поля заполнены без сохранения в основной рецепт');
+      appliedVoiceParam = true;
+    }
 
     if (appliedVoiceParam && typeof router.setParams === 'function') {
       router.setParams({
@@ -300,6 +314,8 @@ export default function CalculatorScreen() {
         voiceTrimLoss: undefined,
         voicePackagingPreset: undefined,
         voiceMargin: undefined,
+        voiceSaveMode: undefined,
+        voiceFocus: undefined,
       });
     }
   }, [
@@ -307,6 +323,8 @@ export default function CalculatorScreen() {
     params.voiceTrimLoss,
     params.voicePackagingPreset,
     params.voiceMargin,
+    params.voiceSaveMode,
+    params.voiceFocus,
     router,
   ]);
 

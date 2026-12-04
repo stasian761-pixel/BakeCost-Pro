@@ -3,6 +3,8 @@ import type {
   VoiceActionIcon,
   VoiceSuggestionCandidate,
 } from '@/core/services/voice-command-parser';
+import type { VoiceDialogStage } from '@/core/services/voice-dialog-machine';
+import { useKitchenVoiceStore } from '@/core/store/kitchen-voice-store';
 import {
   Bell,
   Calculator,
@@ -16,7 +18,6 @@ import {
   RotateCcw,
   Ruler,
   Scale,
-  Send,
   Settings,
   ShoppingBag,
   Square,
@@ -24,12 +25,13 @@ import {
   X,
 } from 'lucide-react-native';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { memo, useEffect, useRef } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 export interface KitchenVoiceOverlayProps {
   visible: boolean;
   status: KitchenVoiceStatus;
+  dialogStage?: VoiceDialogStage;
   liveTranscript: string;
   volumeLevel?: number;
   spokenResponse: string | null;
@@ -38,7 +40,6 @@ export interface KitchenVoiceOverlayProps {
   onClose: () => void;
   onStopListening: () => void;
   onRetryListening: () => void;
-  onSubmitManualText: (text: string) => void;
   onSelectSuggestion: (candidate: VoiceSuggestionCandidate) => void;
 }
 
@@ -71,7 +72,24 @@ function renderVoiceIcon(icon: VoiceActionIcon, color: string): React.ReactNode 
   }
 }
 
-function getStatusHeadline(status: KitchenVoiceStatus): string {
+function getStatusHeadline(
+  status: KitchenVoiceStatus,
+  dialogStage: VoiceDialogStage = 'root',
+): string {
+  if (dialogStage === 'confirm_save_or_preview' && status === 'suggesting') {
+    return 'Сохранить в рецепт или проверить?';
+  }
+  if (
+    (dialogStage === 'choose_section' ||
+      dialogStage === 'choose_crud' ||
+      dialogStage === 'choose_param' ||
+      dialogStage === 'offer_variants' ||
+      dialogStage === 'ask_goal') &&
+    status === 'suggesting'
+  ) {
+    return 'Уточняем ваш запрос...';
+  }
+
   switch (status) {
     case 'listening':
       return 'Слушаю вашу команду...';
@@ -88,14 +106,28 @@ function getStatusHeadline(status: KitchenVoiceStatus): string {
   }
 }
 
+const VoiceLevelMeter = memo<{ volumeLevel: number }>(({ volumeLevel }) => (
+  <View
+    testID="voice-volume-meter"
+    className="mt-1.5 h-1.5 w-full rounded-full bg-[#E8CBB5]/50 overflow-hidden"
+  >
+    <View
+      style={{ width: `${Math.max(12, Math.round(volumeLevel * 100))}%` }}
+      className="h-full rounded-full bg-[#C4552D]"
+    />
+  </View>
+));
+VoiceLevelMeter.displayName = 'VoiceLevelMeter';
+
 /**
- * Полнофункциональный кухонный оверлей голосового помощника (VF-013).
- * Все кнопки действий и подсказок соответствуют кухонной эргономике (>= 56 dp),
+ * Чисто голосовой оверлей помощника без текстового чата (VF-013).
+ * Все кнопки >= 48–56 dp, облегчённые поверхности для плавной работы на слабых смартфонах,
  * строгий запрет чистого черного цвета #000000.
  */
 export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
   visible,
   status,
+  dialogStage = 'root',
   liveTranscript,
   volumeLevel = 0,
   spokenResponse,
@@ -104,48 +136,16 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
   onClose,
   onStopListening,
   onRetryListening,
-  onSubmitManualText,
   onSelectSuggestion,
 }) => {
-  const [manualText, setManualText] = useState(liveTranscript);
-  const hasUserEditedRef = useRef(false);
-
-  useEffect(() => {
-    if (!visible) {
-      hasUserEditedRef.current = false;
-      setManualText('');
-      return;
-    }
-    if (status === 'listening' && !liveTranscript) {
-      hasUserEditedRef.current = false;
-      setManualText('');
-      return;
-    }
-    if (liveTranscript && !hasUserEditedRef.current) {
-      setManualText(liveTranscript);
-    }
-  }, [visible, status, liveTranscript]);
-
-  const handleManualTextChange = (value: string) => {
-    hasUserEditedRef.current = true;
-    setManualText(value);
-  };
-
-  const handleManualSend = () => {
-    const clean = manualText.trim();
-    if (!clean) return;
-    hasUserEditedRef.current = false;
-    onSubmitManualText(clean);
-  };
-
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View
         testID="kitchen-voice-overlay"
-        style={{ backgroundColor: 'rgba(52, 48, 43, 0.58)' }}
+        style={{ backgroundColor: 'rgba(52, 48, 43, 0.56)' }}
         className="flex-1 justify-end sm:justify-center items-center p-4"
       >
-        <View className="w-full max-w-md rounded-3xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.18)] p-5 shadow-2xl">
+        <View className="w-full max-w-md rounded-3xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.18)] p-5">
           {/* Шапка оверлея */}
           <View className="flex-row items-center justify-between pb-3 border-b border-[rgba(88,80,72,0.1)]">
             <View className="flex-row items-center gap-2.5 flex-1 mr-2">
@@ -166,20 +166,10 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
               </View>
               <View className="flex-1">
                 <Text className="text-base font-bold text-[#34302B] font-display">
-                  {getStatusHeadline(status)}
+                  {getStatusHeadline(status, dialogStage)}
                 </Text>
-                <Text className="text-xs text-[#7F776E] font-sans">Кухонный помощник без рук</Text>
-                {status === 'listening' && (
-                  <View
-                    testID="voice-volume-meter"
-                    className="mt-1.5 h-1.5 w-full rounded-full bg-[#E8CBB5]/50 overflow-hidden"
-                  >
-                    <View
-                      style={{ width: `${Math.max(12, Math.round(volumeLevel * 100))}%` }}
-                      className="h-full rounded-full bg-[#C4552D]"
-                    />
-                  </View>
-                )}
+                <Text className="text-xs text-[#7F776E] font-sans">Голосовой помощник без рук</Text>
+                {status === 'listening' && <VoiceLevelMeter volumeLevel={volumeLevel} />}
               </View>
             </View>
 
@@ -199,22 +189,22 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ gap: 10 }}
           >
-            {/* Живая расшифровка речи */}
+            {/* Живая расшифровка речи (только чтение, без текстового чата) */}
             <View
               testID="voice-transcript-box"
               className="rounded-2xl bg-white border border-[rgba(88,80,72,0.1)] p-3.5"
             >
               <Text className="text-[11px] font-semibold uppercase tracking-wider text-[#7F776E] mb-1">
-                Распознанная фраза
+                Что я услышал
               </Text>
               <Text className="text-sm font-semibold text-[#34302B] font-sans leading-snug">
                 {liveTranscript
                   ? `«${liveTranscript}»`
-                  : 'Скажите, например: «Пересчитай форму на 22», «Сколько стоит масло?» или «Запиши к заказу Марины: без орехов»'}
+                  : 'Скажите, например: «Пересчитай форму на 22», «Сколько стоит масло?» или «Нужно торт сделать больше и поменять слои»'}
               </Text>
             </View>
 
-            {/* Голосовой ответ помощника (TTS) */}
+            {/* Голосовой ответ / вопрос помощника (TTS) */}
             {spokenResponse && (
               <View
                 testID="voice-spoken-response-box"
@@ -227,8 +217,8 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
               </View>
             )}
 
-            {/* Сообщение об ошибке / отсутствии микрофона */}
-            {errorMessage && (
+            {/* Предупреждение о микрофоне / ошибке */}
+            {errorMessage && errorMessage !== spokenResponse && (
               <View className="rounded-2xl bg-[#FFF5EC] border border-[#C4552D]/35 p-3">
                 <Text className="text-xs font-medium text-[#8F4E00] leading-snug">
                   {errorMessage}
@@ -236,11 +226,13 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
               </View>
             )}
 
-            {/* Крупные кнопки смыслового выбора (>= 56 dp) */}
+            {/* Крупные кнопки выбора / шагов сценария (>= 56 dp) */}
             {(status === 'suggesting' || status === 'error') && suggestions.length > 0 && (
               <View testID="voice-suggestions-list" className="gap-2 mt-1">
                 <Text className="text-xs font-bold text-[#7F776E] px-1">
-                  Близкие по смыслу действия:
+                  {dialogStage === 'confirm_save_or_preview'
+                    ? 'Выберите режим применения:'
+                    : 'Подходящие действия и шаги:'}
                 </Text>
                 {suggestions.map((item, idx) => (
                   <Pressable
@@ -249,7 +241,7 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
                     onPress={() => onSelectSuggestion(item)}
                     accessibilityRole="button"
                     accessibilityLabel={item.label}
-                    className="min-h-[56px] w-full rounded-2xl bg-white border border-[rgba(88,80,72,0.16)] px-4 py-3 flex-row items-center gap-3 shadow-sm active:scale-[0.98]"
+                    className="min-h-[56px] w-full rounded-2xl bg-white border border-[rgba(88,80,72,0.16)] px-4 py-3 flex-row items-center gap-3 active:scale-[0.98]"
                   >
                     <View className="w-10 h-10 rounded-xl bg-[#F9EFE7] items-center justify-center">
                       {renderVoiceIcon(item.icon, '#C4552D')}
@@ -270,41 +262,18 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
             )}
           </ScrollView>
 
-          {/* Ручной ввод команды (резервный режим для шумной кухни / браузера) */}
-          <View className="flex-row items-center gap-2 mb-3">
-            <TextInput
-              testID="voice-manual-input"
-              value={manualText}
-              onChangeText={handleManualTextChange}
-              placeholder="Или введите команду текстом..."
-              placeholderTextColor="#9A9188"
-              onSubmitEditing={handleManualSend}
-              returnKeyType="send"
-              className="flex-1 min-h-[48px] rounded-xl bg-white border border-[rgba(88,80,72,0.16)] px-3.5 text-sm text-[#34302B]"
-            />
-            <Pressable
-              testID="voice-manual-submit-btn"
-              onPress={handleManualSend}
-              accessibilityRole="button"
-              accessibilityLabel="Выполнить введённую команду"
-              className="w-12 h-12 rounded-xl bg-[#4E8657] items-center justify-center active:scale-95"
-            >
-              <Send size={18} color="#FCFBF9" />
-            </Pressable>
-          </View>
-
-          {/* Главные кнопки управления (>= 56 dp) */}
+          {/* Главная кнопка голосового управления (>= 56 dp) */}
           {status === 'listening' ? (
             <Pressable
               testID="voice-stop-record-btn"
               onPress={onStopListening}
               accessibilityRole="button"
               accessibilityLabel="Остановить запись"
-              className="min-h-[56px] w-full rounded-2xl bg-[#C4552D] flex-row items-center justify-center gap-2.5 shadow-sm active:scale-[0.98]"
+              className="min-h-[56px] w-full rounded-2xl bg-[#C4552D] flex-row items-center justify-center gap-2.5 active:scale-[0.98]"
             >
               <Square size={18} color="#FCFBF9" />
               <Text className="text-base font-bold text-[#FCFBF9] font-display">
-                Остановить и выполнить
+                Остановить и ответить
               </Text>
             </Pressable>
           ) : (
@@ -312,8 +281,8 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
               testID="voice-retry-listen-btn"
               onPress={onRetryListening}
               accessibilityRole="button"
-              accessibilityLabel="Сказать ещё раз"
-              className="min-h-[56px] w-full rounded-2xl bg-[#C4552D] flex-row items-center justify-center gap-2.5 shadow-sm active:scale-[0.98]"
+              accessibilityLabel="Сказать команду голосом"
+              className="min-h-[56px] w-full rounded-2xl bg-[#C4552D] flex-row items-center justify-center gap-2.5 active:scale-[0.98]"
             >
               <RotateCcw size={18} color="#FCFBF9" />
               <Text className="text-base font-bold text-[#FCFBF9] font-display">
@@ -328,13 +297,32 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
 };
 
 /**
- * Компактный глобальный контроллер с плавающей кнопкой микрофона для второстепенных экранов.
- * Размещается в корневом лэйауте поверх экранов (тач-зона 48x48 dp).
+ * Изолированный глобальный контроллер голосового помощника.
+ * Принимает вызовы через Zustand-стор (0 перерисовок Главного экрана).
  */
-export const GlobalKitchenVoiceLauncher: React.FC<{ hideTriggerButton?: boolean }> = ({
-  hideTriggerButton = false,
-}) => {
+export const GlobalKitchenVoiceLauncher: React.FC<{
+  hideTriggerButton?: boolean;
+  isGlobalHost?: boolean;
+}> = ({ hideTriggerButton = false, isGlobalHost = false }) => {
   const voice = useKitchenVoice();
+  const openRequestCount = useKitchenVoiceStore((state) => state.openRequestCount);
+  const setGlobalHostMounted = useKitchenVoiceStore((state) => state.setGlobalHostMounted);
+  const lastHandledCountRef = useRef(openRequestCount);
+
+  useEffect(() => {
+    if (!isGlobalHost) return;
+    setGlobalHostMounted(true);
+    return () => {
+      setGlobalHostMounted(false);
+    };
+  }, [isGlobalHost, setGlobalHostMounted]);
+
+  useEffect(() => {
+    if (openRequestCount > lastHandledCountRef.current) {
+      lastHandledCountRef.current = openRequestCount;
+      void voice.openAndListen();
+    }
+  }, [openRequestCount, voice]);
 
   return (
     <>
@@ -350,7 +338,7 @@ export const GlobalKitchenVoiceLauncher: React.FC<{ hideTriggerButton?: boolean 
             }}
             accessibilityRole="button"
             accessibilityLabel="Открыть голосового помощника"
-            className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center shadow-lg border border-[#FCFBF9]/40 active:scale-95"
+            className="w-12 h-12 rounded-full bg-[#C4552D] items-center justify-center border border-[#FCFBF9]/40 active:scale-95"
           >
             <Mic size={22} color="#FCFBF9" />
           </Pressable>
@@ -360,6 +348,7 @@ export const GlobalKitchenVoiceLauncher: React.FC<{ hideTriggerButton?: boolean 
       <KitchenVoiceOverlay
         visible={voice.isOpen}
         status={voice.status}
+        dialogStage={voice.dialogStage}
         liveTranscript={voice.liveTranscript}
         volumeLevel={voice.volumeLevel}
         spokenResponse={voice.spokenResponse}
@@ -370,13 +359,19 @@ export const GlobalKitchenVoiceLauncher: React.FC<{ hideTriggerButton?: boolean 
         onRetryListening={() => {
           void voice.openAndListen();
         }}
-        onSubmitManualText={(text) => {
-          void voice.submitManualTranscript(text);
-        }}
         onSelectSuggestion={(candidate) => {
           void voice.selectSuggestion(candidate);
         }}
       />
     </>
   );
+};
+
+/**
+ * Запасной контейнер для изолированного рендера DashboardScreen (например, в тестах без RootLayout).
+ */
+export const DashboardVoiceFallbackHost: React.FC = () => {
+  const globalHostMounted = useKitchenVoiceStore((state) => state.globalHostMounted);
+  if (globalHostMounted) return null;
+  return <GlobalKitchenVoiceLauncher hideTriggerButton />;
 };

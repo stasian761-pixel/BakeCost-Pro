@@ -104,6 +104,7 @@ export default function RootLayout() {
         />
       </Stack>
       <GlobalKitchenVoiceLauncher
+        isGlobalHost
         hideTriggerButton={pathname === '/' || pathname === '/index' || pathname === '/(tabs)'}
       />
       <BetaAccessGate />

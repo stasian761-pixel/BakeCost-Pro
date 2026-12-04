@@ -10,6 +10,7 @@ import {
   roundCurrency,
   roundUnitCost,
 } from './pricing-math';
+import { bumpVoiceCacheEpoch } from './voice-cache-bus';
 
 export { calculateRecommendedSellingPrice, type OrderInflationImpact };
 
@@ -370,6 +371,7 @@ export async function updateIngredientPriceAndCascade(
     // 6. ЗАЩИТА ЗАКАЗОВ (Order Price Protection Guard):
     // Таблица `orders` строго НЕ обновляется! Согласованные суммы и слепки цен неприкосновенны.
 
+    bumpVoiceCacheEpoch(database);
     return {
       ingredientId,
       ingredientName: targetIng.name,

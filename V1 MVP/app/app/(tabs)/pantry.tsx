@@ -15,6 +15,7 @@ import { KitchenButton, KitchenCard, KitchenScreen } from '@/ui';
 import { NBSP, formatCurrency } from '@/utils/currency';
 import { formatCountRu } from '@/utils/pluralize';
 import * as Haptics from 'expo-haptics';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AlertTriangle,
   Apple,
@@ -107,6 +108,8 @@ function buildCascadeToastMessage(ingredientName: string, summary?: RepriceSumma
 }
 
 export default function PantryScreen() {
+  const router = useRouter();
+  const routeParams = useLocalSearchParams<{ openCreate?: string; prefillName?: string }>();
   const [ingredientsList, setIngredientsList] = useState<PantryIngredientItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -169,6 +172,17 @@ export default function PantryScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (routeParams.openCreate === 'true') {
+      setAddName(typeof routeParams.prefillName === 'string' ? routeParams.prefillName : '');
+      setFormError(null);
+      setIsAddModalVisible(true);
+      if (typeof router.setParams === 'function') {
+        router.setParams({ openCreate: undefined, prefillName: undefined });
+      }
+    }
+  }, [routeParams.openCreate, routeParams.prefillName, router]);
 
   // Обработчик выбора категории
   const handleSelectCategory = (catId: string) => {

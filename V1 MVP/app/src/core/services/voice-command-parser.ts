@@ -1,70 +1,30 @@
 import { roundCurrency } from '@/core/services/pricing-math';
+import {
+  featureToSuggestion,
+  getFeatureById,
+  searchFeaturesVector,
+} from '@/core/services/voice-scenarios-catalog';
+import type {
+  ParsedVoiceCommand,
+  VoiceActionIcon,
+  VoiceIntentType,
+  VoiceParserContext,
+  VoiceSuggestionCandidate,
+} from '@/core/services/voice-types';
+import {
+  cleanSpeechNoise,
+  levenshteinDistance,
+  stemRussianWord,
+} from '@/core/services/voice-vector-engine';
 
-/**
- * Типы интентов голосового помощника кондитера (VF-013).
- * Все термины ориентированы на живую речь мастера (без жаргона «Скейлер»/«Геометрия»).
- */
-export type VoiceIntentType =
-  | 'NAVIGATE_HOME'
-  | 'NAVIGATE_PANTRY'
-  | 'NAVIGATE_CALCULATOR'
-  | 'NAVIGATE_PAN_RESCALE'
-  | 'NAVIGATE_ORDERS'
-  | 'NAVIGATE_CALENDAR'
-  | 'NAVIGATE_SETTINGS'
-  | 'SCALE_DIAMETER'
-  | 'SCALE_RECTANGLE'
-  | 'SET_LOSS_PRESET'
-  | 'SET_PACKAGING'
-  | 'SET_MARGIN'
-  | 'QUERY_PRICE'
-  | 'QUERY_INFLATION'
-  | 'QUERY_TODAY_ORDERS'
-  | 'CALL_CLIENT'
-  | 'WHATSAPP_CLIENT'
-  | 'RECORD_WEIGHT'
-  | 'MARK_ORDER_READY'
-  | 'ORAL_KITCHEN_MATH'
-  | 'DICTATE_ORDER_NOTE'
-  | 'UNKNOWN_SUGGEST';
-
-export type VoiceActionIcon =
-  | 'ruler'
-  | 'scale'
-  | 'shopping-bag'
-  | 'calculator'
-  | 'calendar'
-  | 'phone'
-  | 'message'
-  | 'note'
-  | 'settings'
-  | 'home'
-  | 'alert';
-
-export interface VoiceSuggestionCandidate {
-  intent: VoiceIntentType;
-  confidence: number; // 0..100
-  label: string;
-  description?: string;
-  icon: VoiceActionIcon;
-  params: Record<string, string | number>;
-}
-
-export interface ParsedVoiceCommand {
-  rawTranscript: string;
-  normalizedTranscript: string;
-  primaryIntent: VoiceIntentType;
-  confidence: number; // >= 80 — автовыполнение; 35..79 — кнопки подтверждения; < 35 — базовые подсказки
-  shouldAutoExecute: boolean;
-  params: Record<string, string | number>;
-  ttsResponse: string;
-  suggestions: VoiceSuggestionCandidate[];
-}
-
-export interface VoiceParserContext {
-  knownClientNames?: readonly string[];
-  knownIngredientNames?: readonly string[];
-}
+export type {
+  ParsedVoiceCommand,
+  VoiceActionIcon,
+  VoiceIntentType,
+  VoiceParserContext,
+  VoiceSuggestionCandidate,
+};
+export { levenshteinDistance, stemRussianWord };
 
 // =============================================================================
 // 1. Нормализация русских числительных и мер веса/размера
@@ -286,53 +246,7 @@ export function normalizeRussianNumbers(rawText: string): string {
 }
 
 // =============================================================================
-// 2. Лёгкий русский стеммер и расстояние Левенштейна
-// =============================================================================
-
-const RU_ENDINGS_REGEX =
-  /(ами|ями|ого|его|ому|ему|ими|ыми|ться|ешь|ишь|ете|ите|ать|ять|ить|еть|ут|ют|ат|ят|ал|ял|ил|ая|яя|ое|ее|ые|ие|ую|юю|ой|ей|ом|ем|ах|ях|у|ю|а|я|е|и|ы|о|ь|й)$/;
-
-/**
- * Отбрасывает частотные падежные и глагольные окончания для смыслового сопоставления слов.
- */
-export function stemRussianWord(word: string): string {
-  const clean = word
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/[^а-яa-z0-9]/g, '');
-  if (clean.length <= 3) return clean;
-  const stemmed = clean.replace(RU_ENDINGS_REGEX, '');
-  return stemmed.length >= 3 ? stemmed : clean.slice(0, 3);
-}
-
-/**
- * Вычисляет расстояние Левенштейна между двумя строками.
- */
-export function levenshteinDistance(a: string, b: string): number {
-  const s1 = a.toLowerCase();
-  const s2 = b.toLowerCase();
-  if (s1 === s2) return 0;
-  if (s1.length === 0) return s2.length;
-  if (s2.length === 0) return s1.length;
-
-  const prev = Array.from({ length: s2.length + 1 }, (_, idx) => idx);
-  const curr = new Array<number>(s2.length + 1).fill(0);
-
-  for (let i = 1; i <= s1.length; i += 1) {
-    curr[0] = i;
-    for (let j = 1; j <= s2.length; j += 1) {
-      const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
-      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
-    }
-    for (let j = 0; j <= s2.length; j += 1) {
-      prev[j] = curr[j];
-    }
-  }
-  return prev[s2.length];
-}
-
-// =============================================================================
-// 3. Вспомогательные экстракторы параметров
+// 2. Вспомогательные экстракторы параметров (стеммер и Левенштейн импортируются из voice-vector-engine)
 // =============================================================================
 
 function extractAllNumbers(text: string): number[] {
@@ -535,134 +449,17 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
 }
 
 // =============================================================================
-// 5. Кластерный смысловой скоринг для живых разговорных фраз (Semantic Fallback)
+// 4. Векторный смысловой фоллбэк на единой матрице фич (DRY)
 // =============================================================================
-
-interface SemanticRule {
-  intent: VoiceIntentType;
-  label: string;
-  icon: VoiceActionIcon;
-  stems: { stem: string; weight: number }[];
-  defaultParams?: Record<string, string | number>;
-}
-
-const SEMANTIC_CLUSTERS: SemanticRule[] = [
-  {
-    intent: 'NAVIGATE_PAN_RESCALE',
-    label: 'Пересчёт формы и яиц',
-    icon: 'ruler',
-    stems: [
-      { stem: 'форм', weight: 3.2 },
-      { stem: 'диаметр', weight: 4.0 },
-      { stem: 'кольц', weight: 3.5 },
-      { stem: 'противн', weight: 3.5 },
-      { stem: 'маленьк', weight: 2.2 },
-      { stem: 'больш', weight: 2.0 },
-      { stem: 'побольш', weight: 2.8 },
-      { stem: 'поменьш', weight: 2.8 },
-      { stem: 'увелич', weight: 2.8 },
-      { stem: 'уменьш', weight: 2.8 },
-      { stem: 'пересчита', weight: 2.4 },
-      { stem: 'перевод', weight: 2.2 },
-      { stem: 'размер', weight: 2.5 },
-      { stem: 'яйц', weight: 2.2 },
-      { stem: 'яиц', weight: 2.2 },
-    ],
-  },
-  {
-    intent: 'NAVIGATE_CALCULATOR',
-    label: 'Калькулятор себестоимости и веса',
-    icon: 'calculator',
-    stems: [
-      { stem: 'калькулятор', weight: 4.0 },
-      { stem: 'посчита', weight: 2.6 },
-      { stem: 'расчет', weight: 3.2 },
-      { stem: 'себестоим', weight: 3.8 },
-      { stem: 'прибыл', weight: 3.0 },
-      { stem: 'марж', weight: 3.0 },
-      { stem: 'вес', weight: 2.2 },
-      { stem: 'налог', weight: 2.5 },
-      { stem: 'упек', weight: 2.8 },
-      { stem: 'срезк', weight: 2.8 },
-      { stem: 'упаков', weight: 2.5 },
-      { stem: 'коробк', weight: 2.5 },
-      { stem: 'торт', weight: 1.6 },
-      { stem: 'сдела', weight: 1.4 },
-    ],
-  },
-  {
-    intent: 'NAVIGATE_PANTRY',
-    label: 'Открыть Кладовую сырья',
-    icon: 'shopping-bag',
-    stems: [
-      { stem: 'кладов', weight: 4.5 },
-      { stem: 'ингредиент', weight: 4.0 },
-      { stem: 'сырь', weight: 3.8 },
-      { stem: 'склад', weight: 3.5 },
-      { stem: 'продукт', weight: 3.0 },
-      { stem: 'подорож', weight: 3.2 },
-      { stem: 'инфляц', weight: 3.5 },
-      { stem: 'поменя', weight: 1.8 },
-      { stem: 'цен', weight: 2.2 },
-      { stem: 'масл', weight: 2.0 },
-      { stem: 'сливк', weight: 2.0 },
-    ],
-  },
-  {
-    intent: 'NAVIGATE_CALENDAR',
-    label: 'Календарь дедлайнов на сегодня',
-    icon: 'calendar',
-    stems: [
-      { stem: 'календар', weight: 4.5 },
-      { stem: 'дедлайн', weight: 4.2 },
-      { stem: 'сегодн', weight: 2.0 },
-      { stem: 'завтр', weight: 2.0 },
-      { stem: 'отдава', weight: 3.2 },
-      { stem: 'успева', weight: 2.6 },
-      { stem: 'график', weight: 3.0 },
-      { stem: 'расписан', weight: 3.0 },
-      { stem: 'горящ', weight: 3.5 },
-    ],
-  },
-  {
-    intent: 'NAVIGATE_ORDERS',
-    label: 'Журнал заказов и выдача',
-    icon: 'scale',
-    stems: [
-      { stem: 'заказ', weight: 3.4 },
-      { stem: 'журнал', weight: 3.8 },
-      { stem: 'клиент', weight: 2.5 },
-      { stem: 'выда', weight: 3.0 },
-      { stem: 'весах', weight: 3.0 },
-      { stem: 'задаток', weight: 2.8 },
-      { stem: 'предоплат', weight: 2.8 },
-    ],
-  },
-  {
-    intent: 'NAVIGATE_SETTINGS',
-    label: 'Настройки и реквизиты СБП',
-    icon: 'settings',
-    stems: [
-      { stem: 'настро', weight: 4.2 },
-      { stem: 'сбп', weight: 4.2 },
-      { stem: 'реквизит', weight: 4.0 },
-      { stem: 'карт', weight: 2.2 },
-      { stem: 'экран', weight: 2.4 },
-      { stem: 'ставк', weight: 2.5 },
-    ],
-  },
-];
 
 function scoreSemanticFallback(
   rawText: string,
   normalizedText: string,
   context: VoiceParserContext,
 ): VoiceSuggestionCandidate[] {
-  const words = normalizedText.split(/\s+/).filter(Boolean);
-  const stems = words.map(stemRussianWord);
   const scored: VoiceSuggestionCandidate[] = [];
 
-  // 1. Проверяем, есть ли в произвольной речи имя клиента из базы или заметка для заказа
+  // 1. Имя клиента из базы + заметка или связь
   const matchedClient = extractClientNameAfterCue(
     rawText,
     normalizedText,
@@ -692,41 +489,25 @@ function scoreSemanticFallback(
     });
   }
 
-  // 2. Кластерная оценка всех экранов и инструментов по смыслу
-  for (const cluster of SEMANTIC_CLUSTERS) {
-    let rawScore = 0;
-    const matched = new Set<string>();
-
-    for (const s of stems) {
-      for (const ruleStem of cluster.stems) {
-        if (
-          !matched.has(ruleStem.stem) &&
-          (s.startsWith(ruleStem.stem) ||
-            (ruleStem.stem.startsWith(s) && s.length >= 4) ||
-            levenshteinDistance(s, ruleStem.stem) <= 1)
-        ) {
-          rawScore += ruleStem.weight;
-          matched.add(ruleStem.stem);
-        }
-      }
+  // 2. Косинусный векторный поиск по единому каталогу VOICE_FEATURE_CATALOG
+  const vectorHits = searchFeaturesVector(normalizedText, { limit: 6 });
+  for (const hit of vectorHits) {
+    const confidence = Math.min(78, Math.round(hit.score * 175));
+    if (confidence >= 35) {
+      scored.push(featureToSuggestion(hit.feature, confidence));
     }
+  }
 
-    if (rawScore >= 2.6) {
-      // Нормализация в диапазон 35..78 (чтобы нечёткие фразы всегда давали кнопки подтверждения)
-      const confidence = Math.min(78, Math.max(38, Math.round(rawScore * 11)));
-      scored.push({
-        intent: cluster.intent,
-        confidence,
-        label: cluster.label,
-        icon: cluster.icon,
-        params: cluster.defaultParams ?? {},
-      });
+  // Гарантируем доступность Калькулятора в подсказках при разговорах о весе/размере/расчёте торта
+  if (/(?:торт|вес|побольш|гост|размер|форм)/.test(normalizedText)) {
+    const calcFeature = getFeatureById('edit_weight_buffer');
+    if (calcFeature && !scored.some((s) => s.intent === 'NAVIGATE_CALCULATOR')) {
+      scored.push(featureToSuggestion(calcFeature, 45));
     }
   }
 
   scored.sort((a, b) => b.confidence - a.confidence);
 
-  // Возвращаем до 3 уникальных вариантов
   const unique: VoiceSuggestionCandidate[] = [];
   const seen = new Set<VoiceIntentType>();
   for (const item of scored) {
@@ -754,7 +535,8 @@ export function parseKitchenVoiceCommand(
   context: VoiceParserContext = {},
 ): ParsedVoiceCommand {
   const trimmed = rawTranscript.trim();
-  const normalized = normalizeRussianNumbers(trimmed);
+  const speechClean = cleanSpeechNoise(trimmed);
+  const normalized = normalizeRussianNumbers(speechClean || trimmed);
   const nums = extractAllNumbers(normalized);
 
   if (!trimmed) {
@@ -765,8 +547,165 @@ export function parseKitchenVoiceCommand(
       confidence: 0,
       shouldAutoExecute: false,
       params: {},
-      ttsResponse: 'Я не расслышала команду. Повторите, пожалуйста.',
+      ttsResponse: 'Я не понял фразу, можете повторить?',
       suggestions: getDefaultQuickSuggestions(),
+    };
+  }
+
+  // 0. Быстрые команды переключения голоса (VF-13), подсветки кухни (VF-12) и сметы (VF-09)
+  if (
+    /(?:включи|поставь|выбери|переключи).*(?:мужск|женск).*голос|(?:мужской|женский)\s+голос/.test(
+      normalized,
+    )
+  ) {
+    const gender = /мужск/.test(normalized) ? 'male' : 'female';
+    const genderLabel = gender === 'male' ? 'мужской голос Дмитрия' : 'женский голос Алёны';
+    return {
+      rawTranscript: trimmed,
+      normalizedTranscript: normalized,
+      primaryIntent: 'SET_VOICE_GENDER',
+      confidence: 95,
+      shouldAutoExecute: true,
+      params: { gender },
+      ttsResponse: `Включаю ${genderLabel}`,
+      suggestions: [
+        {
+          intent: 'SET_VOICE_GENDER',
+          confidence: 95,
+          label: `Включить ${genderLabel}`,
+          icon: 'settings',
+          params: { gender },
+        },
+      ],
+    };
+  }
+
+  if (/(?:не гас|подсветк|режим кухни)/.test(normalized)) {
+    const enable = !/(?:выключ|отключ|убер)/.test(normalized);
+    return {
+      rawTranscript: trimmed,
+      normalizedTranscript: normalized,
+      primaryIntent: 'TOGGLE_KITCHEN_GUARD',
+      confidence: 92,
+      shouldAutoExecute: true,
+      params: { enable },
+      ttsResponse: enable ? 'Включаю подсветку экрана на кухне' : 'Отключаю режим подсветки экрана',
+      suggestions: [
+        {
+          intent: 'TOGGLE_KITCHEN_GUARD',
+          confidence: 92,
+          label: enable ? 'Не гасить экран' : 'Выключить подсветку кухни',
+          icon: 'settings',
+          params: { enable },
+        },
+      ],
+    };
+  }
+
+  if (/(?:открой|покажи|отправь).*смет/.test(normalized)) {
+    const client = extractClientNameAfterCue(trimmed, normalized, context.knownClientNames ?? []);
+    return {
+      rawTranscript: trimmed,
+      normalizedTranscript: normalized,
+      primaryIntent: 'OPEN_ORDER_QUOTE',
+      confidence: 92,
+      shouldAutoExecute: true,
+      params: client ? { clientName: client } : {},
+      ttsResponse: client ? `Открываю смету для ${client}` : 'Открываю смету заказа',
+      suggestions: [
+        {
+          intent: 'OPEN_ORDER_QUOTE',
+          confidence: 92,
+          label: client ? `Смета заказа: ${client}` : 'Открыть смету заказа',
+          icon: 'message',
+          params: client ? { clientName: client } : {},
+        },
+      ],
+    };
+  }
+
+  if (
+    /^(?:создай|добавь|новый|новая|оформи)\s+(?:заказ|торт|десерт|заготовк|сырь|ингредиент)/.test(
+      normalized,
+    )
+  ) {
+    if (/заказ/.test(normalized)) {
+      return {
+        rawTranscript: trimmed,
+        normalizedTranscript: normalized,
+        primaryIntent: 'CREATE_ORDER',
+        confidence: 94,
+        shouldAutoExecute: true,
+        params: { openCreate: true },
+        ttsResponse: 'Открываю создание нового заказа',
+        suggestions: [
+          {
+            intent: 'CREATE_ORDER',
+            confidence: 94,
+            label: 'Создать новый заказ',
+            icon: 'scale',
+            params: { openCreate: true },
+          },
+        ],
+      };
+    }
+    if (/заготовк|полуфабрикат/.test(normalized)) {
+      return {
+        rawTranscript: trimmed,
+        normalizedTranscript: normalized,
+        primaryIntent: 'CREATE_SUBRECIPE',
+        confidence: 94,
+        shouldAutoExecute: true,
+        params: { segment: 'subrecipes', openCreateSubRecipe: true },
+        ttsResponse: 'Открываю создание новой заготовки',
+        suggestions: [
+          {
+            intent: 'CREATE_SUBRECIPE',
+            confidence: 94,
+            label: 'Создать заготовку / полуфабрикат',
+            icon: 'note',
+            params: { segment: 'subrecipes', openCreateSubRecipe: true },
+          },
+        ],
+      };
+    }
+    if (/сырь|ингредиент/.test(normalized)) {
+      return {
+        rawTranscript: trimmed,
+        normalizedTranscript: normalized,
+        primaryIntent: 'CREATE_PANTRY_ITEM',
+        confidence: 94,
+        shouldAutoExecute: true,
+        params: { openCreate: true },
+        ttsResponse: 'Открываю добавление нового сырья в кладовую',
+        suggestions: [
+          {
+            intent: 'CREATE_PANTRY_ITEM',
+            confidence: 94,
+            label: 'Добавить сырьё в Кладовую',
+            icon: 'shopping-bag',
+            params: { openCreate: true },
+          },
+        ],
+      };
+    }
+    return {
+      rawTranscript: trimmed,
+      normalizedTranscript: normalized,
+      primaryIntent: 'CREATE_DESSERT',
+      confidence: 94,
+      shouldAutoExecute: true,
+      params: { mode: 'new' },
+      ttsResponse: 'Открываю расчёт нового торта',
+      suggestions: [
+        {
+          intent: 'CREATE_DESSERT',
+          confidence: 94,
+          label: 'Создать новый десерт',
+          icon: 'calculator',
+          params: { mode: 'new' },
+        },
+      ],
     };
   }
 
@@ -1265,27 +1204,10 @@ export function parseKitchenVoiceCommand(
 }
 
 function getDefaultQuickSuggestions(): VoiceSuggestionCandidate[] {
-  return [
-    {
-      intent: 'NAVIGATE_PAN_RESCALE',
-      confidence: 30,
-      label: 'Пересчитать форму и яйца',
-      icon: 'ruler',
-      params: {},
-    },
-    {
-      intent: 'NAVIGATE_CALCULATOR',
-      confidence: 25,
-      label: 'Посчитать себестоимость торта',
-      icon: 'calculator',
-      params: {},
-    },
-    {
-      intent: 'NAVIGATE_PANTRY',
-      confidence: 20,
-      label: 'Открыть Кладовую сырья',
-      icon: 'shopping-bag',
-      params: {},
-    },
-  ];
+  return ['scale_weight_pan', 'dessert_create', 'pantry_edit_price_cascade']
+    .map((id, idx) => {
+      const f = getFeatureById(id);
+      return f ? featureToSuggestion(f, 30 - idx * 5) : null;
+    })
+    .filter((item): item is VoiceSuggestionCandidate => item !== null);
 }

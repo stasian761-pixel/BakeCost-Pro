@@ -14,9 +14,11 @@ import {
   findDessertForVoice,
   findIngredientPriceForVoice,
   findOrderByClientVoiceQuery,
+  findSubRecipeForVoice,
   getClientNamesForVoiceContext,
   getInflationSummaryForVoice,
   getTodayOrdersSummaryForVoice,
+  getVoiceSearchSnapshot,
   queryVoiceFtsHits,
 } from '../voice-semantic-search';
 
@@ -113,5 +115,35 @@ describe('VoiceSemanticSearch (VF-013: SQLite FTS5 + Левенштейн + За
     const inflationSummary = await getInflationSummaryForVoice(db);
     expect(inflationSummary.affectedCount).toBeGreaterThan(0);
     expect(inflationSummary.summaryText).toContain('Подорожание сырья затронуло');
+  });
+
+  it('кэширует каталог в ОЗУ без пересборки FTS5 и обновляет кэш после изменений БД', async () => {
+    const { db } = createInMemorySqliteAppDb();
+    await seedPantryAutumn2026(db);
+    await seedStarterCatalog(db);
+
+    const snap1 = await getVoiceSearchSnapshot(db);
+    const snap2 = await getVoiceSearchSnapshot(db);
+    // Повторный вызов возвращает ту же ссылку из ОЗУ без обращений к БД
+    expect(snap2).toBe(snap1);
+    expect(snap1.subRecipes.length).toBeGreaterThan(0);
+
+    const subMatch = await findSubRecipeForVoice('бисквит', db);
+    expect(subMatch).not.toBeNull();
+
+    // После создания заказа ревизия кэша повышается, и снимок пересобирается автоматически
+    await createOrder(
+      {
+        clientName: 'Ирина Кэш',
+        dessertTitleSnapshot: 'Торт Прага',
+        cakeWeightKg: 2.0,
+        agreedPriceRub: 4200,
+        dueDate: dayjs().add(1, 'day').toISOString(),
+      },
+      db,
+    );
+    const snap3 = await getVoiceSearchSnapshot(db);
+    expect(snap3).not.toBe(snap1);
+    expect(snap3.clientNames).toContain('Ирина Кэш');
   });
 });

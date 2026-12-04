@@ -48,6 +48,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Linking,
   Modal,
   Platform,
@@ -503,10 +504,7 @@ export default function OrdersScreen() {
 
   return (
     <KitchenScreen>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 96 }}
-      >
+      <View className="flex-1">
         {/* App Header */}
         <View className="flex-row items-center justify-between pt-2 pb-3">
           <View>
@@ -567,119 +565,132 @@ export default function OrdersScreen() {
             <ActivityIndicator size="large" color="#C4552D" />
           </View>
         ) : view === 'calendar' ? (
-          /* Calendar Grid */
-          <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm">
-            {/* Навигация по месяцам календаря */}
-            <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-[rgba(88,80,72,0.08)]">
-              <Pressable
-                onPress={handlePrevMonth}
-                accessibilityRole="button"
-                accessibilityLabel="Предыдущий месяц"
-                hitSlop={6}
-                className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
-              >
-                <ChevronLeft size={20} color="#34302B" />
-              </Pressable>
-
-              <View className="items-center">
-                <Text className="text-sm font-bold text-[#34302B] font-display">
-                  {currentMonthTitle}
-                </Text>
-              </View>
-
-              <View className="flex-row items-center gap-2">
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 96 }}
+          >
+            {/* Calendar Grid */}
+            <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4">
+              {/* Навигация по месяцам календаря */}
+              <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-[rgba(88,80,72,0.08)]">
                 <Pressable
-                  onPress={handleTodayMonth}
+                  onPress={handlePrevMonth}
                   accessibilityRole="button"
-                  accessibilityLabel="Текущий месяц"
-                  hitSlop={8}
-                  className="px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
-                >
-                  <Text className="text-[11px] font-semibold text-[#C4552D]">Сегодня</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleNextMonth}
-                  accessibilityRole="button"
-                  accessibilityLabel="Следующий месяц"
+                  accessibilityLabel="Предыдущий месяц"
                   hitSlop={6}
                   className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
                 >
-                  <ChevronRight size={20} color="#34302B" />
+                  <ChevronLeft size={20} color="#34302B" />
                 </Pressable>
+
+                <View className="items-center">
+                  <Text className="text-sm font-bold text-[#34302B] font-display">
+                    {currentMonthTitle}
+                  </Text>
+                </View>
+
+                <View className="flex-row items-center gap-2">
+                  <Pressable
+                    onPress={handleTodayMonth}
+                    accessibilityRole="button"
+                    accessibilityLabel="Текущий месяц"
+                    hitSlop={8}
+                    className="px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                  >
+                    <Text className="text-[11px] font-semibold text-[#C4552D]">Сегодня</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleNextMonth}
+                    accessibilityRole="button"
+                    accessibilityLabel="Следующий месяц"
+                    hitSlop={6}
+                    className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-90"
+                  >
+                    <ChevronRight size={20} color="#34302B" />
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Заголовки дней недели (строго 7 колонок) */}
+              <View className="flex-row items-center justify-between pb-2 border-b border-[rgba(88,80,72,0.08)]">
+                {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
+                  <Text
+                    key={day}
+                    style={{ width: '14.28%', textAlign: 'center' }}
+                    className="text-xs font-semibold text-[#7F776E]"
+                  >
+                    {day}
+                  </Text>
+                ))}
+              </View>
+
+              {/* Сетка недель (каждая неделя — отдельная строка из 7 дней) */}
+              <View className="mt-2.5 gap-y-1.5">
+                {calendarWeeks.map((week) => (
+                  <View
+                    key={week.map((c) => c.key).join('_')}
+                    className="flex-row items-center justify-between"
+                  >
+                    {week.map((cell) => {
+                      const isCurrentDeviceMonth =
+                        dayjs().isSame(selectedMonthDate, 'month') &&
+                        dayjs().isSame(selectedMonthDate, 'year');
+                      const isToday = isCurrentDeviceMonth && cell.dayNumber === dayjs().date();
+                      const hasOrder = cell.dayNumber !== null && orderDaysSet.has(cell.dayNumber);
+                      const cellDay = cell.dayNumber;
+
+                      return (
+                        <View
+                          key={cell.key}
+                          style={{
+                            width: '14.28%',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {cellDay !== null ? (
+                            <Pressable
+                              onPress={() => {
+                                const targetDate = selectedMonthDate
+                                  .date(cellDay)
+                                  .format('YYYY-MM-DD');
+                                void handleOpenCreateModal(targetDate);
+                              }}
+                              testID={`calendar-day-${cellDay}`}
+                              hitSlop={4}
+                              className={`w-9 h-9 rounded-lg items-center justify-center active:scale-95 ${
+                                isToday
+                                  ? 'bg-[#C4552D]'
+                                  : hasOrder
+                                    ? 'bg-[#CAE6CF]'
+                                    : 'bg-[#FAF7F2]'
+                              }`}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${cellDay} ${selectedMonthDate.format('MMMM')}${isToday ? ', сегодня' : ''}${hasOrder ? ', есть заказы' : ''}`}
+                            >
+                              <Text
+                                className={`text-xs font-bold ${
+                                  isToday
+                                    ? 'text-white'
+                                    : hasOrder
+                                      ? 'text-[#35633D]'
+                                      : 'text-[#34302B]'
+                                }`}
+                              >
+                                {cellDay}
+                              </Text>
+                            </Pressable>
+                          ) : (
+                            <View className="w-9 h-9" />
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             </View>
-
-            {/* Заголовки дней недели (строго 7 колонок) */}
-            <View className="flex-row items-center justify-between pb-2 border-b border-[rgba(88,80,72,0.08)]">
-              {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
-                <Text
-                  key={day}
-                  style={{ width: '14.28%', textAlign: 'center' }}
-                  className="text-xs font-semibold text-[#7F776E]"
-                >
-                  {day}
-                </Text>
-              ))}
-            </View>
-
-            {/* Сетка недель (каждая неделя — отдельная строка из 7 дней) */}
-            <View className="mt-2.5 gap-y-1.5">
-              {calendarWeeks.map((week) => (
-                <View
-                  key={week.map((c) => c.key).join('_')}
-                  className="flex-row items-center justify-between"
-                >
-                  {week.map((cell) => {
-                    const isCurrentDeviceMonth =
-                      dayjs().isSame(selectedMonthDate, 'month') &&
-                      dayjs().isSame(selectedMonthDate, 'year');
-                    const isToday = isCurrentDeviceMonth && cell.dayNumber === dayjs().date();
-                    const hasOrder = cell.dayNumber !== null && orderDaysSet.has(cell.dayNumber);
-                    const cellDay = cell.dayNumber;
-
-                    return (
-                      <View
-                        key={cell.key}
-                        style={{ width: '14.28%', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        {cellDay !== null ? (
-                          <Pressable
-                            onPress={() => {
-                              const targetDate = selectedMonthDate
-                                .date(cellDay)
-                                .format('YYYY-MM-DD');
-                              void handleOpenCreateModal(targetDate);
-                            }}
-                            testID={`calendar-day-${cellDay}`}
-                            hitSlop={4}
-                            className={`w-9 h-9 rounded-lg items-center justify-center active:scale-95 ${
-                              isToday ? 'bg-[#C4552D]' : hasOrder ? 'bg-[#CAE6CF]' : 'bg-[#FAF7F2]'
-                            }`}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${cellDay} ${selectedMonthDate.format('MMMM')}${isToday ? ', сегодня' : ''}${hasOrder ? ', есть заказы' : ''}`}
-                          >
-                            <Text
-                              className={`text-xs font-bold ${
-                                isToday
-                                  ? 'text-white'
-                                  : hasOrder
-                                    ? 'text-[#35633D]'
-                                    : 'text-[#34302B]'
-                              }`}
-                            >
-                              {cellDay}
-                            </Text>
-                          </Pressable>
-                        ) : (
-                          <View className="w-9 h-9" />
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-          </View>
+          </ScrollView>
         ) : ordersList.length === 0 ? (
           <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-6 items-center">
             <Text className="font-display font-semibold text-base text-[#34302B] text-center">
@@ -690,9 +701,18 @@ export default function OrdersScreen() {
             </Text>
           </View>
         ) : (
-          /* Orders List */
-          <View className="gap-3">
-            {ordersList.map((item) => {
+          /* Виртуализированный список заказов для плавной работы на слабых устройствах */
+          <FlatList
+            className="flex-1"
+            data={ordersList}
+            keyExtractor={(item) => item.order.id}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+            contentContainerStyle={{ paddingBottom: 96 }}
+            renderItem={({ item }) => {
               const { order, dessertName, balanceDueRub, inflationImpact } = item;
               const statusLabel = ORDER_STATUS_LABELS[order.status] ?? 'В работе';
               const hasInflationShift = Math.abs(inflationImpact.inflationDeltaRub) >= 0.01;
@@ -702,7 +722,7 @@ export default function OrdersScreen() {
                 <View
                   key={order.id}
                   testID={`order-card-${order.orderNumber}`}
-                  className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm"
+                  className="mb-3 rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4"
                 >
                   <Pressable
                     onPress={() =>
@@ -868,10 +888,10 @@ export default function OrdersScreen() {
                   </View>
                 </View>
               );
-            })}
-          </View>
+            }}
+          />
         )}
-      </ScrollView>
+      </View>
 
       {/* Модальное окно взвешивания на весах и выдачи заказа (VF-007) */}
       <Modal

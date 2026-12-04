@@ -12,7 +12,7 @@
 
 * **Market Problem:** During cake assembly, caramel cooking, or cream whipping, a pastry chef's hands are coated in flour, ganache, or wearing nitrile gloves. Tapping a smartphone screen to check butter cost, rescale a baking pan from 16 to 22 cm, or note a client's allergy requires taking gloves off and washing hands (losing 3–5 minutes per cake, up to 40 minutes per shift).
 * **Zero-API Architectural Constraint:** Paid cloud LLM/AI APIs violate the V1 MVP Zero-Backend ($0/mo) and 100% Offline-First manifesto, while heavy local neural ONNX embedding models bloat the APK by +120–180 MB and risk OOM crashes on budget Android phones.
-* **Ideal Final Result (IFR):** The pastry chef taps a single oversized microphone button ($\ge 48 \times 48$ dp) and speaks naturally in Russian. Free native OS speech recognition (`@jamsch/expo-speech-recognition`) captures the entire continuous phrase, an algorithmic semantic scoring engine + Russian pastry synonym dictionary + SQLite FTS5 extracts intent/parameters in $<15$ ms with $+0$ MB APK bloat, executes the workflow (or proposes Top-2/Top-3 smart action buttons when phrased conversationally without trigger words), and responds aloud offline via `expo-speech`.
+* **Ideal Final Result (IFR):** The pastry chef taps a single oversized microphone button ($\ge 48 \times 48$ dp) and speaks naturally in Russian at up to $0.5\text{ m}$ distance. Free native OS speech recognition (`expo-speech-recognition`) captures up to 5 alternatives with extended silence windows, a lightweight O(L) noise/phonetic cleaner + sparse TF-IDF 3-gram vector index in RAM (`< 2 ms`, no SQLite FTS5 per-query rebuilds, optimized for 2–3 GB RAM smartphones) resolves either direct features (`VF-01..VF-13`) or guides the chef via a gender-aware conversational state machine without text-chat clutter, and responds aloud offline via `expo-speech` (Female «Алёна» / Male «Дмитрий»).
 
 ---
 
@@ -24,19 +24,25 @@
 
 ---
 
-## 3. Core Voice Command & Semantic Fallback Architecture
+## 3. Core Voice Command, Conversational Dialog & Vector Engine Architecture
 
 ```mermaid
 flowchart TD
-    MIC["🎙️ Нажатие микрофона (≥ 48 dp)"] --> STT["1. Нативный STT движок ОС<br/>(@jamsch/expo-speech-recognition)<br/>Свободное распознавание всей фразы"]
-    STT -->|Живой текст на русском| NORM["2. Лингвистический нормализатор<br/>(Числительные ➔ цифры, стемминг, очистка стоп-слов)"]
-    NORM --> PARSE{"3. Алгоритмический NLU парсер + SQLite FTS5<br/>(Оценка уверенности 0..100%)"}
-    
-    PARSE -->|"Уверенность ≥ 80%<br/>(Чёткий интент)"| EXEC["4А. Прямое выполнение действия<br/>(Роутер / Pan Scaler / Расчет / SQLite / Звонок)"]
-    PARSE -->|"Уверенность 35%..79%<br/>(Живая речь без точных ключей)"| SUGGEST["4Б. Умные кнопки-предложения (Топ-2/3)<br/>Крупные карточки ≥ 56 dp с подтверждением"]
-    PARSE -->|"Есть имя клиента или заметка<br/>без команды"| DICTATE["4В. Режим диктовки заметки<br/>Предложение сохранить в decorNotes заказа"]
-    
-    EXEC & SUGGEST & DICTATE --> TTS["5. Офлайн голосовой ответ (expo-speech)<br/>+ Heavy Haptics подтверждение"]
+    MIC["🎙️ Нажатие микрофона (≥ 48 dp, изолированный Zustand-стор)"] --> STT["1. Нативный STT движок ОС (expo-speech-recognition)<br/>maxAlternatives: 5 · паузы 4500/3000/2200 мс · 230 мс после TTS"]
+    STT -->|Текст на русском| CLEAN["2. Лёгкий шумоочиститель + фонетический нормализатор<br/>(без тяжёлого DSP в JS, до 0,5 м)"]
+    CLEAN --> PARSE{"3. Единая матрица фич VF-01..VF-13<br/>+ Косинусный векторный индекс в ОЗУ (< 2 мс)"}
+
+    PARSE -->|"Чёткий интент (≥ 80%)"| SAVE_CHECK{"Затрагивает рецепт / вес / слои?"}
+    PARSE -->|"1-й сбой"| RETRY["🔁 «Я не понял(а) фразу, можете повторить?»<br/>+ Авто-включение микрофона"]
+    RETRY -->|"2-й сбой"| FALLBACK{"Тишина или сложная цель?"}
+    FALLBACK -->|"Тишина/шум"| VAR["📂 «Предложить вам варианты?»<br/>➔ Заказы / Десерты / Кладовая<br/>➔ Создание / Редактирование ➔ Параметр"]
+    FALLBACK -->|"Слова есть (цель)"| CHUNK["🧩 Чанкер + Цепочка зависимостей<br/>(Вес ➔ Заготовка/Тип/Влага ➔ Сырьё ➔ Расчёт)"]
+
+    SAVE_CHECK -->|"ДА"| GUARD["🛡️ «Перезаполнить поля с сохранением в основной рецепт<br/>или просто заполнить поля для проверки?»"]
+    SAVE_CHECK -->|"НЕТ"| EXEC["⚡ Выполнение + TTS (Алёна / Дмитрий)"]
+    CHUNK --> GUARD
+    GUARD -->|"Для проверки"| PREVIEW["👁️ voiceSaveMode=preview (без записи в SQLite)"]
+    GUARD -->|"С сохранением"| COMMIT["💾 voiceSaveMode=save (обновление в SQLite)"]
 ```
 
 ---
@@ -68,9 +74,10 @@ Technical jargon (such as «Скейлер» or «Геометрия») is compl
 
 1. **AC-1 (100% Offline & Zero API Cost):** Voice parsing, semantic suggestion scoring, SQLite FTS5 search, and TTS responses (`expo-speech`) operate with zero external paid APIs and zero network dependencies during processing.
 2. **AC-2 (Natural Russian Number & Kitchen Parsing):** Spoken Russian numerals («двадцать два», «полтора килограмма», «две тысячи сто») accurately normalize into numeric parameters (`22`, `1.5`, `2100`).
-3. **AC-3 (Conversational Semantic Fallback):** Any free-form phrase without exact command triggers produces ranked Top-2/Top-3 contextually relevant oversized action buttons ($\ge 56$ dp) within $<15$ ms and offers to save client notes when a customer name is detected.
-4. **AC-4 (No Jargon):** Kitchen prompts, voice responses, and UI hints exclusively use natural baker terms («Пересчитай форму», «Другой диаметр», «Увеличь рецепт») without «Скейлер» or «Геометрия».
-5. **AC-5 (Kitchen Ergonomics):** Voice activation button is $\ge 48 \times 48$ dp, all suggested action buttons in the overlay are $\ge 56$ dp, and recognition states trigger appropriate Heavy/Success/Warning Haptics without `#000000` colors.
+3. **AC-3 (Conversational Dialog Machine & Goal Chunking):** Pure voice overlay (no text-chat input box) provides a gender-inflected multi-turn state machine (`retry_after_miss` -> `offer_variants` / `ask_goal` -> section `Заказы/Десерты/Кладовая` -> `Создание/Редактирование` -> parameter) with automatic hands-free mic restart (`230 ms` anti-echo guard after TTS), semantic clause chunking (`splitIntoSemanticChunks`), and RAM vector lookup (`< 5 ms`).
+4. **AC-4 (Recipe Protection Confirmation & No Jargon):** Any recipe/weight/layers/losses edit asks *«Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?»* (`voiceSaveMode='preview' | 'save'`), and all UI hints exclusively use baker terminology without «Скейлер» or «Геометрия».
+5. **AC-5 (Low-RAM Performance & Kitchen Ergonomics):** Voice state is isolated in `useKitchenVoiceStore` (`0` Dashboard re-renders), volume level updates are quantized (`250 ms`), catalogs cache in RAM via `voice-cache-bus.ts` (instead of per-query FTS5 rebuilds), `desserts.tsx`/`orders.tsx` use virtualized `<FlatList>`, buttons are $\ge 48 / 56$ dp, with zero `#000000` colors.
+6. **AC-6 (Male & Female Voice Selection):** Users can switch between Female («Алёна») and Male («Дмитрий») offline Russian voices in Settings (saved in SQLite) or by voice command.
 
 ---
 

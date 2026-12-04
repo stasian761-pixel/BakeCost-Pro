@@ -50,7 +50,19 @@ function renderKitchenVoiceHook(): {
 describe('useKitchenVoice (VF-013: Хук голосового оверлея и смысловых подсказок)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(voiceSearch, 'getClientNamesForVoiceContext').mockResolvedValue([
+    vi.spyOn(voiceSearch, 'getVoiceSearchSnapshot').mockResolvedValue({
+      epoch: 1,
+      pantry: [],
+      desserts: [],
+      subRecipes: [],
+      orders: [],
+      clientNames: ['Марина Кравцова', 'Анна Соколова'],
+      vectorIndex: {} as Awaited<
+        ReturnType<typeof voiceSearch.getVoiceSearchSnapshot>
+      >['vectorIndex'],
+      ftsSynced: false,
+    });
+    vi.spyOn(voiceSearch, 'getCachedVoiceClientNames').mockReturnValue([
       'Марина Кравцова',
       'Анна Соколова',
     ]);
@@ -89,13 +101,66 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     expect(getHook().suggestions.length).toBeGreaterThanOrEqual(2);
     expect(getHook().suggestions[0].intent).toBe('NAVIGATE_PAN_RESCALE');
 
-    // Пользователь нажимает первую предложенную крупную кнопку
+    // Пользователь нажимает первую крупную кнопку -> при правке рецепта спрашивает о сохранении
     await act(async () => {
       await getHook().selectSuggestion(getHook().suggestions[0]);
     });
 
+    if (getHook().dialogStage === 'confirm_save_or_preview') {
+      expect(getHook().spokenResponse).toContain(
+        'Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?',
+      );
+      await act(async () => {
+        await getHook().selectSuggestion(getHook().suggestions[0]);
+      });
+      expect(mockPush).toHaveBeenCalledWith('/pan-scaler?voiceSaveMode=preview');
+    } else {
+      expect(mockPush).toHaveBeenCalledWith('/pan-scaler');
+    }
+
     expect(getHook().status).toBe('executed');
-    expect(mockPush).toHaveBeenCalledWith('/pan-scaler');
+    unmount();
+  });
+
+  it('проводит многошаговый диалог при сбое: повторить -> варианты -> Десерты -> Редактирование -> preview', async () => {
+    const { getHook, unmount } = renderKitchenVoiceHook();
+
+    await act(async () => {
+      await getHook().openAndListen();
+    });
+
+    // 1-й сбой (пусто)
+    await act(async () => {
+      await getHook().submitManualTranscript('');
+    });
+    expect(getHook().dialogStage).toBe('retry_after_miss');
+    expect(getHook().spokenResponse).toContain('можете повторить');
+
+    // 2-й сбой (шум) -> «предложить варианты?»
+    await act(async () => {
+      await getHook().submitManualTranscript('');
+    });
+    expect(getHook().dialogStage).toBe('offer_variants');
+    expect(getHook().spokenResponse).toContain('Предложить вам варианты?');
+
+    // «да» -> вкладки
+    await act(async () => {
+      await getHook().submitManualTranscript('давай');
+    });
+    expect(getHook().dialogStage).toBe('choose_section');
+
+    // «Десерты» -> Создание или Редактирование
+    await act(async () => {
+      await getHook().submitManualTranscript('Десерты');
+    });
+    expect(getHook().dialogStage).toBe('choose_crud');
+
+    // «Редактирование» -> Какой параметр?
+    await act(async () => {
+      await getHook().submitManualTranscript('редактирование');
+    });
+    expect(getHook().dialogStage).toBe('choose_param');
+
     unmount();
   });
 

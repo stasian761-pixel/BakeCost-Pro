@@ -11,6 +11,7 @@ import {
   computeOrderInflationImpactFromValues,
   roundCurrency,
 } from '@/core/services/pricing-math';
+import { bumpVoiceCacheEpoch } from '@/core/services/voice-cache-bus';
 import { DEFAULT_WEIGHT_TOLERANCE_GRAMS } from '@/core/services/weight-buffer';
 import { generateUUID } from '@/utils/uuid';
 import dayjs from 'dayjs';
@@ -173,6 +174,7 @@ export async function recordOrderHandover(
     const nextList = [...list];
     nextList[idx] = updated;
     persistWebOrders(nextList);
+    bumpVoiceCacheEpoch(database);
     return updated;
   }
 
@@ -197,6 +199,7 @@ export async function recordOrderHandover(
       .where(eq(orders.id, params.orderId))
       .run();
 
+    bumpVoiceCacheEpoch(database);
     return {
       ...existing,
       actualWeightKg: safeActualWeight,
@@ -325,6 +328,7 @@ export async function createOrder(
 
     const nextList = [newOrder, ...list];
     persistWebOrders(nextList);
+    bumpVoiceCacheEpoch(database);
     return newOrder;
   }
 
@@ -365,6 +369,7 @@ export async function createOrder(
   };
 
   database.insert(orders).values(newOrder).run();
+  bumpVoiceCacheEpoch(database);
   return newOrder;
 }
 
@@ -484,6 +489,7 @@ export async function updateOrder(
   if (dto.status !== undefined) updateFields.status = dto.status;
 
   database.update(orders).set(updateFields).where(eq(orders.id, id)).run();
+  bumpVoiceCacheEpoch(database);
 
   const refreshed = database.select().from(orders).where(eq(orders.id, id)).get();
   return refreshed ?? ({ ...existing, ...updateFields } as OrderRecord);

@@ -14,6 +14,7 @@ import {
   getPantryIngredients,
 } from '@/core/repositories/ingredients-repository';
 import {
+  SUB_RECIPE_CATEGORY_FULL_LABELS as SUB_CATEGORY_LABELS,
   type SubRecipeCategory,
   computeCulinaryLosses,
   getDefaultLossConfigForCategory,
@@ -46,6 +47,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Modal,
   Platform,
   Pressable,
@@ -83,16 +85,6 @@ const TONE_BG_BY_CATEGORY: Record<DessertRecord['category'], string> = {
   other: 'bg-[#EEEAE3]',
 };
 
-const SUB_CATEGORY_LABELS: Record<SubRecipeCategory, string> = {
-  sponge: 'Бисквит / Корж',
-  cream: 'Крем / Начинка',
-  confit: 'Конфи / Ягоды',
-  caramel: 'Карамель / Пралине',
-  crunch: 'Хрустящий слой',
-  syrup: 'Пропитка / Сироп',
-  other: 'Полуфабрикат',
-};
-
 function formatWeightLabel(weightKg: number): string {
   if (weightKg >= 1) {
     const cleanKg = Number(weightKg.toFixed(2));
@@ -109,6 +101,10 @@ export default function DessertsScreen() {
     returnDessertId?: string;
     returnTab?: string;
     openToken?: string;
+    openCreateSubRecipe?: string;
+    voiceCategory?: string;
+    voiceBakeLoss?: string;
+    voiceTrimLoss?: string;
   }>();
   const routeSegment = typeof params.segment === 'string' ? params.segment : undefined;
   const routeEditSubRecipeId =
@@ -330,26 +326,62 @@ export default function DessertsScreen() {
     }
   }, [routeEditSubRecipeId, routeOpenToken, subRecipesList, handleOpenSubModal]);
 
-  const handleOpenNewSubModal = () => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  const handleOpenNewSubModal = useCallback(
+    (initialCat: SubRecipeCategory = 'cream', bakePct?: number, trimPct?: number) => {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+      const defaults = getDefaultLossConfigForCategory(initialCat);
+      const resolvedBake =
+        bakePct !== undefined && Number.isFinite(bakePct) ? bakePct : defaults.bakeLossPct;
+      const resolvedTrim =
+        trimPct !== undefined && Number.isFinite(trimPct) ? trimPct : defaults.trimLossPct;
+      setEditingSubRecipe(null);
+      setIsCreatingSubRecipe(true);
+      setNewSubName('');
+      setModalIngredients([]);
+      setIsPantryPickerOpen(false);
+      setNewSubRawWeight('500');
+      setNewSubRawCost('350');
+      setSubCategory(initialCat);
+      setSubBakeLoss(resolvedBake);
+      setDisplaySubBakeLoss(resolvedBake);
+      setSubTrimLoss(resolvedTrim);
+      setDisplaySubTrimLoss(resolvedTrim);
+      setSubFormError(null);
+      setSubToast(null);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (params.openCreateSubRecipe === 'true') {
+      setSegment('prep');
+      const cat = (
+        typeof params.voiceCategory === 'string' && params.voiceCategory in SUB_CATEGORY_LABELS
+          ? params.voiceCategory
+          : 'cream'
+      ) as SubRecipeCategory;
+      const bake = params.voiceBakeLoss ? Number.parseFloat(params.voiceBakeLoss) : undefined;
+      const trim = params.voiceTrimLoss ? Number.parseFloat(params.voiceTrimLoss) : undefined;
+      handleOpenNewSubModal(cat, bake, trim);
+      if (typeof router.setParams === 'function') {
+        router.setParams({
+          openCreateSubRecipe: undefined,
+          voiceCategory: undefined,
+          voiceBakeLoss: undefined,
+          voiceTrimLoss: undefined,
+        });
+      }
     }
-    const defaults = getDefaultLossConfigForCategory('cream');
-    setEditingSubRecipe(null);
-    setIsCreatingSubRecipe(true);
-    setNewSubName('');
-    setModalIngredients([]);
-    setIsPantryPickerOpen(false);
-    setNewSubRawWeight('500');
-    setNewSubRawCost('350');
-    setSubCategory('cream');
-    setSubBakeLoss(defaults.bakeLossPct);
-    setDisplaySubBakeLoss(defaults.bakeLossPct);
-    setSubTrimLoss(defaults.trimLossPct);
-    setDisplaySubTrimLoss(defaults.trimLossPct);
-    setSubFormError(null);
-    setSubToast(null);
-  };
+  }, [
+    params.openCreateSubRecipe,
+    params.voiceCategory,
+    params.voiceBakeLoss,
+    params.voiceTrimLoss,
+    handleOpenNewSubModal,
+    router,
+  ]);
 
   const handleSelectSubCategory = (cat: SubRecipeCategory) => {
     setSubCategory(cat);
@@ -583,10 +615,7 @@ export default function DessertsScreen() {
 
   return (
     <KitchenScreen>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 96 }}
-      >
+      <View className="flex-1">
         {/* App Header */}
         <View className="flex-row items-center justify-between pt-2 pb-3">
           <View>
@@ -673,339 +702,349 @@ export default function DessertsScreen() {
 
         {/* Category Chips (>= 48 dp) */}
         {segment === 'desserts' && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="mt-3 flex-row pb-1"
-          >
-            {CATEGORY_TABS.map((cat) => {
-              const isActive = activeCategory === cat.id;
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() => setActiveCategory(cat.id)}
-                  className={`min-h-[48px] rounded-full px-4 mr-2 items-center justify-center ${
-                    isActive ? 'bg-[#C4552D]' : 'border border-[rgba(88,80,72,0.12)] bg-white/75'
-                  }`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isActive }}
-                >
-                  <Text
-                    className={`text-xs font-semibold ${
-                      isActive ? 'text-[#FCFBF9]' : 'text-[#7F776E]'
+          <View className="mt-3 pb-1">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+              {CATEGORY_TABS.map((cat) => {
+                const isActive = activeCategory === cat.id;
+                return (
+                  <Pressable
+                    key={cat.id}
+                    onPress={() => setActiveCategory(cat.id)}
+                    className={`min-h-[48px] rounded-full px-4 mr-2 items-center justify-center ${
+                      isActive ? 'bg-[#C4552D]' : 'border border-[rgba(88,80,72,0.12)] bg-white/75'
                     }`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
                   >
-                    {cat.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                    <Text
+                      className={`text-xs font-semibold ${
+                        isActive ? 'text-[#FCFBF9]' : 'text-[#7F776E]'
+                      }`}
+                    >
+                      {cat.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
         )}
 
-        {/* Items List */}
+        {/* Виртуализированный список для плавной работы на бюджетных устройствах */}
         {isLoading ? (
           <View className="py-16 items-center justify-center">
             <ActivityIndicator size="large" color="#C4552D" />
           </View>
-        ) : (
-          <View className="mt-4 gap-3">
-            {segment === 'desserts' ? (
-              dessertsList.length === 0 ? (
-                <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center">
-                  <Text className="font-display font-semibold text-base text-[#34302B] text-center">
-                    Подходящие десерты не найдены
-                  </Text>
-                  <Text className="text-xs text-[#7F776E] text-center mt-1">
-                    Измените фильтр категории или создайте новый расчет в калькуляторе
-                  </Text>
-                </View>
-              ) : (
-                dessertsList.map((d) => {
-                  const hasHistory =
-                    d.previousCostPriceRub !== null &&
-                    Math.abs(d.calculatedCostPriceRub - d.previousCostPriceRub) >= 0.01;
-                  const delta =
-                    d.previousCostPriceRub !== null
-                      ? roundCurrency(d.calculatedCostPriceRub - d.previousCostPriceRub)
-                      : 0;
-                  const isPriceIncrease = delta > 0;
-                  const toneBg = TONE_BG_BY_CATEGORY[d.category] ?? 'bg-[#E8CBB5]';
-                  const categoryLabel = CATEGORY_LABELS[d.category] ?? 'Десерт';
-                  const isMarkedAsTemplate = templateIds.includes(d.id);
+        ) : segment === 'desserts' ? (
+          dessertsList.length === 0 ? (
+            <View className="mt-4 rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center">
+              <Text className="font-display font-semibold text-base text-[#34302B] text-center">
+                Подходящие десерты не найдены
+              </Text>
+              <Text className="text-xs text-[#7F776E] text-center mt-1">
+                Измените фильтр категории или создайте новый расчет в калькуляторе
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              className="flex-1 mt-4"
+              data={dessertsList}
+              keyExtractor={(d) => d.id}
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={6}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === 'android'}
+              contentContainerStyle={{ paddingBottom: 96, gap: 12 }}
+              renderItem={({ item: d }) => {
+                const hasHistory =
+                  d.previousCostPriceRub !== null &&
+                  Math.abs(d.calculatedCostPriceRub - d.previousCostPriceRub) >= 0.01;
+                const delta =
+                  d.previousCostPriceRub !== null
+                    ? roundCurrency(d.calculatedCostPriceRub - d.previousCostPriceRub)
+                    : 0;
+                const isPriceIncrease = delta > 0;
+                const toneBg = TONE_BG_BY_CATEGORY[d.category] ?? 'bg-[#E8CBB5]';
+                const categoryLabel = CATEGORY_LABELS[d.category] ?? 'Десерт';
+                const isMarkedAsTemplate = templateIds.includes(d.id);
 
-                  return (
-                    <View
-                      key={d.id}
-                      className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 shadow-sm overflow-hidden"
-                    >
-                      <Pressable
-                        testID={`dessert-card-${d.id}`}
-                        onPress={() => router.push(`/dessert/${d.id}`)}
-                        className="p-3.5 active:bg-[#FAF7F2]"
-                        accessibilityRole="button"
-                      >
-                        <View className="flex-row">
-                          <View
-                            className={`w-16 h-16 rounded-lg ${toneBg} items-center justify-center mr-3`}
-                          >
-                            <CookingPot size={24} color="#C4552D" />
-                          </View>
-                          <View className="flex-1 justify-center">
-                            <View className="flex-row items-center justify-between gap-2">
-                              <Text className="font-display font-semibold text-sm text-[#34302B] flex-1 mr-2">
-                                {d.name}
-                              </Text>
-                              <Text
-                                className="text-xs font-bold text-[#4E8657] shrink-0"
-                                style={{ flexShrink: 0 }}
-                              >
-                                {Math.round(d.targetMarginPercent)}%
-                              </Text>
-                            </View>
-                            <Text className="text-xs text-[#7F776E] mt-0.5">
-                              {formatWeightLabel(d.baseWeightKg)} · {categoryLabel}
-                            </Text>
-                            <View className="flex-row flex-wrap gap-4 mt-2">
-                              <Text
-                                className="text-xs text-[#34302B] shrink-0"
-                                style={{ flexShrink: 0 }}
-                              >
-                                Себест.{' '}
-                                <Text className="font-bold">
-                                  {formatCurrency(d.calculatedCostPriceRub, { decimals: 'auto' })}
-                                </Text>
-                              </Text>
-                              <Text
-                                className="text-xs text-[#34302B] shrink-0"
-                                style={{ flexShrink: 0 }}
-                              >
-                                Цена{' '}
-                                <Text className="font-bold">
-                                  {formatCurrency(d.recommendedSellingPriceRub, { decimals: 0 })}
-                                </Text>
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-
-                        {hasHistory && d.previousCostPriceRub !== null && (
-                          <View
-                            testID={`dessert-delta-${d.id}`}
-                            className={`mt-3 rounded-lg px-2.5 py-2 border flex-row items-center gap-2 ${
-                              isPriceIncrease
-                                ? 'bg-[#FFF5EC] border-[#E8CBB5]'
-                                : 'bg-[#EEF6F0] border-[#8AC095]'
-                            }`}
-                          >
-                            {isPriceIncrease ? (
-                              <TrendingUp size={14} color="#C4552D" />
-                            ) : (
-                              <TrendingDown size={14} color="#4E8657" />
-                            )}
-                            <Text
-                              className={`text-xs font-semibold flex-1 ${
-                                isPriceIncrease ? 'text-[#9A3F1F]' : 'text-[#35633D]'
-                              }`}
-                            >
-                              {`Было: ${formatCurrency(d.previousCostPriceRub, { decimals: 'auto' })} ➔ Стало: ${formatCurrency(d.calculatedCostPriceRub, { decimals: 'auto' })} (${delta > 0 ? '+' : ''}${formatCurrency(delta, { decimals: 'auto' })})`}
-                            </Text>
-                          </View>
-                        )}
-                      </Pressable>
-
-                      {/* Панель действий десерта: Шаблон для заказов, Редактировать, Удалить */}
-                      <View className="flex-row items-center justify-between px-3.5 py-2 bg-[#F9F7F4] border-t border-[rgba(88,80,72,0.08)] gap-2">
-                        {/* Кнопка быстрого шаблона заказа */}
-                        <Pressable
-                          testID={`toggle-template-btn-${d.id}`}
-                          onPress={() => handleToggleTemplate(d.id)}
-                          hitSlop={4}
-                          className={`min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg border active:scale-95 ${
-                            isMarkedAsTemplate
-                              ? 'bg-[#FEF3C7] border-[#F59E0B]/50'
-                              : 'bg-white border-[rgba(88,80,72,0.15)]'
-                          }`}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isMarkedAsTemplate }}
-                          accessibilityLabel={
-                            isMarkedAsTemplate ? 'Убрать из шаблонов заказов' : 'В шаблоны заказов'
-                          }
-                        >
-                          <Star
-                            size={14}
-                            color={isMarkedAsTemplate ? '#D97706' : '#7F776E'}
-                            fill={isMarkedAsTemplate ? '#D97706' : 'transparent'}
-                          />
-                          <Text
-                            className={`text-xs font-semibold ${
-                              isMarkedAsTemplate ? 'text-[#B45309]' : 'text-[#7F776E]'
-                            }`}
-                          >
-                            {isMarkedAsTemplate ? 'В шаблонах' : 'В шаблоны'}
-                          </Text>
-                        </Pressable>
-
-                        <View className="flex-row items-center gap-2">
-                          {/* Кнопка перехода в калькулятор для редактирования десерта */}
-                          <Pressable
-                            testID={`edit-dessert-btn-${d.id}`}
-                            onPress={() => router.push(`/(tabs)/calculator?dessertId=${d.id}`)}
-                            hitSlop={4}
-                            className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[rgba(88,80,72,0.15)] active:scale-95"
-                            accessibilityRole="button"
-                            accessibilityLabel={`Редактировать ${d.name}`}
-                          >
-                            <Edit3 size={14} color="#34302B" />
-                            <Text className="text-xs font-semibold text-[#34302B]">Правка</Text>
-                          </Pressable>
-
-                          {/* Кнопка удаления десерта */}
-                          <Pressable
-                            testID={`delete-dessert-btn-${d.id}`}
-                            onPress={() => handleDeleteDessert(d.id, d.name)}
-                            hitSlop={4}
-                            className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-white border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
-                            accessibilityRole="button"
-                            accessibilityLabel={`Удалить ${d.name}`}
-                          >
-                            <Trash2 size={15} color="#C4552D" />
-                          </Pressable>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })
-              )
-            ) : subRecipesList.length === 0 ? (
-              <View className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center gap-3">
-                <Text className="font-display font-semibold text-base text-[#34302B] text-center">
-                  Заготовки не найдены
-                </Text>
-                <Pressable
-                  testID="empty-add-sub-recipe-btn"
-                  onPress={handleOpenNewSubModal}
-                  className="min-h-[48px] px-4 rounded-xl bg-[#C4552D] flex-row items-center gap-2 active:scale-95"
-                  accessibilityRole="button"
-                  accessibilityLabel="Создать новую заготовку"
-                >
-                  <Plus size={16} color="#FCFBF9" />
-                  <Text className="text-xs font-bold text-[#FCFBF9]">Создать заготовку</Text>
-                </Pressable>
-              </View>
-            ) : (
-              subRecipesList.map((sub) => (
-                <View
-                  key={sub.id}
-                  className="rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4 shadow-sm"
-                >
-                  <Pressable
-                    testID={`sub-recipe-card-${sub.id}`}
-                    onPress={() => handleOpenSubModal(sub)}
-                    className="active:opacity-80"
+                return (
+                  <View
+                    key={d.id}
+                    className="mb-3 rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 overflow-hidden"
                   >
-                    <View className="flex-row items-center justify-between gap-2">
-                      <Text className="font-display font-semibold text-base text-[#34302B] flex-1 mr-2">
-                        {sub.name}
-                      </Text>
-                      <Text
-                        className="text-sm font-bold text-[#C4552D] shrink-0"
-                        style={{ flexShrink: 0 }}
-                      >
-                        {formatCurrency(sub.costPer100gRub, {
-                          decimals: 'auto',
-                          unitSuffix: '/ 100 г',
-                        })}
-                      </Text>
-                    </View>
-                    <View className="flex-row flex-wrap items-center gap-2 mt-2">
-                      <View className="px-2 py-0.5 rounded-md bg-[#EEEAE3]">
-                        <Text className="text-[11px] font-medium text-[#7F776E]">
-                          {SUB_CATEGORY_LABELS[sub.category as SubRecipeCategory] ?? 'Полуфабрикат'}
-                        </Text>
+                    <Pressable
+                      testID={`dessert-card-${d.id}`}
+                      onPress={() => router.push(`/dessert/${d.id}`)}
+                      className="p-3.5 active:bg-[#FAF7F2]"
+                      accessibilityRole="button"
+                    >
+                      <View className="flex-row">
+                        <View
+                          className={`w-16 h-16 rounded-lg ${toneBg} items-center justify-center mr-3`}
+                        >
+                          <CookingPot size={24} color="#C4552D" />
+                        </View>
+                        <View className="flex-1 justify-center">
+                          <View className="flex-row items-center justify-between gap-2">
+                            <Text className="font-display font-semibold text-sm text-[#34302B] flex-1 mr-2">
+                              {d.name}
+                            </Text>
+                            <Text
+                              className="text-xs font-bold text-[#4E8657] shrink-0"
+                              style={{ flexShrink: 0 }}
+                            >
+                              {Math.round(d.targetMarginPercent)}%
+                            </Text>
+                          </View>
+                          <Text className="text-xs text-[#7F776E] mt-0.5">
+                            {formatWeightLabel(d.baseWeightKg)} · {categoryLabel}
+                          </Text>
+                          <View className="flex-row flex-wrap gap-4 mt-2">
+                            <Text
+                              className="text-xs text-[#34302B] shrink-0"
+                              style={{ flexShrink: 0 }}
+                            >
+                              Себест.{' '}
+                              <Text className="font-bold">
+                                {formatCurrency(d.calculatedCostPriceRub, { decimals: 'auto' })}
+                              </Text>
+                            </Text>
+                            <Text
+                              className="text-xs text-[#34302B] shrink-0"
+                              style={{ flexShrink: 0 }}
+                            >
+                              Цена{' '}
+                              <Text className="font-bold">
+                                {formatCurrency(d.recommendedSellingPriceRub, { decimals: 0 })}
+                              </Text>
+                            </Text>
+                          </View>
+                        </View>
                       </View>
-                      <Text className="text-xs text-[#7F776E]">
-                        {`выход ${sub.outputNetWeightG} г`}
-                      </Text>
-                      {(sub.bakeLossPct > 0 || sub.trimLossPct > 0) && (
-                        <View className="px-2 py-0.5 rounded-md bg-[#FFF5EC] border border-[#E8CBB5]">
-                          <Text className="text-[11px] font-semibold text-[#C4552D]">
-                            {sub.category === 'sponge'
-                              ? `упёк ${sub.bakeLossPct}% · срезка ${sub.trimLossPct}%`
-                              : `влага ${sub.bakeLossPct}% · дежа ${sub.trimLossPct}%`}
+
+                      {hasHistory && d.previousCostPriceRub !== null && (
+                        <View
+                          testID={`dessert-delta-${d.id}`}
+                          className={`mt-3 rounded-lg px-2.5 py-2 border flex-row items-center gap-2 ${
+                            isPriceIncrease
+                              ? 'bg-[#FFF5EC] border-[#E8CBB5]'
+                              : 'bg-[#EEF6F0] border-[#8AC095]'
+                          }`}
+                        >
+                          {isPriceIncrease ? (
+                            <TrendingUp size={14} color="#C4552D" />
+                          ) : (
+                            <TrendingDown size={14} color="#4E8657" />
+                          )}
+                          <Text
+                            className={`text-xs font-semibold flex-1 ${
+                              isPriceIncrease ? 'text-[#9A3F1F]' : 'text-[#35633D]'
+                            }`}
+                          >
+                            {`Было: ${formatCurrency(d.previousCostPriceRub, { decimals: 'auto' })} ➔ Стало: ${formatCurrency(d.calculatedCostPriceRub, { decimals: 'auto' })} (${delta > 0 ? '+' : ''}${formatCurrency(delta, { decimals: 'auto' })})`}
                           </Text>
                         </View>
                       )}
-                    </View>
-                    <Text className="text-xs text-[#7F776E] mt-1.5">
-                      {`Используется в ${formatCountRu(sub.usedInDessertsCount, ['десерте', 'десертах', 'десертах'])}`}
-                    </Text>
+                    </Pressable>
 
-                    {/* Плашка состава заготовки из Кладовой (VF-002, VF-004) */}
-                    {sub.items && sub.items.length > 0 && (
-                      <View
-                        testID={`sub-recipe-items-preview-${sub.id}`}
-                        className="mt-2.5 p-2.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.1)]"
+                    {/* Панель действий десерта: Шаблон для заказов, Редактировать, Удалить */}
+                    <View className="flex-row items-center justify-between px-3.5 py-2 bg-[#F9F7F4] border-t border-[rgba(88,80,72,0.08)] gap-2">
+                      <Pressable
+                        testID={`toggle-template-btn-${d.id}`}
+                        onPress={() => handleToggleTemplate(d.id)}
+                        hitSlop={4}
+                        className={`min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg border active:scale-95 ${
+                          isMarkedAsTemplate
+                            ? 'bg-[#FEF3C7] border-[#F59E0B]/50'
+                            : 'bg-white border-[rgba(88,80,72,0.15)]'
+                        }`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isMarkedAsTemplate }}
+                        accessibilityLabel={
+                          isMarkedAsTemplate ? 'Убрать из шаблонов заказов' : 'В шаблоны заказов'
+                        }
                       >
-                        <View className="flex-row items-center justify-between mb-1.5">
-                          <Text className="text-[11px] font-bold text-[#7F776E] uppercase">
-                            Состав ({sub.items.length}):
-                          </Text>
-                          <Text className="text-[11px] font-semibold text-[#7F776E]">
-                            сырье {formatCurrency(sub.computedCostRub, { decimals: 'auto' })}
-                          </Text>
-                        </View>
-                        <View className="flex-row flex-wrap gap-1.5">
-                          {sub.items.map((it) => (
-                            <View
-                              key={it.id}
-                              className="px-2 py-0.5 rounded bg-white border border-[rgba(88,80,72,0.1)]"
-                            >
-                              <Text className="text-[11px] text-[#34302B]">
-                                {it.name}{' '}
-                                <Text className="font-bold text-[#C4552D]">
-                                  {it.grossWeightG} {it.unitType}
-                                </Text>
-                              </Text>
-                            </View>
-                          ))}
-                        </View>
+                        <Star
+                          size={14}
+                          color={isMarkedAsTemplate ? '#D97706' : '#7F776E'}
+                          fill={isMarkedAsTemplate ? '#D97706' : 'transparent'}
+                        />
+                        <Text
+                          className={`text-xs font-semibold ${
+                            isMarkedAsTemplate ? 'text-[#B45309]' : 'text-[#7F776E]'
+                          }`}
+                        >
+                          {isMarkedAsTemplate ? 'В шаблонах' : 'В шаблоны'}
+                        </Text>
+                      </Pressable>
+
+                      <View className="flex-row items-center gap-2">
+                        <Pressable
+                          testID={`edit-dessert-btn-${d.id}`}
+                          onPress={() => router.push(`/(tabs)/calculator?dessertId=${d.id}`)}
+                          hitSlop={4}
+                          className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[rgba(88,80,72,0.15)] active:scale-95"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Редактировать ${d.name}`}
+                        >
+                          <Edit3 size={14} color="#34302B" />
+                          <Text className="text-xs font-semibold text-[#34302B]">Правка</Text>
+                        </Pressable>
+
+                        <Pressable
+                          testID={`delete-dessert-btn-${d.id}`}
+                          onPress={() => handleDeleteDessert(d.id, d.name)}
+                          hitSlop={4}
+                          className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg bg-white border border-[rgba(88,80,72,0.15)] items-center justify-center active:scale-95"
+                          accessibilityRole="button"
+                          accessibilityLabel={`Удалить ${d.name}`}
+                        >
+                          <Trash2 size={15} color="#C4552D" />
+                        </Pressable>
+                      </View>
+                    </View>
+                  </View>
+                );
+              }}
+            />
+          )
+        ) : subRecipesList.length === 0 ? (
+          <View className="mt-4 rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/75 p-6 items-center gap-3">
+            <Text className="font-display font-semibold text-base text-[#34302B] text-center">
+              Заготовки не найдены
+            </Text>
+            <Pressable
+              testID="empty-add-sub-recipe-btn"
+              onPress={() => handleOpenNewSubModal()}
+              className="min-h-[48px] px-4 rounded-xl bg-[#C4552D] flex-row items-center gap-2 active:scale-95"
+              accessibilityRole="button"
+              accessibilityLabel="Создать новую заготовку"
+            >
+              <Plus size={16} color="#FCFBF9" />
+              <Text className="text-xs font-bold text-[#FCFBF9]">Создать заготовку</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <FlatList
+            className="flex-1 mt-4"
+            data={subRecipesList}
+            keyExtractor={(sub) => sub.id}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+            contentContainerStyle={{ paddingBottom: 96, gap: 12 }}
+            renderItem={({ item: sub }) => (
+              <View
+                key={sub.id}
+                className="mb-3 rounded-xl border border-[rgba(88,80,72,0.12)] bg-white/80 p-4"
+              >
+                <Pressable
+                  testID={`sub-recipe-card-${sub.id}`}
+                  onPress={() => handleOpenSubModal(sub)}
+                  className="active:opacity-80"
+                >
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text className="font-display font-semibold text-base text-[#34302B] flex-1 mr-2">
+                      {sub.name}
+                    </Text>
+                    <Text
+                      className="text-sm font-bold text-[#C4552D] shrink-0"
+                      style={{ flexShrink: 0 }}
+                    >
+                      {formatCurrency(sub.costPer100gRub, {
+                        decimals: 'auto',
+                        unitSuffix: '/ 100 г',
+                      })}
+                    </Text>
+                  </View>
+                  <View className="flex-row flex-wrap items-center gap-2 mt-2">
+                    <View className="px-2 py-0.5 rounded-md bg-[#EEEAE3]">
+                      <Text className="text-[11px] font-medium text-[#7F776E]">
+                        {SUB_CATEGORY_LABELS[sub.category as SubRecipeCategory] ?? 'Полуфабрикат'}
+                      </Text>
+                    </View>
+                    <Text className="text-xs text-[#7F776E]">{`выход ${sub.outputNetWeightG} г`}</Text>
+                    {(sub.bakeLossPct > 0 || sub.trimLossPct > 0) && (
+                      <View className="px-2 py-0.5 rounded-md bg-[#FFF5EC] border border-[#E8CBB5]">
+                        <Text className="text-[11px] font-semibold text-[#C4552D]">
+                          {sub.category === 'sponge'
+                            ? `упёк ${sub.bakeLossPct}% · срезка ${sub.trimLossPct}%`
+                            : `влага ${sub.bakeLossPct}% · дежа ${sub.trimLossPct}%`}
+                        </Text>
                       </View>
                     )}
+                  </View>
+                  <Text className="text-xs text-[#7F776E] mt-1.5">
+                    {`Используется в ${formatCountRu(sub.usedInDessertsCount, ['десерте', 'десертах', 'десертах'])}`}
+                  </Text>
+
+                  {sub.items && sub.items.length > 0 && (
+                    <View
+                      testID={`sub-recipe-items-preview-${sub.id}`}
+                      className="mt-2.5 p-2.5 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.1)]"
+                    >
+                      <View className="flex-row items-center justify-between mb-1.5">
+                        <Text className="text-[11px] font-bold text-[#7F776E] uppercase">
+                          Состав ({sub.items.length}):
+                        </Text>
+                        <Text className="text-[11px] font-semibold text-[#7F776E]">
+                          сырье {formatCurrency(sub.computedCostRub, { decimals: 'auto' })}
+                        </Text>
+                      </View>
+                      <View className="flex-row flex-wrap gap-1.5">
+                        {sub.items.map((it) => (
+                          <View
+                            key={it.id}
+                            className="px-2 py-0.5 rounded bg-white border border-[rgba(88,80,72,0.1)]"
+                          >
+                            <Text className="text-[11px] text-[#34302B]">
+                              {it.name}{' '}
+                              <Text className="font-bold text-[#C4552D]">
+                                {it.grossWeightG} {it.unitType}
+                              </Text>
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                </Pressable>
+
+                <View className="flex-row items-center justify-between mt-3 pt-2.5 border-t border-[rgba(88,80,72,0.08)]">
+                  <Pressable
+                    testID={`edit-sub-btn-${sub.id}`}
+                    onPress={() => handleOpenSubModal(sub)}
+                    hitSlop={4}
+                    className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] active:scale-95"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Редактировать состав и потери для ${sub.name}`}
+                  >
+                    <Sliders size={14} color="#C4552D" />
+                    <Text className="text-xs font-semibold text-[#C4552D]">
+                      Редактировать состав и потери
+                    </Text>
                   </Pressable>
 
-                  <View className="flex-row items-center justify-between mt-3 pt-2.5 border-t border-[rgba(88,80,72,0.08)]">
-                    <Pressable
-                      testID={`edit-sub-btn-${sub.id}`}
-                      onPress={() => handleOpenSubModal(sub)}
-                      hitSlop={4}
-                      className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[rgba(88,80,72,0.15)] active:scale-95"
-                      accessibilityRole="button"
-                      accessibilityLabel={`Редактировать состав и потери для ${sub.name}`}
-                    >
-                      <Sliders size={14} color="#C4552D" />
-                      <Text className="text-xs font-semibold text-[#C4552D]">
-                        Редактировать состав и потери
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      testID={`delete-sub-btn-${sub.id}`}
-                      onPress={() => handleDeleteSubRecipe(sub.id, sub.name)}
-                      hitSlop={4}
-                      className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg items-center justify-center bg-[#34302B]/5 active:scale-95"
-                      accessibilityRole="button"
-                      accessibilityLabel={`Удалить заготовку ${sub.name}`}
-                    >
-                      <Trash2 size={15} color="#7F776E" />
-                    </Pressable>
-                  </View>
+                  <Pressable
+                    testID={`delete-sub-btn-${sub.id}`}
+                    onPress={() => handleDeleteSubRecipe(sub.id, sub.name)}
+                    hitSlop={4}
+                    className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg items-center justify-center bg-[#34302B]/5 active:scale-95"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Удалить заготовку ${sub.name}`}
+                  >
+                    <Trash2 size={15} color="#7F776E" />
+                  </Pressable>
                 </View>
-              ))
+              </View>
             )}
-          </View>
+          />
         )}
-      </ScrollView>
+      </View>
 
       {/* Модальное окно создания / редактирования заготовки (полуфабриката) */}
       <Modal
