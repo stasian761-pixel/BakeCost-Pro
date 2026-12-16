@@ -82,3 +82,9 @@ Pairing **Sora** for expressive numbers and headers with **Manrope** for legible
 | **7** | **Pan Scaler** | `app/pan-scaler.tsx` | Express mold resizing ($K=D_2^2/D_1^2$) bound to SQLite catalog desserts (`getDessertScalingBundle`), scaled price/delta preview, whole-egg advice | [pan-scaler-design-en.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Design/pan-scaler-design-en.md) |
 | **8** | **Max Quote Generator** | `app/(modals)/quote-preview.tsx` | Client quote card for messenger apps, themes (Minimalism, Powder, Craft), weight buffer $\pm 150$ g | [quote-preview-design-en.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Design/quote-preview-design-en.md) |
 | **9** | **PRO Paywall** | `app/(modals)/paywall.tsx` | 7-day trial, Light PRO (290 ₽/mo) and Max PRO (490 ₽/mo), unlimited recipes and OCR receipts | [paywall-design-en.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Design/paywall-design-en.md) |
+
+### External Web Acquisition Surface (Outside the 7 Core Mobile Screens)
+
+| Surface | Route / Source | Key UX Elements | Detailed Spec |
+|---|---|---|---|
+| **W.1** **Alpha Club 15 Landing** | `bakecost.ru` / [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx) (fallback: [landing/index.html](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/landing/index.html)) | Serene UI OKLCH, live slot badge (`GET /api/alpha/slots`), `PhoneDemo` (`+2 140 ₽`), anti-parasitism filter, zero web forms | [alpha-landing-design-en.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Design/alpha-landing-design-en.md) |

@@ -83,4 +83,5 @@ The directory [F:\Идеи и MVP\V1 MVP](file:///F:/Идеи%20и%20MVP/V1%20MV
 * **Strictly 5 Kitchen UI screens** instead of 21 screens;
 * **12 core features (VF-01 — VF-12)** instead of 100 features;
 * **100% Zero-Auth** local launch under 800 ms;
-* Assembly timeline: 3–5 days via AI agents for a 14-day field test with 15 pastry chefs.
+* Assembly timeline: 3–5 days via AI agents for a 14-day field test with 15 pastry chefs;
+* **External Alpha Club 15 Web Landing (`bakecost.ru`):** [alpha-landing-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/alpha-landing-design.md) ([Lovable mockup](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx)).

@@ -17,11 +17,13 @@ interface TelegramApiResponse<T> {
 export class TelegramHttpClient implements TelegramBotTransport {
 	private readonly baseUrl: string;
 
-	constructor(botToken: string) {
+	constructor(botToken: string, apiBaseUrl = "https://api.telegram.org") {
 		if (!botToken.trim()) {
 			throw new Error("TELEGRAM_BOT_TOKEN is required");
 		}
-		this.baseUrl = `https://api.telegram.org/bot${botToken.trim()}`;
+		const cleanBaseUrl =
+			apiBaseUrl.trim().replace(/\/+$/, "") || "https://api.telegram.org";
+		this.baseUrl = `${cleanBaseUrl}/bot${botToken.trim()}`;
 	}
 
 	private async request<T>(method: string, payload?: unknown): Promise<T> {

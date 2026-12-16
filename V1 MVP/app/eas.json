@@ -11,9 +11,16 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_BETA_ACCESS_URL": "https://bakecost.ru/api/beta/pulse"
       }
     },
-    "production": {}
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_BETA_ACCESS_URL": "https://bakecost.ru/api/beta/pulse"
+      }
+    }
   },
   "submit": {
     "production": {}

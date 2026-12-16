@@ -6,6 +6,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 
 export interface BotHttpHandlerOptions {
 	miniAppHtml: string;
+	landingHtml?: string;
 	alphaStore: AlphaPoolStore;
 }
 
@@ -108,6 +109,16 @@ export function createBotHttpHandler(options: BotHttpHandlerOptions) {
 				}
 				sendJson(res, 400, { error: "Некорректный JSON" });
 			}
+			return;
+		}
+
+		if (
+			(pathname === "/" || pathname === "/alpha") &&
+			method === "GET" &&
+			options.landingHtml
+		) {
+			res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+			res.end(options.landingHtml);
 			return;
 		}
 

@@ -266,6 +266,17 @@ All app screens are organized across 8 functional modules. Each screen has a ded
 
 ---
 
+### 7.2. Внешний Web-контур (Web Acquisition Adaptation)
+
+> [!NOTE]
+> Внешний лендинг `bakecost.ru` **не входит** в 21 мобильный экран приложения и использует веб-адаптацию Serene UI: скругления `1.25rem–1.75rem`, CSS Grid, фоновые ambient-сферы (`.ambient-one/two/three`) и `:hover`-лифт для десктопа при сохранении палитры OKLCH, шрифтов `Sora` + `Manrope`, запрета `#000000` и высоты CTA `60px` ($\ge 56\text{ dp}$).
+
+| Surface | Контур | Описание | Исходный макет | Детальная спецификация |
+|---|---|---|---|---|
+| **W.1** | Web Acquisition (`bakecost.ru`) | Лендинг закрытого альфа-теста «Alpha Club 15» (Zero-PII, 152-ФЗ, живой счетчик слотов) | [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx) | [alpha-landing-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/alpha-landing-design.md) |
+
+---
+
 ## 8. Animation Rules & Interactive States
 
 - **Tap Active State:** Every interactive component (button, row, card) responds to tap with a gentle spring compression: `active:scale-[0.98] transition-all`.

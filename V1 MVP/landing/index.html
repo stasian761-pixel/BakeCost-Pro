@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BakeCost Pro — Закрытый клуб «Founding Chefs» (15 мест)</title>
+  <meta name="description" content="Закрытый кухонный движок для домашних кондитеров на Android: чистый заработок в карман, пересчёт цен от одной цифры за секунду и смета с QR СБП. Набор строго 15 мастеров." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-cream: #FAF7F2;
+      --surface: rgba(255, 255, 255, 0.82);
+      --surface-strong: rgba(255, 255, 255, 0.95);
+      --ink: #34302B;
+      --ink-muted: #7F776E;
+      --terracotta: #C4552D;
+      --terracotta-dark: #A64420;
+      --terracotta-soft: #FBECE6;
+      --sage: #4E8657;
+      --sage-soft: #E9F3EC;
+      --peach: #E8CBB5;
+      --border: rgba(88, 80, 72, 0.14);
+      --shadow: 0 16px 36px rgba(52, 48, 43, 0.08);
+      --radius-card: 16px;
+      --radius-btn: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--ink);
+      line-height: 1.55;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .ambient-orb {
+      position: fixed;
+      border-radius: 999px;
+      filter: blur(72px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .orb-1 {
+      width: 340px;
+      height: 340px;
+      top: -110px;
+      left: -100px;
+      background: rgba(232, 203, 181, 0.55);
+    }
+
+    .orb-2 {
+      width: 360px;
+      height: 360px;
+      top: 260px;
+      right: -130px;
+      background: rgba(202, 230, 207, 0.5);
+    }
+
+    .orb-3 {
+      width: 280px;
+      height: 280px;
+      bottom: -80px;
+      left: 8%;
+      background: rgba(196, 85, 45, 0.12);
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Sora', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      color: var(--ink);
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      background: var(--terracotta);
+      flex-shrink: 0;
+    }
+
+    .slots-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--terracotta-soft);
+      color: #6E331A;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--terracotta);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--sage-soft);
+      color: #2E5E37;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-family: 'Sora', 'Manrope', sans-serif;
+      font-size: 30px;
+      line-height: 1.2;
+      margin: 0 0 14px;
+      color: var(--ink);
+      letter-spacing: -0.02em;
+    }
+
+    .hero-subtitle {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+      margin: 0 0 18px;
+    }
+
+    .hero-list {
+      list-style: none;
+      margin: 0 0 22px;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .hero-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .check-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: var(--sage-soft);
+      color: #2E5E37;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 56px;
+      padding: 14px 20px;
+      border-radius: var(--radius-btn);
+      background: var(--terracotta);
+      color: #FCFBF9;
+      text-decoration: none;
+      font-family: 'Sora', 'Manrope', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+      box-shadow: 0 10px 22px rgba(196, 85, 45, 0.25);
+    }
+
+    .cta-btn:hover {
+      background: var(--terracotta-dark);
+    }
+
+    .cta-btn:active {
+      transform: scale(0.98);
+    }
+
+    .cta-note {
+      margin: 10px 0 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    .video-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .phone-frame {
+      background: #EFEAE2;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      position: relative;
+      min-height: 310px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .phone-frame video {
+      width: 100%;
+      border-radius: 12px;
+      display: block;
+      background: #E8E1D6;
+    }
+
+    .demo-fallback {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 100%;
+      justify-content: space-between;
+    }
+
+    .demo-step {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .demo-step-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--terracotta);
+      margin-bottom: 4px;
+    }
+
+    .demo-step-title {
+      font-family: 'Sora', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 2px;
+    }
+
+    .demo-step-desc {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .demo-result {
+      background: var(--sage-soft);
+      border: 1px solid rgba(78, 134, 87, 0.25);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .demo-result strong {
+      font-family: 'Sora', sans-serif;
+      color: #2E5E37;
+      font-size: 16px;
+    }
+
+    .section {
+      margin-bottom: 24px;
+    }
+
+    .section-title {
+      font-family: 'Sora', 'Manrope', sans-serif;
+      font-size: 22px;
+      line-height: 1.25;
+      margin: 0 0 10px;
+      color: var(--ink);
+    }
+
+    .market-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(251, 236, 230, 0.65));
+    }
+
+    .market-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .stat-box {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .stat-num {
+      font-family: 'Sora', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--terracotta);
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .quote-box {
+      background: var(--surface-strong);
+      border-left: 4px solid var(--terracotta);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 14px;
+      color: var(--ink);
+      margin: 14px 0;
+    }
+
+    .benefits-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .benefit-card h3 {
+      font-family: 'Sora', sans-serif;
+      font-size: 16px;
+      margin: 0 0 8px;
+      color: var(--ink);
+    }
+
+    .benefit-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .benefit-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 8px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      background: var(--sage-soft);
+      color: #2E5E37;
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .fit-list {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+      font-size: 14px;
+    }
+
+    .fit-list li {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .card-no {
+      border-color: rgba(207, 56, 43, 0.22);
+      background: rgba(255, 255, 255, 0.88);
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 14px 0 20px;
+    }
+
+    .step-item {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .step-num {
+      font-family: 'Sora', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--terracotta);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .step-item h4 {
+      margin: 0 0 6px;
+      font-family: 'Sora', sans-serif;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .step-item p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 24px;
+    }
+
+    @media (max-width: 820px) {
+      .hero,
+      .benefits-grid,
+      .filter-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .market-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      .topbar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-orb orb-1"></div>
+  <div class="ambient-orb orb-2"></div>
+  <div class="ambient-orb orb-3"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>BakeCost Pro • Founding Chefs</span>
+      </div>
+      <div class="slots-pill" id="slots-pill">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span>Закрытый пул (Android): <span id="slots-text">15 мест</span></span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="card">
+        <div class="eyebrow">Закрытый набор • Только по анкете</div>
+        <h1>Возвращайте до 350 ₽ с каждого торта и освобождайте до 5 часов в неделю от ручных расчётов</h1>
+        <p class="hero-subtitle">
+          Закрытый кухонный движок для домашних кондитеров на Android: прозрачный учёт сырья, упёка, срезки и упаковки без Excel, таблиц и зависимости от интернета. Вы сразу видите, сколько кладёте <strong>чистыми в карман</strong>, а клиент быстрее переводит задаток по готовой смете.
+        </p>
+
+        <ul class="hero-list">
+          <li>
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span><strong>+15 000 – 35 000 ₽/мес</strong> сохраняется за счёт мгновенного пересчёта цен при скачках стоимости масла, сыра и шоколада</span>
+          </li>
+          <li>
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span><strong>Минус 3–5 часов рутины в неделю</strong> — диаметры форм пересчитываются сами с целыми яйцами, а смета с QR СБП уходит в мессенджер за 1 нажатие</span>
+          </li>
+          <li>
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span><strong>0% рекламы и паролей</strong> — работает на кухне даже без интернета, экран не гаснет в процессе замеса</span>
+          </li>
+        </ul>
+
+        <a class="cta-btn" href="https://t.me/Bake_inform_bot?start=alpha" rel="noopener noreferrer">
+          Подать заявку в закрытый клуб →
+        </a>
+        <p class="cta-note">
+          4 коротких вопроса в Telegram-боте • Бесплатно в обмен на разбор 3 реальных заказов за 14 дней
+        </p>
+      </div>
+
+      <aside class="card video-card">
+        <div>
+          <div class="eyebrow" style="background: var(--terracotta-soft); color: #8B3517;">15 секунд в деле</div>
+          <div class="phone-frame" id="demo-container">
+            <video id="demo-video" autoplay muted loop playsinline preload="metadata" style="display: none;">
+              <source src="/demo.mp4" type="video/mp4" />
+            </video>
+            <div class="demo-fallback" id="demo-fallback">
+              <div class="demo-step">
+                <div class="demo-step-label">Шаг 1 • В магазине</div>
+                <p class="demo-step-title">Обновили цену масла 82,5%</p>
+                <p class="demo-step-desc">Ввели 1 цифру в «Кладовой» — без таблиц и формул</p>
+              </div>
+              <div class="demo-step">
+                <div class="demo-step-label">Шаг 2 • За 1 секунду</div>
+                <p class="demo-step-title">Все 24 торта пересчитались сами</p>
+                <p class="demo-step-desc">Упёк +10%, срезка +12%, коробка 280 ₽ и налог НПД 4% уже учтены</p>
+              </div>
+              <div class="demo-step">
+                <div class="demo-step-label">Шаг 3 • В мессенджере</div>
+                <p class="demo-step-title">Ушла красивая смета + QR СБП</p>
+                <p class="demo-step-desc">Фиксированный вес ±150 г и задаток 50% без споров</p>
+              </div>
+              <div class="demo-result">
+                <span style="font-size: 12px; font-weight: 700; color: #2E5E37;">Чистыми в карман:</span>
+                <strong>+2 140 ₽ с торта</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cta-note" style="margin-top: 0;">
+          Все рецепты и заказы хранятся только в памяти вашего телефона (SQLite)
+        </p>
+      </aside>
+    </section>
+
+    <section class="section card market-card">
+      <h2 class="section-title">Почему 20 тортов по старым расчётам съедают 15 000 – 35 000 ₽ вашей чистой прибыли каждый месяц?</h2>
+      <p style="margin: 0; font-size: 14px; color: var(--ink-muted);">
+        По данным российского рынка за <strong>2025–2026 гг.</strong> закупочные цены постоянно скачут и закрепились на новом высоком уровне:
+      </p>
+
+      <div class="market-grid">
+        <div class="stat-box">
+          <div class="stat-num">200–250 ₽</div>
+          <div class="stat-label">Масло 82,5% (180 г) — постоянные ценовые качели в рознице и по акциям</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">2 200–3 500 ₽</div>
+          <div class="stat-label">Творожный сыр Cremette (2–2,2 кг) на маркетплейсах и у поставщиков</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">3 800–4 600 ₽</div>
+          <div class="stat-label">Шоколад Callebaut 811 (2,5 кг) закрепился на новом высоком плато</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">280–320 ₽</div>
+          <div class="stat-label">Усиленная подложка 3,2 мм + коробка с окном + лента и пакет</div>
+        </div>
+      </div>
+
+      <div class="quote-box">
+        В кондитерских сообществах всё чаще пишут одно и то же: <em>«Выручка за месяц вроде приличная, но после закупки остаётся 700 ₽ чистыми за 6 часов на ногах»</em>.
+      </div>
+
+      <p style="margin: 0; font-size: 15px; color: var(--ink);">
+        <strong>Вам не нужно считать всё это самой и тратить вечера на таблицы.</strong> Просто вбейте новую цену продукта прямо на кассе или по пути домой — и у вас в телефоне всегда будет самый точный, актуальный расчёт с учётом реальной стоимости сырья и тары.
+      </p>
+    </section>
+
+    <section class="section benefits-grid">
+      <article class="card benefit-card">
+        <span class="benefit-tag">Спокойствие в цене</span>
+        <h3>Уверенность в каждой названной цене — без ночных пересчётов</h3>
+        <p>Вы спокойно называете стоимость торта за 3 секунды и точно знаете, сколько останется <strong>чистыми на руках</strong>, даже если утром в магазине ценники снова поменялись. Не нужно тратить вечера на переписывание тетрадки и переживать, что работаете в минус — обновили одну цифру по пути с закупки, и ваш заработок уже защищён.</p>
+      </article>
+
+      <article class="card benefit-card">
+        <span class="benefit-tag">Защита маржи</span>
+        <h3>Работаете на свой кошелёк, а не на поставщика коробок</h3>
+        <p>Упёк бисквита (+10%), технологическая срезка (+12%), усиленная подложка с коробкой (280 ₽) и налог самозанятого (4% / 6%) закладываются автоматически — вы перестаёте незаметно доплачивать за заказ из своего кармана.</p>
+      </article>
+
+      <article class="card benefit-card">
+        <span class="benefit-tag">Уверенные продажи</span>
+        <h3>Клиент переводит предоплату за 2 минуты без лишних споров</h3>
+        <p>Вместо длинной переписки «текстом на коленке» вы отправляете аккуратную картинку-смету с описанием начинки, допустимым весом ручной работы (±150 г) и QR-кодом СБП на 50% задатка. Заказчик видит профессионализм и не торгуется.</p>
+      </article>
+
+      <article class="card benefit-card">
+        <span class="benefit-tag">Эргономика кухни</span>
+        <h3>Спокойная работа на кухне без рекламы и грязного экрана</h3>
+        <p>Никаких всплывающих видеороликов, паролей и вылетов. Крупные кнопки под пальцы в перчатках, экран не гаснет во время взбивания крема, а вся база работает даже без интернета.</p>
+      </article>
+    </section>
+
+    <section class="section filter-grid">
+      <div class="card">
+        <div class="eyebrow">Для кого этот закрытый тест</div>
+        <h3 style="font-family: 'Sora', sans-serif; margin: 0; font-size: 18px;">Вы — наш человек, если:</h3>
+        <ul class="fit-list">
+          <li><span class="check-badge" aria-hidden="true">✓</span><span>Печёте <strong>от 3 и более заказов в неделю</strong> на Android-смартфоне</span></li>
+          <li><span class="check-badge" aria-hidden="true">✓</span><span>Относитесь к кондитерке как к системному делу и хотите считать чистую прибыль «в карман», а не выручку</span></li>
+          <li><span class="check-badge" aria-hidden="true">✓</span><span>Готовы за 14 дней провести 3 реальных заказа через приложение и дать честный 10-минутный отзыв</span></li>
+        </ul>
+      </div>
+
+      <div class="card card-no">
+        <div class="eyebrow" style="background: #FEE2E2; color: #991B1B;">Кому точно НЕ подойдёт</div>
+        <h3 style="font-family: 'Sora', sans-serif; margin: 0; font-size: 18px;">Не оставляйте заявку, если:</h3>
+        <ul class="fit-list">
+          <li><span style="color: #CF382B; font-weight: 800;">✕</span><span>Вы печёте 1 торт в месяц для семьи и считаете «примерно на глаз»</span></li>
+          <li><span style="color: #CF382B; font-weight: 800;">✕</span><span>У вас iPhone (сейчас тестируем сборку только под Android — в боте можно встать в лист ожидания iOS)</span></li>
+          <li><span style="color: #CF382B; font-weight: 800;">✕</span><span>Вы ищете громоздкую 1С-бухгалтерию для крупного цеха</span></li>
+          <li><span style="color: #CF382B; font-weight: 800;">✕</span><span>Берёте доступ «про запас на потом» — при неактивности 7 дней ключ аннулируется автоматически и уходит следующему мастеру без восстановления</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section card">
+      <h2 class="section-title">Условия участия в клубе «Founding Chefs»</h2>
+      <p style="margin: 0; font-size: 14px; color: var(--ink-muted);">
+        Мы не открываем доступ всем подряд, чтобы не превращать тест в раздачу «бесплатных пробников». Вместо этого — честная сделка:
+      </p>
+
+      <div class="steps-grid">
+        <div class="step-item">
+          <div class="step-num">Шаг 1 • 1 минута</div>
+          <h4>Ответьте на 4 вопроса</h4>
+          <p>В Telegram-боте подтвердите платформу Android, поток 3+ заказа/неделю и примите правила пула.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Шаг 2 • Вход в клуб</div>
+          <h4>Получите ключ и сборку</h4>
+          <p>После одобрения вы получите личный ключ доступа, файл APK и приглашение в закрытый чат 15 мастеров.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Шаг 3 • Ваш бонус</div>
+          <h4>Вечный PRO за экспертизу</h4>
+          <p>Прогоните 3 реальных заказа за 14 дней и поделитесь отзывом — пожизненный PRO-доступ закрепляется за вами.</p>
+        </div>
+      </div>
+
+      <a class="cta-btn" href="https://t.me/Bake_inform_bot?start=alpha" rel="noopener noreferrer">
+        Пройти отбор в Telegram-боте (осталось <span id="slots-cta">15</span> мест) →
+      </a>
+      <p class="cta-note">
+        Этот сайт не использует cookies, не собирает телефоны/почту и не подключает сторонние счётчики аналитики.
+      </p>
+    </section>
+
+    <footer class="footer">
+      BakeCost Pro • V1 MVP Kitchen Engine • Закрытый альфа-тест
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var video = document.getElementById('demo-video');
+      var fallback = document.getElementById('demo-fallback');
+      if (video && fallback) {
+        video.addEventListener('canplay', function () {
+          video.style.display = 'block';
+          fallback.style.display = 'none';
+        });
+      }
+
+      fetch('/api/alpha/slots', { method: 'GET' })
+        .then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        })
+        .then(function (data) {
+          if (!data || typeof data.remaining !== 'number' || typeof data.total !== 'number') return;
+          var slotsText = document.getElementById('slots-text');
+          var slotsCta = document.getElementById('slots-cta');
+          if (slotsText) {
+            slotsText.textContent = data.remaining + ' из ' + data.total + ' свободно';
+          }
+          if (slotsCta) {
+            slotsCta.textContent = String(data.remaining);
+          }
+        })
+        .catch(function () {
+          // Статичный fallback уже отображен в разметке
+        });
+    })();
+  </script>
+</body>
+</html>

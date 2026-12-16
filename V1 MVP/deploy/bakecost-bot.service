@@ -1,0 +1,15 @@
+[Unit]
+Description=BakeCost Pro Alpha Bot & Pulse HTTP API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bakecost/telegram-bot
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

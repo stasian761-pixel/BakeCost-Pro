@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { JsonFileThreadStore } from "./thread-store.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const miniAppHtmlPath = path.resolve(currentDir, "../mini-app/index.html");
+const landingHtmlPath = path.resolve(currentDir, "../../landing/index.html");
 const feedbackLogPath = path.resolve(currentDir, "../feedback-log.jsonl");
 const threadStorePath = path.resolve(currentDir, "../thread-mappings.json");
 const alphaPoolStorePath = path.resolve(currentDir, "../alpha-pool.json");
@@ -22,8 +23,12 @@ function startBotHttpServer(
 	alphaStore: AlphaPoolStore,
 ): Promise<http.Server> {
 	const htmlContent = readFileSync(miniAppHtmlPath, "utf-8");
+	const landingContent = existsSync(landingHtmlPath)
+		? readFileSync(landingHtmlPath, "utf-8")
+		: undefined;
 	const handler = createBotHttpHandler({
 		miniAppHtml: htmlContent,
+		landingHtml: landingContent,
 		alphaStore,
 	});
 
@@ -84,6 +89,8 @@ async function resolvePublicMiniAppUrl(
 
 async function main(): Promise<void> {
 	const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
+	const apiBaseUrl =
+		process.env.TELEGRAM_API_BASE_URL?.trim() || "https://api.telegram.org";
 	const configuredMiniAppUrl = process.env.MINI_APP_URL ?? "";
 	const adminChatId = process.env.ADMIN_CHAT_ID ?? "";
 	const supportGroupId = process.env.SUPPORT_GROUP_ID ?? "";
@@ -111,7 +118,7 @@ async function main(): Promise<void> {
 		);
 	}
 
-	const client = new TelegramHttpClient(token);
+	const client = new TelegramHttpClient(token, apiBaseUrl);
 	const me = await client.getMe();
 	await client.setMyCommands();
 

@@ -64,8 +64,8 @@ flowchart TD
   - Counter Offer: *«Пока стоите в очереди — рассчитайте точную себестоимость торта с учетом новых цен на коробки и масло. Сканируйте QR»*.
 
 ### 2.4. Closed-Pool Selection & Anti-Parasitism Rules (Alpha Gate)
-* **Anti-All-Access Positioning:** The landing page explicitly filters out non-target visitors (*"Not suitable if you bake once a month, seek 1C factory accounting, or aren't ready to test 3 real orders in 14 days"*).
-* **4-Question Qualification Funnel in Bot:** Candidates apply via Telegram bot (platform check: Android vs iOS waitlist; weekly volume $\ge 3$ orders; current costing method; explicit acceptance of the 7-day activity rule).
+* **Anti-All-Access Positioning:** The landing page (`bakecost.ru` — design spec: [alpha-landing-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Design/alpha-landing-design.md), Lovable mockup: [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx)) explicitly filters out non-target visitors (*"Not suitable if you bake once a month, seek 1C factory accounting, or aren't ready to test 3 real orders in 14 days"*) and pulls live capacity from `GET /api/alpha/slots`.
+* **4-Question Qualification Funnel in Bot:** Candidates apply via Telegram bot (`https://t.me/Bake_inform_bot?start=alpha`, platform check: Android vs iOS waitlist; weekly volume $\ge 3$ orders; current costing method; explicit acceptance of the 7-day activity rule).
 * **7-Day Inactivity Auto-Revocation:** Before receiving a personal Chef Key (`CHEF-2026-01` .. `CHEF-2026-15`), the participant accepts the pool rule: if no real usage/feedback occurs within 7 days (verified via anonymous key pulse + chat activity), the key is remotely switched to `revoked` and the slot passes to the next candidate in the waitlist without restoration.
 
 ---

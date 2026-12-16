@@ -139,3 +139,14 @@ The design system pairs **Sora** for expressive numbers and headers with **Manro
 | **7.1** | Settings | Pastry Chef Profile & Settings | `app/(tabs)/settings.tsx` | [bakery-settings-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/bakery-settings-design.md) |
 | **7.2** | Settings | Cloud Backup & Storage | `app/backup/index.tsx` | [cloud-backup-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/cloud-backup-design.md) |
 | **7.3** | Settings | BakeCost PRO Paywall & Tiers | `app/(modals)/paywall.tsx` | [paywall-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/paywall-design.md) |
+
+---
+
+### External Web Acquisition Surface (Web Adaptation)
+
+> [!NOTE]
+> The external `bakecost.ru` landing page is **not** part of the 21 mobile app screens and applies a Serene UI Web Adaptation: `1.25rem–1.75rem` radii, CSS Grid, radial ambient spheres (`.ambient-one/two/three`), and desktop `:hover` lift while preserving OKLCH tokens, `Sora` + `Manrope` typography, zero `#000000`, and `60px` CTAs ($\ge 56\text{ dp}$).
+
+| Surface | Scope | Description | Source Mockup | Detailed Spec |
+|---|---|---|---|---|
+| **W.1** | Web Acquisition (`bakecost.ru`) | Closed Alpha Landing "Alpha Club 15" (Zero-PII, 152-FZ sterile, live slots counter) | [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx) | [alpha-landing-design-en.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/AI%20Docs/Design/alpha-landing-design-en.md) |

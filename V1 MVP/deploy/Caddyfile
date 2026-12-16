@@ -1,0 +1,31 @@
+# Боевой конфиг Caddy для BakeCost Pro (bakecost.ru)
+# Caddy автоматически выпустит и продлит бесплатный HTTPS-сертификат Let's Encrypt,
+# когда A-записи bakecost.ru и www.bakecost.ru указывают на IP этого VPS (в режиме DNS only).
+
+bakecost.ru, www.bakecost.ru {
+	encode zstd gzip
+
+	# 1. API бота и инструкция Mini App уходят в локальный Node-процесс (127.0.0.1:4173):
+	@botRoutes {
+		path /health /api/alpha/slots /api/beta/pulse /mini-app /mini-app/*
+	}
+	handle @botRoutes {
+		reverse_proxy 127.0.0.1:4173
+	}
+
+	# 2. Статические медиафайлы и APK (при появлении в /var/www/bakecost/downloads/):
+	@downloads {
+		path /demo.mp4 /downloads/*
+	}
+	handle @downloads {
+		root * /var/www/bakecost
+		file_server
+	}
+
+	# 3. Основной пререндеренный лендинг (Lovable / TanStack Start static output):
+	handle {
+		root * /var/www/bakecost
+		try_files {path} {path}/ /index.html
+		file_server
+	}
+}

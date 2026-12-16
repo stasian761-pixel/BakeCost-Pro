@@ -63,3 +63,12 @@
 * **VF-10:** [«Динамический платежный QR-код СБП на задаток (50%)»](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-010-dynamic-sbp-qr-deposit.md)
 * **VF-11:** [«Хронологический календарь дедлайнов заказов»](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-011-chronological-orders-calendar.md)
 * **VF-12:** [«Kitchen Guard: Непрерывная подсветка экрана и Heavy Haptics»](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-012-kitchen-guard-screen-wake-lock.md)
+
+---
+
+## 5. External Alpha Acquisition Perimeter (`bakecost.ru`)
+
+Outside the 7 offline mobile screens and 12 core features (`VF-01`–`VF-12`), closed alpha recruitment runs via an external Zero-PII web landing + Telegram qualification bot:
+* **Landing Design Spec:** [alpha-landing-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Design/alpha-landing-design.md) ([English](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Design/alpha-landing-design-en.md))
+* **Lovable Web Mockup:** [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx) (static fallback: [landing/index.html](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/landing/index.html))
+* **Deployment & Field Validation:** [deploy/README.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/deploy/README.md) | [validation-protocol.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Validation/validation-protocol.md)

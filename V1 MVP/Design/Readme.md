@@ -305,6 +305,15 @@ export function InflationBanner({
 | **8** | **Генератор сметы Max** | `app/(modals)/quote-preview.tsx`| Смета для клиента в мессенджерах, темы оформления (Минимализм, Пудровый, Крафт), буфер $\pm 150$ г | [quote-preview-design.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Design/quote-preview-design.md) |
 | **9** | **Пейволл PRO** | `app/(modals)/paywall.tsx` | 7 дней бесплатно, тарифы Лайт PRO (290 ₽/мес) и Max PRO (490 ₽/мес), безлимит и OCR чеков | [paywall-design.md](file:///F:/Идеи%20и%20MVP/V1%20MVP/Design/paywall-design.md) |
 
+### 7.1. Внешний веб-контур привлечения (вне 7 мобильных экранов ядра)
+
+> [!IMPORTANT]
+> Веб-лендинг `bakecost.ru` не расширяет периметр мобильного приложения (**строго 7 экранов** Kitchen UI и **12 фичей** `VF-01`–`VF-12`), а служит внешней точкой отбора 15 участников в Telegram-бот `@Bake_inform_bot?start=alpha`.
+
+| Поверхность | Маршрут / Источник | Ключевые элементы UX | Детальная спецификация |
+|---|---|---|---|
+| **W.1** **Лендинг Alpha Club 15** | `bakecost.ru` / [pixel-perfect-screenshot-main](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/Лэндос/pixel-perfect-screenshot-main/src/routes/index.tsx) (fallback: [landing/index.html](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/landing/index.html)) | Serene UI OKLCH, живой счетчик слотов (`GET /api/alpha/slots`), `PhoneDemo` (`+2 140 ₽`), фильтр отсева паразитов, 0% веб-форм | [alpha-landing-design.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Design/alpha-landing-design.md) |
+
 ---
 
 ## 8. Правила анимаций и интерактивных состояний

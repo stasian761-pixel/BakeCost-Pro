@@ -11,6 +11,7 @@ import {
 	JsonFileAlphaPoolStore,
 } from "../alpha-store.js";
 import { createBotHttpHandler } from "../http-server.js";
+import { TelegramHttpClient } from "../telegram-api.js";
 
 describe("AlphaPoolStore & HTTP Pulse API", () => {
 	const tempDirs: string[] = [];
@@ -118,6 +119,7 @@ describe("AlphaPoolStore & HTTP Pulse API", () => {
 		const server = http.createServer(
 			createBotHttpHandler({
 				miniAppHtml: "<html><body>MiniApp</body></html>",
+				landingHtml: "<html><body>Landing</body></html>",
 				alphaStore: store,
 			}),
 		);
@@ -129,6 +131,14 @@ describe("AlphaPoolStore & HTTP Pulse API", () => {
 		try {
 			const port = (server.address() as AddressInfo).port;
 			const baseUrl = `http://127.0.0.1:${port}`;
+
+			const landingRes = await fetch(`${baseUrl}/`);
+			expect(landingRes.status).toBe(200);
+			expect(await landingRes.text()).toContain("Landing");
+
+			const miniAppRes = await fetch(`${baseUrl}/mini-app/`);
+			expect(miniAppRes.status).toBe(200);
+			expect(await miniAppRes.text()).toContain("MiniApp");
 
 			const healthRes = await fetch(`${baseUrl}/health`);
 			expect(healthRes.status).toBe(200);
@@ -173,6 +183,32 @@ describe("AlphaPoolStore & HTTP Pulse API", () => {
 			expect(badReq.status).toBe(400);
 		} finally {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+
+	it("TelegramHttpClient поддерживает кастомный TELEGRAM_API_BASE_URL (реверс-прокси)", async () => {
+		const fetchCalls: string[] = [];
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (input: string | URL | Request) => {
+			fetchCalls.push(String(input));
+			return new Response(
+				JSON.stringify({ ok: true, result: { id: 1, first_name: "Bot" } }),
+				{ status: 200, headers: { "Content-Type": "application/json" } },
+			);
+		}) as typeof fetch;
+
+		try {
+			const client = new TelegramHttpClient(
+				"123:TOKEN",
+				"https://tg-proxy.example.com/",
+			);
+			const me = await client.getMe();
+			expect(me.id).toBe(1);
+			expect(fetchCalls[0]).toBe(
+				"https://tg-proxy.example.com/bot123:TOKEN/getMe",
+			);
+		} finally {
+			globalThis.fetch = originalFetch;
 		}
 	});
 });
