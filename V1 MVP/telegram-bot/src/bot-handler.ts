@@ -406,7 +406,7 @@ export class BakeCostFeedbackBot {
 						inline_keyboard: [
 							[
 								{
-									text: "← Назад в главное меню",
+									text: "← Назад в меню / Инструкция",
 									callback_data: CALLBACK_MENU_SHOW,
 								},
 							],
@@ -425,7 +425,12 @@ export class BakeCostFeedbackBot {
 									url: `https://t.me/${this.botUsername}/${userThreadId}`,
 								},
 							],
-							[{ text: "← Назад в меню", callback_data: CALLBACK_MENU_SHOW }],
+							[
+								{
+									text: "← Назад в меню / Инструкция",
+									callback_data: CALLBACK_MENU_SHOW,
+								},
+							],
 						],
 					},
 				});
@@ -440,7 +445,12 @@ export class BakeCostFeedbackBot {
 			text: buildFeedbackWelcomeText(),
 			reply_markup: {
 				inline_keyboard: [
-					[{ text: "← Назад в меню", callback_data: CALLBACK_MENU_SHOW }],
+					[
+						{
+							text: "← Назад в меню / Инструкция",
+							callback_data: CALLBACK_MENU_SHOW,
+						},
+					],
 				],
 			},
 		});
@@ -955,6 +965,11 @@ export class BakeCostFeedbackBot {
 
 		if (/^\/start(?:@\S+)?\s+alpha$/i.test(rawText) || rawText === "/alpha") {
 			await this.startAlphaQualification(chatId, message.from);
+			return;
+		}
+
+		if (/^\/start(?:@\S+)?\s+feedback$/i.test(rawText)) {
+			await this.enterFeedbackChatMode(chatId);
 			return;
 		}
 

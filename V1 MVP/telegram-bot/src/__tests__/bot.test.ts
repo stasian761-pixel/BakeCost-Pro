@@ -743,4 +743,31 @@ describe("BakeCostFeedbackBot (@Bake_inform_bot)", () => {
 			).toBe("revoked");
 		});
 	});
+
+	it("по deep-link /start feedback из приложения сразу открывает чат для пожеланий с кнопкой меню", async () => {
+		const mock = createMockTransport({ failPrivateForumTopic: true });
+		const bot = new BakeCostFeedbackBot({
+			transport: mock.transport,
+			miniAppUrl: "https://bakecost.ru/mini-app/",
+		});
+
+		await bot.handleUpdate({
+			update_id: 90,
+			message: {
+				message_id: 901,
+				date: 1733040300,
+				chat: { id: 9001, type: "private" },
+				from: { id: 9001, first_name: "Анна", username: "anna_bakes" },
+				text: "/start feedback",
+			},
+		});
+
+		expect(bot.isAwaitingFeedback(9001)).toBe(true);
+		const msg = mock.sendMessage.mock.calls.at(-1)?.[0];
+		expect(msg?.chat_id).toBe(9001);
+		expect(msg?.text).toContain("Чат для ваших пожеланий открыт");
+		expect(msg?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data).toBe(
+			CALLBACK_MENU_SHOW,
+		);
+	});
 });
