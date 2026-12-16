@@ -1,5 +1,5 @@
-import { OrderCardItem } from '@/ui/OrderCardItem';
 import type { CalendarOrderCard } from '@/core/services/orders-calendar-service';
+import { OrderCardItem } from '@/ui/OrderCardItem';
 import * as Haptics from 'expo-haptics';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';

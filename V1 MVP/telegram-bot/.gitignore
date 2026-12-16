@@ -4,4 +4,5 @@
 node_modules/
 feedback-log.jsonl
 thread-mappings.json
+alpha-pool.json
 dist/

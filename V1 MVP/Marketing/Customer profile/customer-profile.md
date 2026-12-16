@@ -37,7 +37,7 @@
 * **Monday (Lull and Chat Inquiries):**  
   Anna takes orders in WhatsApp. A client requests a 22 cm "Red Velvet" cake for Saturday. Anna hastily estimates a price on her phone's built-in calculator: 3,600 ₽. She hesitates to demand a deposit: *«Вдруг клиент передумает, если потребую предоплату?»* ("What if the customer cancels if I ask for prepayment?").
 * **Wednesday (Ingredient Sourcing):**  
-  Trip to wholesale confectionery suppliers and hypermarkets. Sticker shock at checkout: Cremette curd cheese 2 kg tub now costs 1,520 ₽ (up from 1,200 ₽), 33% cream is 470 ₽/liter, 82.5% butter is 235 ₽ per pack. Anna realizes she priced Monday's cake at an outright loss, but cannot backtrack on her quoted figure.
+  Trip to wholesale confectionery suppliers and marketplace pickups. Sticker shock across categories (2025–2026 market reality): Cremette curd cheese 2 kg tub now costs **2,650 ₽** (fluctuating 2,200–3,500 ₽ across suppliers), 33% cream is 450–480 ₽/liter, 82.5% butter jumps between 205 and 245 ₽ per 180 g pack, and 2.5 kg of Callebaut chocolate is ~4,100 ₽. Anna realizes she priced Monday's cake at an outright loss, but cannot backtrack on her quoted figure.
 * **Friday (Kitchen Production Shift):**  
   Prep tables crowded with digital scales, piping bags, and ring molds. Hands covered in flour and butter. Nowhere to set a laptop. Phone rests beside the kitchen scale. Attempting to open BakeMaster triggers an unskippable 30-second audio video ad, waking her toddler in the next room. In frustration, Anna closes the app.
 * **Saturday (Assembly and Packaging):**  

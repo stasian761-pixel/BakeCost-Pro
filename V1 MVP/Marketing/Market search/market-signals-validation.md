@@ -80,14 +80,14 @@ quadrantChart
 
 ---
 
-## 3. Confectionery Ingredient Inflation Facts (Autumn 2026 Snapshot)
+## 3. Confectionery Ingredient Inflation & Volatility Facts (2025–2026 Snapshot)
 
-Inflation across staple baking raw materials reached 25% to 60% between 2024 and 2026:
-* **Dairy Butter 82.5%:** increased from 160–180 ₽ to 220–250 ₽ per 180 g block (+35%);
-* **Heavy Cream 33% (Chudskoye Ozero / Petmol):** increased from 360 ₽ to 460–480 ₽ per 1 liter (+28%);
-* **Curd Cream Cheese (Cremette / Cooking):** increased from 1,100–1,200 ₽ to 1,450–1,550 ₽ per 2 kg tub (+25%);
-* **Belgian Callebaut Chocolate 54.5%:** surged by 45% due to global cocoa bean supply deficits;
-* **Confectionery Packaging (Window Box + 3.2 mm Reinforced Board):** increased from 180–200 ₽ to 280–320 ₽ per bundle.
+Across 2025–2026, Russian home pastry chefs faced two compounding shocks: a massive surge in dairy and cocoa prices in 2024–2025, followed by **continuous price volatility and high-plateau pricing** across marketplaces and pastry suppliers in 2026:
+* **Dairy Butter 82.5%:** Surged by 17–42% across regions during the 2024–2025 peak to **220–250+ ₽ per 180 g pack** (1,100–1,200+ ₽/kg). In 2026, baseline retail corrected downward by 5–9% (averaging ~205 ₽/180 g and 1,000–1,100 ₽/kg), while premium 82.5% pastry butter and non-promo purchases remain volatile in the **200–250 ₽** range.
+* **Heavy Cream 33% (Chudskoye Ozero / Petmol):** Rose sharply during the 2024–2025 dairy-fat crisis (small retail packs 200–500 ml reaching 150–250 ₽; 1 L professional packs **430–480 ₽**), stabilizing in 2026 with local wholesale promo swings.
+* **Curd Cream Cheese (Hochland Cremette, 2–2.2 kg tub):** In 2025–2026 marketplace (Ozon, Wildberries) and specialized confectionery store channels, prices fluctuate widely between **2,200 and 3,500 ₽ per 2–2.2 kg tub** (typical range **2,400–3,500 ₽** depending on platform and promos).
+* **Belgian Callebaut 811 Dark Chocolate (54.5%):** Following the global cocoa crisis ($12,000–$13,000/t peak in late 2024 – early 2025), Russian retail and pastry store prices in 2025–2026 stabilized on a new high plateau of **3,800–4,600 ₽ per 2.5 kg pack** (**1,520–1,840 ₽/kg**; 1 kg packs at 1,500–2,000 ₽), without returning to pre-crisis levels.
+* **Confectionery Packaging (Window Box + 3.2 mm Reinforced Board):** In 2025–2026, reinforced 3.2 mm boards cost **50–150 ₽** retail (25–70 ₽ wholesale) and tall window boxes cost **90–250 ₽** retail, putting a complete packaging bundle (box + 3.2 mm board + ribbon + carrier bag) at **280–320 ₽** (up from 180–200 ₽ previously).
 
 > *«С одного торта мой заработок составляет около 700-800 рублей, остальное уходит на расходники. При этом мне ещё помогает муж, который оплачивает коммуналку и иногда докупает продукты»* — **Elina, home pastry chef (26.ru)**.
 

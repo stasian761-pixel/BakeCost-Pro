@@ -53,6 +53,31 @@ export function BetaAccessGate() {
     }
   };
 
+  // ЭКРАН 0: Ключ отозван из-за неактивности или нарушения привязки к устройству (Revoked Screen без контактов)
+  if (status === 'revoked') {
+    return (
+      <Modal visible animationType="fade" transparent={false}>
+        <View className="flex-1 bg-[#FAF7F2] justify-center items-center px-6">
+          <KitchenCard className="w-full max-w-[420px] bg-white/95 border border-[rgba(88,80,72,0.15)] shadow-md p-6 items-center">
+            <View className="w-16 h-16 rounded-2xl bg-[#C4552D]/10 items-center justify-center mb-4">
+              <Lock size={32} color="#C4552D" />
+            </View>
+
+            <Text className="text-xl font-bold text-[#34302B] font-display text-center mb-2">
+              Участие в закрытом пуле завершено
+            </Text>
+
+            <Text className="text-xs text-[#7F776E] font-sans text-center leading-relaxed">
+              Место в тестовой группе из 15 мастеров передано следующему участнику из листа
+              ожидания. Все ваши рецепты и расчёты сохранены в памяти телефона — вы сможете
+              продолжить работу с ними в публичном релизе приложения.
+            </Text>
+          </KitchenCard>
+        </View>
+      </Modal>
+    );
+  }
+
   // ЭКРАН 1: Тайм-лимит 35 дней истек (Expired Screen)
   if (status === 'expired') {
     return (

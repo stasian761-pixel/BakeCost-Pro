@@ -123,8 +123,10 @@ export async function bootstrapAppStorage(): Promise<void> {
 * **No Registration Screens or Splash Delays:** Zero splash ads or compulsory onboarding slides. Navigation lands immediately on [daily-operations-dashboard-screen.md](file:///F:/%D0%98%D0%B4%D0%B5%D0%B8%20%D0%B8%20MVP/V1%20MVP/Screens/daily-operations-dashboard-screen.md).
 * **Unrestricted Costing Access:** Recipe authoring, cost calculation, and quote exports are available immediately upon launch.
 * **Data Loss Mitigation:** Local SQLite storage persists through app termination and OS reboots.
-* **Closed Beta Access Protection (Chef Key & Time-Bomb Kill-Switch):**
+* **Closed Beta Access Protection (Chef Key, Device Binding, Pulse & Remote Revoke):**
   * Для предотвращения неконтролируемого распространения тестовой сборки («в массы») реализован шлюз персональных ключей шефа (15 индивидуальных ключей `CHEF-2026-01` .. `CHEF-2026-15` и мастер-ключ `BAKE-CHEF-PRO`).
+  * **Привязка к устройству (`deviceId`):** при первой активации генерируется и сохраняется локальный UUID установки (без доступа к IMEI и ПДн).
+  * **Анонимный пульс и удалённый отзыв (`revoked`):** если в конфигурации сборки задан `EXPO_PUBLIC_BETA_ACCESS_URL`, приложение фоново и неблокирующе (таймаут 4000 мс, только при наличии сети, без задержки холодного старта $<800$ мс) отправляет обезличенный отчёт `{ key, deviceId, appVersion, stats: { dessertsCount, ordersCount, lastActiveAt } }`. При ответе `revoked` или `device_mismatch` статус `isRevoked` сохраняется в локальной SQLite, блокируя дальнейший вход даже в авиарежиме. На экране блокировки `revoked` отсутствуют контакты организатора и кнопки переговоров — рецепты пользователя при этом остаются в целости в памяти устройства.
   * Срок действия тестовой копии: **строго 35 дней**.
   * За **5 дней** до окончания срока активируется ненавязчивый информационный баннер: *«Тестовый период закрытого бета-теста завершен. Спасибо за участие!»*.
   * По истечении 35 дней активируется блокирующий экран с благодарностью за тестирование.
@@ -137,7 +139,7 @@ export async function bootstrapAppStorage(): Promise<void> {
 2. **AC-2 (100% Offline):** Cold boot in "Airplane mode" without internet or cellular connectivity completes without network errors or modal popups.
 3. **AC-3 (Default Profile Initialization):** Database contains a default record in `bakery_settings` (hourly rate 400-450 ₽/h, NPD tax 4%, margin 50%).
 4. **AC-4 (Seeding Idempotency):** Subsequent app launches do not overwrite custom user edits in the pantry catalog.
-5. **AC-5 (Beta Protection):** First launch prompts for Chef Key; valid key activates 35-day offline access; invalid key prevents unauthorized usage; 5 days before expiration displays warning banner; at 35 days blocks app with expiration screen.
+5. **AC-5 (Beta Protection & Remote Revoke):** First launch prompts for Chef Key; valid key activates 35-day offline access bound to local `deviceId`; invalid key prevents unauthorized usage; optional background pulse (`EXPO_PUBLIC_BETA_ACCESS_URL`) reports strictly anonymous counts without blocking offline boot; remote `revoked` or `device_mismatch` persists local `isRevoked` lock screen without negotiation contacts; 5 days before expiration displays warning banner; at 35 days blocks app with expiration screen.
 
 ---
 

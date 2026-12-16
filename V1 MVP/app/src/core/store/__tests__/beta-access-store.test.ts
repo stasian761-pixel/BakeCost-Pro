@@ -1,11 +1,13 @@
-import { setCachedBetaRecord } from '@/core/services/beta-access-service';
+import { setCachedBetaRecord, setCachedDeviceId } from '@/core/services/beta-access-service';
 import dayjs from 'dayjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBetaAccessStore } from '../beta-access-store';
 
 describe('useBetaAccessStore (Управление доступом к бета-тесту)', () => {
   beforeEach(() => {
     setCachedBetaRecord(null);
+    setCachedDeviceId(null);
+    vi.stubEnv('EXPO_PUBLIC_BETA_ACCESS_URL', '');
     useBetaAccessStore.setState({
       status: 'unactivated',
       isActivated: false,
@@ -17,6 +19,12 @@ describe('useBetaAccessStore (Управление доступом к бета-
       errorMessage: null,
       isWarningDismissed: false,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('по умолчанию находится в неактивированном состоянии', () => {
@@ -47,6 +55,48 @@ describe('useBetaAccessStore (Управление доступом к бета-
     expect(state.errorMessage).toBe(
       'Неверный ключ доступа. Обратитесь к организатору тестирования.',
     );
+  });
+
+  it('syncPulse обновляет статус стора в revoked, когда сервер отзывает ключ', async () => {
+    const now = dayjs();
+    setCachedBetaRecord({
+      isActivated: true,
+      activatedKey: 'CHEF-2026-05',
+      deviceId: 'dev-5',
+      activatedAt: now.toISOString(),
+      expiresAt: now.add(30, 'day').toISOString(),
+    });
+
+    process.env.EXPO_PUBLIC_BETA_ACCESS_URL = 'https://example.test/api/beta/pulse';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ status: 'revoked' }),
+      }),
+    );
+
+    const updated = await useBetaAccessStore.getState().syncPulse();
+    expect(updated.status).toBe('revoked');
+    expect(useBetaAccessStore.getState().status).toBe('revoked');
+  });
+
+  it('refreshStatus возвращает локальный статус мгновенно и запускает фоновый syncPulse', async () => {
+    const now = dayjs();
+    setCachedBetaRecord({
+      isActivated: true,
+      activatedKey: 'CHEF-2026-04',
+      deviceId: 'dev-4',
+      activatedAt: now.toISOString(),
+      expiresAt: now.add(30, 'day').toISOString(),
+    });
+
+    const syncSpy = vi.spyOn(useBetaAccessStore.getState(), 'syncPulse');
+    const localStatus = await useBetaAccessStore.getState().refreshStatus();
+
+    expect(localStatus.status).toBe('active');
+    expect(useBetaAccessStore.getState().status).toBe('active');
+    expect(syncSpy).toHaveBeenCalledTimes(1);
   });
 
   it('dismissWarning скрывает предупреждающий баннер', () => {

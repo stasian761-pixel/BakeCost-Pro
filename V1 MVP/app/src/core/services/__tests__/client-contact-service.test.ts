@@ -104,10 +104,7 @@ describe('ClientContactService (VF-011: Быстрые коммуникации 
       const result = await openWhatsAppChat(null, 'Дмитрий', '1052');
 
       expect(result.success).toBe(false);
-      expect(alertSpy).toHaveBeenCalledWith(
-        'Номер не указан',
-        expect.stringContaining('WhatsApp'),
-      );
+      expect(alertSpy).toHaveBeenCalledWith('Номер не указан', expect.stringContaining('WhatsApp'));
       expect(openSpy).not.toHaveBeenCalled();
     });
   });

@@ -1,6 +1,6 @@
 import CalendarScreen from '@/../app/(tabs)/calendar';
-import * as ordersCalendarService from '@/core/services/orders-calendar-service';
 import * as clientContactService from '@/core/services/client-contact-service';
+import * as ordersCalendarService from '@/core/services/orders-calendar-service';
 import { router } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
@@ -217,8 +217,8 @@ describe('CalendarScreen (Screen 4 / VF-011: Хронологический ка
       const p = node.props as Record<string, unknown>;
       return Boolean(
         p.color === '#000000' ||
-        (typeof p.className === 'string' && p.className.includes('#000000')) ||
-        (p.style && typeof p.style === 'object' && JSON.stringify(p.style).includes('#000000')),
+          (typeof p.className === 'string' && p.className.includes('#000000')) ||
+          (p.style && typeof p.style === 'object' && JSON.stringify(p.style).includes('#000000')),
       );
     });
     expect(blackNodes).toHaveLength(0);

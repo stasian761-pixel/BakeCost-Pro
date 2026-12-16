@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InMemoryAlphaPoolStore } from "../alpha-store.js";
 import {
 	BakeCostFeedbackBot,
+	CALLBACK_ALPHA_APPROVE_PREFIX,
+	CALLBACK_ALPHA_METH_EXCEL,
+	CALLBACK_ALPHA_METH_NOTEBOOK,
+	CALLBACK_ALPHA_PLAT_ANDROID,
+	CALLBACK_ALPHA_PLAT_IPHONE,
+	CALLBACK_ALPHA_REVOKE_PREFIX,
+	CALLBACK_ALPHA_RULES_ACCEPT,
+	CALLBACK_ALPHA_RULES_DECLINE,
+	CALLBACK_ALPHA_VOL_GTE3,
+	CALLBACK_ALPHA_VOL_LT3,
 	CALLBACK_FEEDBACK_START,
 	CALLBACK_GUIDE_FALLBACK,
 	CALLBACK_MENU_SHOW,
@@ -424,5 +435,312 @@ describe("BakeCostFeedbackBot (@Bake_inform_bot)", () => {
 		)?.[0];
 		expect(groupMsg?.text).toContain("Проверка пересылки в группу");
 		expect(groupMsg?.text).toContain("включите «Темы» в группе");
+	});
+
+	describe("Закрытый альфа-тест (/start alpha): фильтр, лист ожидания iOS, выдача и отзыв ключей", () => {
+		it("отправляет владельцев iPhone в лист ожидания iOS без спама админу", async () => {
+			const alphaStore = new InMemoryAlphaPoolStore();
+			const bot = new BakeCostFeedbackBot({
+				transport: mock.transport,
+				supportGroupId: "-100999",
+				alphaStore,
+			});
+
+			await bot.handleUpdate({
+				update_id: 20,
+				message: {
+					message_id: 1,
+					date: 1733040100,
+					chat: { id: 8001, type: "private" },
+					from: { id: 8001, first_name: "Мария", username: "maria_ios" },
+					text: "/start alpha",
+				},
+			});
+
+			await bot.handleUpdate({
+				update_id: 21,
+				callback_query: {
+					id: "cb-ios",
+					from: { id: 8001, first_name: "Мария", username: "maria_ios" },
+					message: {
+						message_id: 2,
+						date: 1733040105,
+						chat: { id: 8001, type: "private" },
+					},
+					data: CALLBACK_ALPHA_PLAT_IPHONE,
+				},
+			});
+
+			expect(alphaStore.getApplication(8001)?.decision).toBe("waitlist_ios");
+			expect(alphaStore.getSummary().iosWaitlist).toBe(1);
+			const adminCalls = mock.sendMessage.mock.calls.filter(
+				(c) => c[0].chat_id === "-100999",
+			);
+			expect(adminCalls).toHaveLength(0);
+		});
+
+		it("отсекает кандидатов с потоком < 3 заказов/нед и тех, кто не принял правило 7 дней", async () => {
+			const alphaStore = new InMemoryAlphaPoolStore();
+			const bot = new BakeCostFeedbackBot({
+				transport: mock.transport,
+				supportGroupId: "-100999",
+				alphaStore,
+			});
+
+			// Кандидат 1: < 3 заказов/нед
+			await bot.handleUpdate({
+				update_id: 30,
+				message: {
+					message_id: 1,
+					date: 1733040110,
+					chat: { id: 8002, type: "private" },
+					from: { id: 8002, first_name: "Алина" },
+					text: "/start alpha",
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 31,
+				callback_query: {
+					id: "cb-vol-1",
+					from: { id: 8002, first_name: "Алина" },
+					message: {
+						message_id: 2,
+						date: 1733040111,
+						chat: { id: 8002, type: "private" },
+					},
+					data: CALLBACK_ALPHA_PLAT_ANDROID,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 32,
+				callback_query: {
+					id: "cb-vol-2",
+					from: { id: 8002, first_name: "Алина" },
+					message: {
+						message_id: 3,
+						date: 1733040112,
+						chat: { id: 8002, type: "private" },
+					},
+					data: CALLBACK_ALPHA_VOL_LT3,
+				},
+			});
+			expect(alphaStore.getApplication(8002)?.decision).toBe("rejected_volume");
+
+			// Кандидат 2: не принял правило 7 дней
+			await bot.handleUpdate({
+				update_id: 33,
+				callback_query: {
+					id: "cb-r-1",
+					from: { id: 8003, first_name: "Света" },
+					message: {
+						message_id: 4,
+						date: 1733040113,
+						chat: { id: 8003, type: "private" },
+					},
+					data: CALLBACK_ALPHA_VOL_GTE3,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 34,
+				callback_query: {
+					id: "cb-r-2",
+					from: { id: 8003, first_name: "Света" },
+					message: {
+						message_id: 5,
+						date: 1733040114,
+						chat: { id: 8003, type: "private" },
+					},
+					data: CALLBACK_ALPHA_METH_EXCEL,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 35,
+				callback_query: {
+					id: "cb-r-3",
+					from: { id: 8003, first_name: "Света" },
+					message: {
+						message_id: 6,
+						date: 1733040115,
+						chat: { id: 8003, type: "private" },
+					},
+					data: CALLBACK_ALPHA_RULES_DECLINE,
+				},
+			});
+			expect(alphaStore.getApplication(8003)?.decision).toBe("rejected_rules");
+		});
+
+		it("проводит подходящего кандидата до одобрения админом, выдает CHEF-2026-01 и позволяет отозвать ключ в 1 клик", async () => {
+			const alphaStore = new InMemoryAlphaPoolStore();
+			const bot = new BakeCostFeedbackBot({
+				transport: mock.transport,
+				supportGroupId: "-100999",
+				apkDownloadUrl: "https://example.com/bakecost.apk",
+				foundingChefsChatUrl: "https://t.me/+FoundingChefsInvite",
+				alphaStore,
+			});
+
+			const candidate = {
+				id: 8004,
+				first_name: "Елена",
+				username: "elena_cake",
+			};
+			await bot.handleUpdate({
+				update_id: 40,
+				message: {
+					message_id: 10,
+					date: 1733040200,
+					chat: { id: 8004, type: "private" },
+					from: candidate,
+					text: "/alpha",
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 41,
+				callback_query: {
+					id: "cb-ok-1",
+					from: candidate,
+					message: {
+						message_id: 11,
+						date: 1733040201,
+						chat: { id: 8004, type: "private" },
+					},
+					data: CALLBACK_ALPHA_PLAT_ANDROID,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 42,
+				callback_query: {
+					id: "cb-ok-2",
+					from: candidate,
+					message: {
+						message_id: 12,
+						date: 1733040202,
+						chat: { id: 8004, type: "private" },
+					},
+					data: CALLBACK_ALPHA_VOL_GTE3,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 43,
+				callback_query: {
+					id: "cb-ok-3",
+					from: candidate,
+					message: {
+						message_id: 13,
+						date: 1733040203,
+						chat: { id: 8004, type: "private" },
+					},
+					data: CALLBACK_ALPHA_METH_NOTEBOOK,
+				},
+			});
+			await bot.handleUpdate({
+				update_id: 44,
+				callback_query: {
+					id: "cb-ok-4",
+					from: candidate,
+					message: {
+						message_id: 14,
+						date: 1733040204,
+						chat: { id: 8004, type: "private" },
+					},
+					data: CALLBACK_ALPHA_RULES_ACCEPT,
+				},
+			});
+
+			expect(alphaStore.getApplication(8004)?.decision).toBe("pending_admin");
+
+			// Админ-карточка в группе поддержки с кнопкой одобрения
+			const adminCard = mock.sendMessage.mock.calls.find(
+				(c) => c[0].chat_id === "-100999",
+			)?.[0];
+			expect(adminCard?.text).toContain("Елена (@elena_cake, id=8004)");
+			expect(
+				adminCard?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data,
+			).toBe(`${CALLBACK_ALPHA_APPROVE_PREFIX}8004`);
+
+			// Обычный пользователь НЕ может одобрить заявку
+			await bot.handleUpdate({
+				update_id: 45,
+				callback_query: {
+					id: "cb-hack",
+					from: candidate,
+					message: {
+						message_id: 15,
+						date: 1733040205,
+						chat: { id: 8004, type: "private" },
+					},
+					data: `${CALLBACK_ALPHA_APPROVE_PREFIX}8004`,
+				},
+			});
+			expect(alphaStore.getApplication(8004)?.decision).toBe("pending_admin");
+
+			// Админ в группе поддержки одобряет заявку
+			await bot.handleUpdate({
+				update_id: 46,
+				callback_query: {
+					id: "cb-approve",
+					from: { id: 999, first_name: "Основатель" },
+					message: {
+						message_id: 16,
+						message_thread_id: 101,
+						date: 1733040206,
+						chat: { id: -100999, type: "supergroup" },
+					},
+					data: `${CALLBACK_ALPHA_APPROVE_PREFIX}8004`,
+				},
+			});
+
+			expect(alphaStore.getApplication(8004)?.decision).toBe("approved");
+			expect(alphaStore.getApplication(8004)?.assignedKey).toBe("CHEF-2026-01");
+
+			// Кандидат получил ключ, ссылку на APK и чат Founding Chefs
+			const onboardingMsg = mock.sendMessage.mock.calls
+				.filter((c) => c[0].chat_id === 8004)
+				.at(-1)?.[0];
+			expect(onboardingMsg?.text).toContain("CHEF-2026-01");
+			expect(onboardingMsg?.text).toContain("https://example.com/bakecost.apk");
+			expect(onboardingMsg?.text).toContain(
+				"https://t.me/+FoundingChefsInvite",
+			);
+
+			// Команда /pool показывает статус пула и кнопку отзыва
+			await bot.handleUpdate({
+				update_id: 47,
+				message: {
+					message_id: 17,
+					date: 1733040207,
+					chat: { id: -100999, type: "supergroup" },
+					from: { id: 999, first_name: "Основатель" },
+					text: "/pool",
+				},
+			});
+			const poolMsg = mock.sendMessage.mock.calls.at(-1)?.[0];
+			expect(poolMsg?.text).toContain("Свободно мест: 14 из 15");
+			expect(poolMsg?.text).toContain("CHEF-2026-01");
+			expect(
+				poolMsg?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data,
+			).toBe(`${CALLBACK_ALPHA_REVOKE_PREFIX}CHEF-2026-01`);
+
+			// Админ нажимает кнопку отзыва в 1 клик
+			await bot.handleUpdate({
+				update_id: 48,
+				callback_query: {
+					id: "cb-revoke",
+					from: { id: 999, first_name: "Основатель" },
+					message: {
+						message_id: 18,
+						date: 1733040208,
+						chat: { id: -100999, type: "supergroup" },
+					},
+					data: `${CALLBACK_ALPHA_REVOKE_PREFIX}CHEF-2026-01`,
+				},
+			});
+
+			expect(alphaStore.getKeyRecord("CHEF-2026-01")?.status).toBe("revoked");
+			expect(
+				alphaStore.processPulse({ key: "CHEF-2026-01", deviceId: "any" })
+					.status,
+			).toBe("revoked");
+		});
 	});
 });

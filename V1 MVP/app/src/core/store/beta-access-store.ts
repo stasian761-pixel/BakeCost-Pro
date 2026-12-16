@@ -3,6 +3,7 @@ import {
   type BetaAccessStatusType,
   activateChefKey,
   getBetaAccessStatus,
+  syncBetaPulse,
 } from '@/core/services/beta-access-service';
 import { create } from 'zustand';
 
@@ -17,11 +18,12 @@ export interface BetaAccessState {
   errorMessage: string | null;
   isWarningDismissed: boolean;
   refreshStatus: () => Promise<BetaAccessStatus>;
+  syncPulse: () => Promise<BetaAccessStatus>;
   activate: (key: string) => Promise<{ success: boolean; error?: string }>;
   dismissWarning: () => void;
 }
 
-export const useBetaAccessStore = create<BetaAccessState>((set) => ({
+export const useBetaAccessStore = create<BetaAccessState>((set, get) => ({
   status: 'unactivated',
   isActivated: false,
   daysRemaining: 0,
@@ -45,11 +47,32 @@ export const useBetaAccessStore = create<BetaAccessState>((set) => ({
         isLoading: false,
         errorMessage: null,
       });
+
+      // Фоновый неблокирующий пульс активности (при наличии сети и URL)
+      if (status.isActivated && status.status !== 'revoked') {
+        void get()
+          .syncPulse()
+          .catch(() => undefined);
+      }
+
       return status;
     } catch (err) {
       set({ isLoading: false });
       throw err;
     }
+  },
+
+  syncPulse: async () => {
+    const updated = await syncBetaPulse();
+    set({
+      status: updated.status,
+      isActivated: updated.isActivated,
+      daysRemaining: updated.daysRemaining,
+      activatedKey: updated.activatedKey,
+      expiresAt: updated.expiresAt,
+      warningMessage: updated.warningMessage,
+    });
+    return updated;
   },
 
   activate: async (rawKey: string) => {

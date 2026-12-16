@@ -41,9 +41,9 @@ flowchart TD
 
 ## 2. Itemized Registry of 6 Critical Pain Points
 
-### Pain #1. Inflation Shock of Butter, Cream Cheese, and Cocoa
+### Pain #1. Continuous Price Volatility of Butter, Cream Cheese, and Cocoa (2025–2026)
 * **Pain Severity:** `P1` (Critical, 10/10).
-* **Problem Essence:** Prices for 82.5% dairy butter, Cremette curd cheese, and chocolate surge with every grocery delivery. A solo baker physically lacks time to recalculate 25–40 recipe tech cards in Excel or paper journals.
+* **Problem Essence:** In 2025–2026, purchase prices for 82.5% dairy butter (200–250 ₽/180 g), Hochland Cremette 2 kg tubs (2,200–3,500 ₽ depending on marketplace and promos), and Callebaut chocolate (1,520–1,840 ₽/kg) fluctuate almost every procurement cycle. A solo baker physically lacks time to recalculate 25–40 recipe tech cards in Excel or paper journals after every shopping trip.
 * **Consequence:** Outdated prices are quoted to customers, profit margins evaporate at the grocery checkout, and net earnings drop to 700 ₽ for 6 hours of exhausting physical labor.
 * **Monthly Financial Leak:** **8,000 to 18,000 ₽**.
 * **V1 MVP Resolution:** [VF-03 (Cascading Catalog Repricing)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Features/VF-003-cascading-catalog-repricing.md) on [Screen 2 (Pantry)](file:///F:/Идеи%20и%20MVP/V1%20MVP/Screens/pantry-catalog-screen.md) — updating an ingredient purchase price recalculates the entire catalog in $<35$ ms.

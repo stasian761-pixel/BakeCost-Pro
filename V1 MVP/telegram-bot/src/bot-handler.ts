@@ -1,4 +1,9 @@
+import { type AlphaPoolStore, InMemoryAlphaPoolStore } from "./alpha-store.js";
 import type {
+	AlphaApplicationRecord,
+	AlphaMethodChoice,
+	AlphaPlatformChoice,
+	AlphaVolumeChoice,
 	FeedbackRecord,
 	InlineKeyboardButton,
 	InlineKeyboardMarkup,
@@ -17,8 +22,37 @@ export const CALLBACK_FEEDBACK_START = "feedback:start";
 export const CALLBACK_MENU_SHOW = "menu:show";
 export const CALLBACK_GUIDE_FALLBACK = "guide:fallback";
 
+export const CALLBACK_ALPHA_PLAT_ANDROID = "alpha:plat:android";
+export const CALLBACK_ALPHA_PLAT_IPHONE = "alpha:plat:iphone";
+export const CALLBACK_ALPHA_VOL_GTE3 = "alpha:vol:gte3";
+export const CALLBACK_ALPHA_VOL_LT3 = "alpha:vol:lt3";
+export const CALLBACK_ALPHA_METH_NOTEBOOK = "alpha:meth:notebook";
+export const CALLBACK_ALPHA_METH_EXCEL = "alpha:meth:excel";
+export const CALLBACK_ALPHA_METH_EYEBALL = "alpha:meth:eyeball";
+export const CALLBACK_ALPHA_METH_OTHER = "alpha:meth:other_app";
+export const CALLBACK_ALPHA_RULES_ACCEPT = "alpha:rules:accept";
+export const CALLBACK_ALPHA_RULES_DECLINE = "alpha:rules:decline";
+export const CALLBACK_ALPHA_APPROVE_PREFIX = "alpha:approve:";
+export const CALLBACK_ALPHA_REJECT_PREFIX = "alpha:reject:";
+export const CALLBACK_ALPHA_REVOKE_PREFIX = "alpha:revoke:";
+
 const TOPIC_COLOR_TERRACOTTA = 16478047;
 const TOPIC_COLOR_SAGE = 9367192;
+
+interface AlphaSessionDraft {
+	username: string;
+	firstName: string;
+	platform?: AlphaPlatformChoice;
+	weeklyVolume?: AlphaVolumeChoice;
+	currentMethod?: AlphaMethodChoice;
+}
+
+const METHOD_LABELS: Record<AlphaMethodChoice, string> = {
+	notebook: "Тетрадь / блокнот",
+	excel: "Excel / таблицы",
+	eyeball: "На глаз",
+	other_app: "Другое приложение",
+};
 
 export interface BakeCostBotOptions {
 	transport: TelegramBotTransport;
@@ -26,7 +60,10 @@ export interface BakeCostBotOptions {
 	miniAppUrl?: string;
 	adminChatId?: string | number;
 	supportGroupId?: string | number;
+	apkDownloadUrl?: string;
+	foundingChefsChatUrl?: string;
 	threadStore?: ThreadMappingStore;
+	alphaStore?: AlphaPoolStore;
 	onFeedbackSaved?: (record: FeedbackRecord) => Promise<void> | void;
 }
 
@@ -82,17 +119,34 @@ function formatAdminTicketTitle(
 	return `🍰 ${name} (${username})`.slice(0, 128);
 }
 
+function formatUserIdentity(
+	from: TelegramUser | undefined,
+	chatId: number,
+): {
+	username: string;
+	firstName: string;
+} {
+	return {
+		username: from?.username ? `@${from.username}` : `id${chatId}`,
+		firstName: from?.first_name?.trim() || "Кондитер",
+	};
+}
+
 export class BakeCostFeedbackBot {
 	private readonly transport: TelegramBotTransport;
 	private readonly botUsername: string;
 	private readonly miniAppUrl?: string;
 	private readonly adminChatId?: string;
 	private readonly supportGroupId?: string;
+	private readonly apkDownloadUrl?: string;
+	private readonly foundingChefsChatUrl?: string;
 	private readonly threadStore: ThreadMappingStore;
+	private readonly alphaStore: AlphaPoolStore;
 	private readonly onFeedbackSaved?: (
 		record: FeedbackRecord,
 	) => Promise<void> | void;
 	private readonly awaitingFeedbackChats = new Set<number>();
+	private readonly alphaSessions = new Map<number, AlphaSessionDraft>();
 
 	constructor(options: BakeCostBotOptions) {
 		this.transport = options.transport;
@@ -109,12 +163,33 @@ export class BakeCostFeedbackBot {
 			String(options.supportGroupId).trim() !== ""
 				? String(options.supportGroupId).trim()
 				: undefined;
+		this.apkDownloadUrl = isValidHttpsUrl(options.apkDownloadUrl)
+			? options.apkDownloadUrl.trim()
+			: undefined;
+		this.foundingChefsChatUrl = isValidHttpsUrl(options.foundingChefsChatUrl)
+			? options.foundingChefsChatUrl.trim()
+			: undefined;
 		this.threadStore = options.threadStore ?? new InMemoryThreadStore();
+		this.alphaStore = options.alphaStore ?? new InMemoryAlphaPoolStore();
 		this.onFeedbackSaved = options.onFeedbackSaved;
 	}
 
 	public isAwaitingFeedback(chatId: number): boolean {
 		return this.awaitingFeedbackChats.has(chatId);
+	}
+
+	private isAuthorizedAdmin(chatId: number, userId?: number): boolean {
+		if (this.supportGroupId && String(chatId) === this.supportGroupId) {
+			return true;
+		}
+		if (
+			this.adminChatId &&
+			(String(chatId) === this.adminChatId ||
+				(userId !== undefined && String(userId) === this.adminChatId))
+		) {
+			return true;
+		}
+		return false;
 	}
 
 	async handleUpdate(update: TelegramUpdate): Promise<void> {
@@ -140,6 +215,159 @@ export class BakeCostFeedbackBot {
 				"2️⃣ Инструкция — коротко и просто, как всё работает",
 			].join("\n"),
 			reply_markup: buildMainMenuMarkup(this.miniAppUrl),
+		});
+	}
+
+	private async startAlphaQualification(
+		chatId: number,
+		from: TelegramUser | undefined,
+	): Promise<void> {
+		this.awaitingFeedbackChats.delete(chatId);
+		const existingApp = this.alphaStore.getApplication(chatId);
+		if (existingApp?.decision === "approved" && existingApp.assignedKey) {
+			const keyRecord = this.alphaStore.getKeyRecord(existingApp.assignedKey);
+			if (keyRecord && keyRecord.status !== "revoked") {
+				await this.sendApprovedOnboarding(chatId, existingApp.assignedKey);
+				return;
+			}
+		}
+
+		if (existingApp?.decision === "pending_admin") {
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "⏳ Ваша заявка уже на рассмотрении. Как только место в пуле подтвердится, персональный ключ придёт прямо сюда.",
+			});
+			return;
+		}
+
+		const identity = formatUserIdentity(from, chatId);
+		this.alphaSessions.set(chatId, {
+			username: identity.username,
+			firstName: identity.firstName,
+		});
+
+		await this.transport.sendMessage({
+			chat_id: chatId,
+			text: [
+				"🔒 Закрытый альфа-тест BakeCost Pro (строго 15 мест)",
+				"",
+				"Вопрос 1 из 4: На каком телефоне вы работаете на кухне?",
+			].join("\n"),
+			reply_markup: {
+				inline_keyboard: [
+					[
+						{
+							text: "📱 Android",
+							callback_data: CALLBACK_ALPHA_PLAT_ANDROID,
+						},
+						{
+							text: "🍏 iPhone",
+							callback_data: CALLBACK_ALPHA_PLAT_IPHONE,
+						},
+					],
+				],
+			},
+		});
+	}
+
+	private async sendApprovedOnboarding(
+		chatId: number,
+		key: string,
+	): Promise<void> {
+		const lines = [
+			"🎉 Вы приняты в закрытый клуб «Founding Chefs» BakeCost Pro!",
+			"",
+			`🔑 Ваш персональный ключ шефа: ${key}`,
+			"В обмен на 3 реальных расчёта и обратную связь за вами закрепляется пожизненный PRO-доступ.",
+			"",
+			"Что делать дальше:",
+		];
+
+		if (this.apkDownloadUrl) {
+			lines.push(`1. Скачайте приложение (Android): ${this.apkDownloadUrl}`);
+		} else {
+			lines.push(
+				"1. Установите тестовый файл сборки APK (пришлём следующим сообщением).",
+			);
+		}
+		lines.push(`2. При первом запуске введите ключ ${key}.`);
+		if (this.foundingChefsChatUrl) {
+			lines.push(
+				`3. Вступите в закрытый чат 15 мастеров: ${this.foundingChefsChatUrl}`,
+			);
+		}
+
+		const buttons: InlineKeyboardButton[][] = [];
+		if (this.apkDownloadUrl) {
+			buttons.push([
+				{ text: "📲 Скачать Android APK", url: this.apkDownloadUrl },
+			]);
+		}
+		if (this.foundingChefsChatUrl) {
+			buttons.push([
+				{ text: "💬 Чат Founding Chefs", url: this.foundingChefsChatUrl },
+			]);
+		}
+
+		await this.transport.sendMessage({
+			chat_id: chatId,
+			text: lines.join("\n"),
+			reply_markup:
+				buttons.length > 0 ? { inline_keyboard: buttons } : undefined,
+		});
+	}
+
+	private async sendAdminPoolSummary(
+		chatId: number,
+		messageThreadId?: number,
+	): Promise<void> {
+		const summary = this.alphaStore.getSummary();
+		const lines = [
+			"📊 Пул закрытого альфа-теста BakeCost Pro",
+			"",
+			`Свободно мест: ${summary.available} из ${summary.total}`,
+			`Выдано: ${summary.assigned} | Отозвано: ${summary.revoked} | Лист ожидания iOS: ${summary.iosWaitlist}`,
+		];
+
+		if (summary.staleKeys.length > 0) {
+			lines.push(`⚠️ Без активности >= 7 дн.: ${summary.staleKeys.join(", ")}`);
+		}
+
+		const activeOrRevoked = summary.records.filter(
+			(r) => r.status !== "available",
+		);
+		if (activeOrRevoked.length > 0) {
+			lines.push("", "Статус выданных ключей:");
+			for (const rec of activeOrRevoked) {
+				const owner = rec.assignedUsername ?? "неизвестно";
+				const staleMark = summary.staleKeys.includes(rec.key) ? " ⚠️ >7д" : "";
+				const statusIcon = rec.status === "revoked" ? "🚫" : "✅";
+				const pulseInfo = rec.lastPulseAt
+					? `десертов: ${rec.dessertsCount}, заказов: ${rec.ordersCount}`
+					: "пульса ещё не было";
+				lines.push(
+					`${statusIcon} ${rec.key} (${owner}) — ${pulseInfo}${staleMark}`,
+				);
+			}
+		}
+
+		const revokeButtons: InlineKeyboardButton[][] = summary.records
+			.filter((r) => r.status === "assigned")
+			.map((r) => [
+				{
+					text: `🚫 Отозвать ${r.key} (${r.assignedFirstName ?? r.assignedUsername ?? ""})`.trim(),
+					callback_data: `${CALLBACK_ALPHA_REVOKE_PREFIX}${r.key}`,
+				},
+			]);
+
+		await this.transport.sendMessage({
+			chat_id: chatId,
+			message_thread_id: messageThreadId,
+			text: lines.join("\n"),
+			reply_markup:
+				revokeButtons.length > 0
+					? { inline_keyboard: revokeButtons }
+					: undefined,
 		});
 	}
 
@@ -218,11 +446,411 @@ export class BakeCostFeedbackBot {
 		});
 	}
 
+	private async handleAlphaCallback(
+		query: TelegramCallbackQuery,
+		chatId: number,
+		data: string,
+	): Promise<boolean> {
+		const identity = formatUserIdentity(query.from, chatId);
+		const nowIso = new Date().toISOString();
+
+		if (data === CALLBACK_ALPHA_PLAT_IPHONE) {
+			await this.transport.answerCallbackQuery(query.id);
+			this.alphaSessions.delete(chatId);
+			this.alphaStore.saveApplication({
+				chatId,
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: "iphone",
+				agreedToRules: false,
+				decision: "waitlist_ios",
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			});
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "🍏 Спасибо! Первая волна закрытого теста идёт только на Android. Мы записали вас в лист ожидания iOS — напишем сразу, как только откроем тест для iPhone.",
+			});
+			return true;
+		}
+
+		if (data === CALLBACK_ALPHA_PLAT_ANDROID) {
+			await this.transport.answerCallbackQuery(query.id);
+			this.alphaSessions.set(chatId, {
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: "android",
+			});
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "Вопрос 2 из 4: Сколько тортов / бенто / десертов на заказ вы готовите в неделю?",
+				reply_markup: {
+					inline_keyboard: [
+						[
+							{
+								text: "🔥 3+ заказа в неделю",
+								callback_data: CALLBACK_ALPHA_VOL_GTE3,
+							},
+						],
+						[
+							{
+								text: "🧁 1–2 заказа в месяц",
+								callback_data: CALLBACK_ALPHA_VOL_LT3,
+							},
+						],
+					],
+				},
+			});
+			return true;
+		}
+
+		if (data === CALLBACK_ALPHA_VOL_LT3) {
+			await this.transport.answerCallbackQuery(query.id);
+			this.alphaSessions.delete(chatId);
+			this.alphaStore.saveApplication({
+				chatId,
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: "android",
+				weeklyVolume: "lt3",
+				agreedToRules: false,
+				decision: "rejected_volume",
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			});
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "Спасибо за интерес! Первую волну мы тестируем только на плотном потоке от 3+ заказов в неделю, чтобы проверить нагрузку на кухне. Записали вас в лист открытого релиза.",
+			});
+			return true;
+		}
+
+		if (data === CALLBACK_ALPHA_VOL_GTE3) {
+			await this.transport.answerCallbackQuery(query.id);
+			const draft = this.alphaSessions.get(chatId) ?? {
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: "android",
+			};
+			draft.weeklyVolume = "gte3";
+			this.alphaSessions.set(chatId, draft);
+
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "Вопрос 3 из 4: В чём вы сейчас считаете себестоимость и цены для клиентов?",
+				reply_markup: {
+					inline_keyboard: [
+						[
+							{
+								text: "📒 Тетрадь / блокнот",
+								callback_data: CALLBACK_ALPHA_METH_NOTEBOOK,
+							},
+							{
+								text: "📊 Excel / таблицы",
+								callback_data: CALLBACK_ALPHA_METH_EXCEL,
+							},
+						],
+						[
+							{
+								text: "👀 На глаз",
+								callback_data: CALLBACK_ALPHA_METH_EYEBALL,
+							},
+							{
+								text: "📱 Другое приложение",
+								callback_data: CALLBACK_ALPHA_METH_OTHER,
+							},
+						],
+					],
+				},
+			});
+			return true;
+		}
+
+		if (data.startsWith("alpha:meth:")) {
+			await this.transport.answerCallbackQuery(query.id);
+			const method = data.replace("alpha:meth:", "") as AlphaMethodChoice;
+			const draft = this.alphaSessions.get(chatId) ?? {
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: "android",
+				weeklyVolume: "gte3",
+			};
+			draft.currentMethod = method;
+			this.alphaSessions.set(chatId, draft);
+
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: [
+					"Вопрос 4 из 4: Условия закрытого пула «Founding Chefs»",
+					"",
+					"Доступ выдаётся в обмен на 3 реальных расчёта за 14 дней и честный отзыв (взамен — пожизненный PRO-доступ).",
+					"",
+					"⚠️ Правило пула: если приложение не используется или нет обратной связи 7 дней — ключ аннулируется системой, а место автоматически уходит следующему мастеру из очереди. Повторное восстановление в тестовый пул невозможно.",
+				].join("\n"),
+				reply_markup: {
+					inline_keyboard: [
+						[
+							{
+								text: "✅ Принимаю правила пула",
+								callback_data: CALLBACK_ALPHA_RULES_ACCEPT,
+							},
+						],
+						[
+							{
+								text: "❌ Не подходит",
+								callback_data: CALLBACK_ALPHA_RULES_DECLINE,
+							},
+						],
+					],
+				},
+			});
+			return true;
+		}
+
+		if (data === CALLBACK_ALPHA_RULES_DECLINE) {
+			await this.transport.answerCallbackQuery(query.id);
+			const draft = this.alphaSessions.get(chatId);
+			this.alphaSessions.delete(chatId);
+			this.alphaStore.saveApplication({
+				chatId,
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: draft?.platform ?? "android",
+				weeklyVolume: draft?.weeklyVolume ?? "gte3",
+				currentMethod: draft?.currentMethod,
+				agreedToRules: false,
+				decision: "rejected_rules",
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			});
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: "Поняли вас, спасибо за честность! Места в пуле оставляем для мастеров, готовых тестировать приложение прямо сейчас.",
+			});
+			return true;
+		}
+
+		if (data === CALLBACK_ALPHA_RULES_ACCEPT) {
+			await this.transport.answerCallbackQuery(query.id);
+			const draft = this.alphaSessions.get(chatId);
+			this.alphaSessions.delete(chatId);
+
+			const adminTopicThreadId = await this.resolveAdminTicketTopic(
+				query.from,
+				chatId,
+			);
+			const appRecord: AlphaApplicationRecord = {
+				chatId,
+				username: identity.username,
+				firstName: identity.firstName,
+				platform: draft?.platform ?? "android",
+				weeklyVolume: draft?.weeklyVolume ?? "gte3",
+				currentMethod: draft?.currentMethod ?? "notebook",
+				agreedToRules: true,
+				decision: "pending_admin",
+				adminTopicThreadId,
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			};
+			this.alphaStore.saveApplication(appRecord);
+
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				text: [
+					"✅ Заявка отправлена на отбор!",
+					"",
+					"Мы проверим свободные места в пуле из 15 мастеров. Если заявка будет одобрена, ваш персональный ключ и инструкция придут прямо сюда.",
+				].join("\n"),
+			});
+
+			const methodText = appRecord.currentMethod
+				? METHOD_LABELS[appRecord.currentMethod]
+				: "не указано";
+			const adminCardText = [
+				"📝 Новая заявка в закрытый альфа-тест (15 мест)",
+				`Кандидат: ${appRecord.firstName} (${appRecord.username}, id=${appRecord.chatId})`,
+				"Платформа: Android",
+				"Поток: 3+ заказа в неделю",
+				`Текущий учёт: ${methodText}`,
+				"Правило 7 дней и без возврата: ✅ Принято",
+			].join("\n");
+
+			const adminMarkup: InlineKeyboardMarkup = {
+				inline_keyboard: [
+					[
+						{
+							text: "✅ Одобрить и выдать ключ",
+							callback_data: `${CALLBACK_ALPHA_APPROVE_PREFIX}${chatId}`,
+						},
+						{
+							text: "❌ Отклонить",
+							callback_data: `${CALLBACK_ALPHA_REJECT_PREFIX}${chatId}`,
+						},
+					],
+				],
+			};
+
+			if (this.supportGroupId) {
+				await this.transport.sendMessage({
+					chat_id: this.supportGroupId,
+					message_thread_id: adminTopicThreadId ?? undefined,
+					text: adminCardText,
+					reply_markup: adminMarkup,
+				});
+			} else if (this.adminChatId) {
+				await this.transport.sendMessage({
+					chat_id: this.adminChatId,
+					text: adminCardText,
+					reply_markup: adminMarkup,
+				});
+			}
+			return true;
+		}
+
+		if (data.startsWith(CALLBACK_ALPHA_APPROVE_PREFIX)) {
+			if (!this.isAuthorizedAdmin(chatId, query.from.id)) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Недостаточно прав для одобрения заявки.",
+				);
+				return true;
+			}
+
+			const targetChatId = Number(
+				data.slice(CALLBACK_ALPHA_APPROVE_PREFIX.length),
+			);
+			const existingApp = this.alphaStore.getApplication(targetChatId);
+			if (!Number.isFinite(targetChatId) || !existingApp) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Заявка не найдена.",
+				);
+				return true;
+			}
+
+			const assigned = this.alphaStore.assignNextAvailableKey(
+				targetChatId,
+				existingApp.username,
+				existingApp.firstName,
+			);
+			if (!assigned) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Все 15 мест заняты! Отзовите неактивный ключ через /pool.",
+				);
+				return true;
+			}
+
+			this.alphaStore.saveApplication({
+				...existingApp,
+				decision: "approved",
+				assignedKey: assigned.key,
+				updatedAt: nowIso,
+			});
+
+			await this.transport.answerCallbackQuery(
+				query.id,
+				`Выдан ключ ${assigned.key}`,
+			);
+			await this.sendApprovedOnboarding(targetChatId, assigned.key);
+
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: query.message?.message_thread_id,
+				text: `✅ Кандидату ${existingApp.firstName} (${existingApp.username}) выдан ключ ${assigned.key}.`,
+				reply_markup: {
+					inline_keyboard: [
+						[
+							{
+								text: `🚫 Отозвать ${assigned.key}`,
+								callback_data: `${CALLBACK_ALPHA_REVOKE_PREFIX}${assigned.key}`,
+							},
+						],
+					],
+				},
+			});
+			return true;
+		}
+
+		if (data.startsWith(CALLBACK_ALPHA_REJECT_PREFIX)) {
+			if (!this.isAuthorizedAdmin(chatId, query.from.id)) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Недостаточно прав.",
+				);
+				return true;
+			}
+
+			const targetChatId = Number(
+				data.slice(CALLBACK_ALPHA_REJECT_PREFIX.length),
+			);
+			const existingApp = this.alphaStore.getApplication(targetChatId);
+			if (existingApp) {
+				this.alphaStore.saveApplication({
+					...existingApp,
+					decision: "rejected_admin",
+					updatedAt: nowIso,
+				});
+				await this.transport.sendMessage({
+					chat_id: targetChatId,
+					text: "Спасибо за заявку! На текущую волну из 15 мест набор уже закрыт — мы добавили вас в лист ожидания следующей волны.",
+				});
+			}
+
+			await this.transport.answerCallbackQuery(query.id, "Заявка отклонена");
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: query.message?.message_thread_id,
+				text: `❌ Заявка кандидата id=${targetChatId} отклонена.`,
+			});
+			return true;
+		}
+
+		if (data.startsWith(CALLBACK_ALPHA_REVOKE_PREFIX)) {
+			if (!this.isAuthorizedAdmin(chatId, query.from.id)) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Недостаточно прав для отзыва ключа.",
+				);
+				return true;
+			}
+
+			const key = data.slice(CALLBACK_ALPHA_REVOKE_PREFIX.length).trim();
+			const revoked = this.alphaStore.revokeKey(
+				key,
+				"Отозвано администратором из-за неактивности",
+				nowIso,
+			);
+			if (!revoked) {
+				await this.transport.answerCallbackQuery(query.id, "Ключ не найден.");
+				return true;
+			}
+
+			await this.transport.answerCallbackQuery(
+				query.id,
+				`Ключ ${revoked.key} аннулирован`,
+			);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: query.message?.message_thread_id,
+				text: `🚫 Ключ ${revoked.key} аннулирован. При следующем выходе телефона в сеть приложение заблокируется автоматически.`,
+			});
+			return true;
+		}
+
+		return false;
+	}
+
 	private async handleCallbackQuery(
 		query: TelegramCallbackQuery,
 	): Promise<void> {
 		const chatId = query.message?.chat.id ?? query.from.id;
 		const data = query.data ?? "";
+
+		if (data.startsWith("alpha:")) {
+			const handled = await this.handleAlphaCallback(query, chatId, data);
+			if (handled) return;
+		}
 
 		if (data === CALLBACK_FEEDBACK_START) {
 			await this.transport.answerCallbackQuery(query.id);
@@ -280,9 +908,53 @@ export class BakeCostFeedbackBot {
 			return;
 		}
 
+		// Админские команды пула: /pool и /revoke CHEF-2026-XX
+		if (
+			rawText === "/pool" ||
+			rawText.startsWith(`/pool@${this.botUsername}`)
+		) {
+			if (!this.isAuthorizedAdmin(chatId, message.from?.id)) {
+				await this.transport.sendMessage({
+					chat_id: chatId,
+					text: "Команда доступна только организатору тестирования.",
+				});
+				return;
+			}
+			await this.sendAdminPoolSummary(chatId, message.message_thread_id);
+			return;
+		}
+
+		if (rawText.startsWith("/revoke ")) {
+			if (!this.isAuthorizedAdmin(chatId, message.from?.id)) {
+				await this.transport.sendMessage({
+					chat_id: chatId,
+					text: "Команда доступна только организатору тестирования.",
+				});
+				return;
+			}
+			const keyToRevoke = rawText.slice("/revoke ".length).trim();
+			const revoked = this.alphaStore.revokeKey(
+				keyToRevoke,
+				"Отозвано командой /revoke",
+			);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: message.message_thread_id,
+				text: revoked
+					? `🚫 Ключ ${revoked.key} аннулирован.`
+					: `⚠️ Ключ "${keyToRevoke}" не найден в пуле.`,
+			});
+			return;
+		}
+
 		// Ответ разработчика из закрытой группы поддержки прямо в тикет-чат -> пересылаем кондитеру!
 		if (this.supportGroupId && String(chatId) === this.supportGroupId) {
 			await this.handleSupportGroupReply(message);
+			return;
+		}
+
+		if (/^\/start(?:@\S+)?\s+alpha$/i.test(rawText) || rawText === "/alpha") {
+			await this.startAlphaQualification(chatId, message.from);
 			return;
 		}
 

@@ -36,6 +36,32 @@ describe('BetaAccessGate & BetaWarningBanner (UI компоненты закры
     expect(textValues).toContain('Активировать доступ');
   });
 
+  it('BetaAccessGate отображает блокирующий экран без контактов при статусе revoked', async () => {
+    useBetaAccessStore.setState({
+      status: 'revoked',
+      isActivated: true,
+      daysRemaining: 0,
+      warningMessage: 'Участие в закрытом пуле завершено',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<BetaAccessGate />);
+    });
+
+    const root = renderer.root;
+    const allTextNodes = root.findAll((node) => typeof node.props.children === 'string');
+    const textValues = allTextNodes.map((n) => n.props.children as string);
+
+    expect(textValues).toContain('Участие в закрытом пуле завершено');
+    expect(textValues.join(' ')).toContain(
+      'Все ваши рецепты и расчёты сохранены в памяти телефона',
+    );
+    expect(textValues.join(' ')).not.toContain('организатор');
+    expect(root.findAll((node) => node.props.accessibilityRole === 'button')).toHaveLength(0);
+  });
+
   it('BetaAccessGate отображает блокирующий экран с благодарностью при статусе expired', async () => {
     useBetaAccessStore.setState({
       status: 'expired',

@@ -87,6 +87,10 @@ export class TelegramHttpClient implements TelegramBotTransport {
 					description: "Открыть главное меню (Пожелание и Инструкция)",
 				},
 				{
+					command: "alpha",
+					description: "Подать заявку в закрытый альфа-тест (15 мест)",
+				},
+				{
 					command: "myid",
 					description: "Узнать Chat ID текущего чата или группы",
 				},

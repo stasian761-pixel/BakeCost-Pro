@@ -1,3 +1,4 @@
+import * as ordersRepo from '@/core/repositories/orders-repository';
 import {
   type CalendarOrderCard,
   determineUrgency,
@@ -5,7 +6,6 @@ import {
   groupOrdersIntoSections,
   transformOrderToCalendarCard,
 } from '@/core/services/orders-calendar-service';
-import * as ordersRepo from '@/core/repositories/orders-repository';
 import dayjs from 'dayjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

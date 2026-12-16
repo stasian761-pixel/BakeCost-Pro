@@ -4,8 +4,10 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Tunnel, bin, install } from "cloudflared";
+import { type AlphaPoolStore, JsonFileAlphaPoolStore } from "./alpha-store.js";
 import { BakeCostFeedbackBot, isValidHttpsUrl } from "./bot-handler.js";
 import type { FeedbackRecord } from "./bot-types.js";
+import { createBotHttpHandler } from "./http-server.js";
 import { TelegramHttpClient } from "./telegram-api.js";
 import { JsonFileThreadStore } from "./thread-store.js";
 
@@ -13,25 +15,26 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const miniAppHtmlPath = path.resolve(currentDir, "../mini-app/index.html");
 const feedbackLogPath = path.resolve(currentDir, "../feedback-log.jsonl");
 const threadStorePath = path.resolve(currentDir, "../thread-mappings.json");
+const alphaPoolStorePath = path.resolve(currentDir, "../alpha-pool.json");
 
-function startMiniAppStaticServer(port: number): Promise<http.Server> {
+function startBotHttpServer(
+	port: number,
+	alphaStore: AlphaPoolStore,
+): Promise<http.Server> {
 	const htmlContent = readFileSync(miniAppHtmlPath, "utf-8");
+	const handler = createBotHttpHandler({
+		miniAppHtml: htmlContent,
+		alphaStore,
+	});
 
 	const server = http.createServer((req, res) => {
-		if (req.url === "/health") {
-			res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-			res.end(JSON.stringify({ ok: true }));
-			return;
-		}
-
-		res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-		res.end(htmlContent);
+		void handler(req, res);
 	});
 
 	return new Promise((resolve) => {
 		server.listen(port, "127.0.0.1", () => {
 			console.log(
-				`[MiniApp] Локальная инструкция доступна на http://127.0.0.1:${port}`,
+				`[Server] HTTP сервер (MiniApp + /api/beta/pulse + /api/alpha/slots) доступен на http://127.0.0.1:${port}`,
 			);
 			resolve(server);
 		});
@@ -75,7 +78,7 @@ async function resolvePublicMiniAppUrl(
 		});
 	});
 
-	console.log(`[Tunnel] Публичный HTTPS-адрес Мини-приложения: ${tunnelUrl}`);
+	console.log(`[Tunnel] Публичный HTTPS-адрес: ${tunnelUrl}`);
 	return tunnelUrl;
 }
 
@@ -84,13 +87,16 @@ async function main(): Promise<void> {
 	const configuredMiniAppUrl = process.env.MINI_APP_URL ?? "";
 	const adminChatId = process.env.ADMIN_CHAT_ID ?? "";
 	const supportGroupId = process.env.SUPPORT_GROUP_ID ?? "";
+	const apkDownloadUrl = process.env.APK_DOWNLOAD_URL ?? "";
+	const foundingChefsChatUrl = process.env.FOUNDING_CHEFS_CHAT_URL ?? "";
 	const miniAppPort = Number(process.env.MINI_APP_PORT ?? "4173");
 
 	if (!token.trim()) {
 		throw new Error("TELEGRAM_BOT_TOKEN не задан в telegram-bot/.env");
 	}
 
-	await startMiniAppStaticServer(miniAppPort);
+	const alphaStore = new JsonFileAlphaPoolStore(alphaPoolStorePath);
+	await startBotHttpServer(miniAppPort, alphaStore);
 
 	let resolvedMiniAppUrl = configuredMiniAppUrl;
 	try {
@@ -117,7 +123,10 @@ async function main(): Promise<void> {
 		miniAppUrl: resolvedMiniAppUrl,
 		adminChatId,
 		supportGroupId,
+		apkDownloadUrl,
+		foundingChefsChatUrl,
 		threadStore,
+		alphaStore,
 		onFeedbackSaved: (record: FeedbackRecord) => {
 			appendFileSync(feedbackLogPath, `${JSON.stringify(record)}\n`, "utf-8");
 			console.log(

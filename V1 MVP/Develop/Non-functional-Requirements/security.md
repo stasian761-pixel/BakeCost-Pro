@@ -18,7 +18,7 @@
 In the initial release of **BakeCost Pro (V1 MVP)**, an uncompromising paradigm is enforced: **100% Offline-First / Zero-Backend**.
 
 The application is deliberately stripped of remote server infrastructure:
-* **0 Backend Servers:** No Node.js/Go backend servers, no cloud PostgreSQL databases, and zero external API attack vectors.
+* **0 Business-Data Network Calls:** No Node.js/Go backend servers, no cloud PostgreSQL databases, and zero external APIs handling recipes, prices, or client records. (The sole optional exception for the closed alpha build is the non-blocking key-control pulse in `beta-access-service.ts` when `EXPO_PUBLIC_BETA_ACCESS_URL` is configured, transmitting strictly `{ key, deviceId, appVersion, stats: { dessertsCount, ordersCount, lastActiveAt } }` with zero PII).
 * **0 Passwords & Remote Sessions:** The pastry chef does not sign up, enters no email or SMS OTPs, and creates no passwords. Cold boot is instantaneous ($<800$ ms).
 * **0 Ad & Analytics Trackers:** No third-party tracking SDKs (Firebase, Yandex Metrica, Google Analytics, ad networks) degrading device performance or collecting telemetries.
 * **100% Data Sovereignty:** All commercial secrets (formulations, ingredient prime costs, suppliers, client logs) remain exclusively within the device's isolated application sandbox.
