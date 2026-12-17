@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "keystore:backup": "powershell -ExecutionPolicy Bypass -File ./scripts/backup-android-keystore.ps1"
   },
   "dependencies": {
     "@expo/metro-runtime": "~4.0.1",
