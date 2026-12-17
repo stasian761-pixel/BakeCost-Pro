@@ -274,6 +274,70 @@ describe('BetaAccessService (Закрытый бета-тест: Chef Key, Devic
       expect(status.status).toBe('active');
     });
 
+    it('бесшовно продлевает истекший 35-дневный доступ на +90 дней PRO (founding_chef_pro_3m) через syncBetaPulse', async () => {
+      process.env.EXPO_PUBLIC_BETA_ACCESS_URL = 'https://example.test/api/beta/pulse';
+      const now = dayjs();
+      const extendedIso = now.add(90, 'day').toISOString();
+
+      setCachedBetaRecord({
+        isActivated: true,
+        activatedKey: 'CHEF-2026-12',
+        deviceId: 'dev-12',
+        activatedAt: now.subtract(40, 'day').toISOString(),
+        expiresAt: now.subtract(5, 'day').toISOString(),
+      });
+
+      // До синхронизации локальный статус истёк
+      expect((await getBetaAccessStatus()).status).toBe('expired');
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            status: 'active',
+            rewardTier: 'founding_chef_pro_3m',
+            expiresAt: extendedIso,
+          }),
+        }),
+      );
+
+      const status = await syncBetaPulse();
+      expect(status.status).toBe('active');
+      expect(status.rewardTier).toBe('founding_chef_pro_3m');
+      expect(status.daysRemaining).toBeGreaterThanOrEqual(89);
+      expect(status.warningMessage).toBeNull();
+    });
+
+    it('снимает тайм-лимит (graceUnlocked), позволяя пользоваться приложением как есть после 35 дней', async () => {
+      process.env.EXPO_PUBLIC_BETA_ACCESS_URL = 'https://example.test/api/beta/pulse';
+      const now = dayjs();
+
+      setCachedBetaRecord({
+        isActivated: true,
+        activatedKey: 'CHEF-2026-13',
+        deviceId: 'dev-13',
+        activatedAt: now.subtract(50, 'day').toISOString(),
+        expiresAt: now.subtract(15, 'day').toISOString(),
+      });
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            status: 'active',
+            graceUnlocked: true,
+          }),
+        }),
+      );
+
+      const status = await syncBetaPulse();
+      expect(status.status).toBe('active');
+      expect(status.graceUnlocked).toBe(true);
+      expect(status.warningMessage).toBeNull();
+    });
+
     it('activateChefKey отклоняет ключ, если сервер онлайн ответил revoked или device_mismatch', async () => {
       process.env.EXPO_PUBLIC_BETA_ACCESS_URL = 'https://example.test/api/beta/pulse';
       vi.stubGlobal(

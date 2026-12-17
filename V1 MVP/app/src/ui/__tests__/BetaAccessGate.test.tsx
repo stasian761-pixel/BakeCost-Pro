@@ -222,4 +222,43 @@ describe('BetaAccessGate & BetaWarningBanner (UI компоненты закры
     expect(useBetaAccessStore.getState().isWarningDismissed).toBe(true);
     expect(renderer.toJSON()).toBeNull();
   });
+
+  it('экран expired сообщает о сохранности базы и позволяет проверить продление доступа', async () => {
+    const syncSpy = vi.fn().mockResolvedValue({
+      status: 'active',
+      isActivated: true,
+      daysRemaining: 90,
+      activatedKey: 'CHEF-2026-01',
+      expiresAt: '2027-03-17T00:00:00.000Z',
+      rewardTier: 'founding_chef_pro_3m',
+      graceUnlocked: false,
+      warningMessage: null,
+    });
+    useBetaAccessStore.setState({
+      status: 'expired',
+      isActivated: true,
+      daysRemaining: 0,
+      warningMessage: 'Тестовый период закрытого бета-теста завершен. Спасибо за участие!',
+      syncPulse: syncSpy,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<BetaAccessGate />);
+    });
+
+    const textValues = renderer.root
+      .findAll((node) => typeof node.props.children === 'string')
+      .map((n) => n.props.children as string);
+    expect(textValues.join(' ')).toContain(
+      'Все ваши рецепты, заказы и база клиентов надёжно сохранены',
+    );
+
+    const checkBtn = renderer.root.findByProps({ title: 'Проверить продление доступа' });
+    await act(async () => {
+      await checkBtn.props.onPress();
+    });
+
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+  });
 });

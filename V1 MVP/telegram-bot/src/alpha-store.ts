@@ -3,8 +3,8 @@ import type {
 	AlphaApplicationRecord,
 	AlphaKeyRecord,
 	AlphaPoolSnapshot,
-	AlphaPulseDecision,
 	AlphaPulseInput,
+	AlphaPulseResult,
 } from "./bot-types.js";
 
 export const ALPHA_CHEF_KEYS: readonly string[] = Array.from(
@@ -14,12 +14,15 @@ export const ALPHA_CHEF_KEYS: readonly string[] = Array.from(
 
 export const ALPHA_MASTER_KEY = "BAKE-CHEF-PRO";
 export const INACTIVE_THRESHOLD_DAYS = 7;
+export const PRO_REWARD_DAYS = 90;
 
 export interface AlphaPoolSummary {
 	total: number;
 	available: number;
 	assigned: number;
 	revoked: number;
+	proGranted: number;
+	graceUnlocked: boolean;
 	iosWaitlist: number;
 	staleKeys: string[];
 	records: AlphaKeyRecord[];
@@ -40,10 +43,14 @@ export interface AlphaPoolStore {
 		reason?: string,
 		nowIso?: string,
 	): AlphaKeyRecord | null;
-	processPulse(
-		input: AlphaPulseInput,
+	grantProReward(
+		key: string,
+		days?: number,
 		nowIso?: string,
-	): { status: AlphaPulseDecision };
+	): AlphaKeyRecord | null;
+	setGraceUnlocked(unlocked: boolean): boolean;
+	isGraceUnlocked(): boolean;
+	processPulse(input: AlphaPulseInput, nowIso?: string): AlphaPulseResult;
 	getSummary(nowMs?: number): AlphaPoolSummary;
 }
 
@@ -63,6 +70,7 @@ function createInitialKeys(): Record<string, AlphaKeyRecord> {
 export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 	private readonly keys = new Map<string, AlphaKeyRecord>();
 	private readonly applications = new Map<number, AlphaApplicationRecord>();
+	private graceUnlocked = false;
 
 	constructor(initial?: AlphaPoolSnapshot) {
 		const defaults = createInitialKeys();
@@ -79,6 +87,7 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 				this.applications.set(Number(chatIdKey), app);
 			}
 		}
+		this.graceUnlocked = initial?.graceUnlocked === true;
 	}
 
 	getApplication(chatId: number): AlphaApplicationRecord | undefined {
@@ -152,10 +161,53 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 		return updated;
 	}
 
+	grantProReward(
+		key: string,
+		days = PRO_REWARD_DAYS,
+		nowIso = new Date().toISOString(),
+	): AlphaKeyRecord | null {
+		const normalized = key.trim().toUpperCase();
+		const existing = this.keys.get(normalized);
+		if (!existing || existing.status === "revoked") {
+			return null;
+		}
+
+		const nowMs = Date.parse(nowIso);
+		const safeBaseMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+		const safeDays = Math.max(1, Math.floor(days));
+		const candidateExpiryMs = safeBaseMs + safeDays * 24 * 60 * 60 * 1000;
+		const existingExpiryMs = existing.proExpiresAt
+			? Date.parse(existing.proExpiresAt)
+			: Number.NaN;
+		const finalExpiryMs =
+			Number.isFinite(existingExpiryMs) && existingExpiryMs > candidateExpiryMs
+				? existingExpiryMs
+				: candidateExpiryMs;
+
+		const updated: AlphaKeyRecord = {
+			...existing,
+			status: existing.status === "available" ? "assigned" : existing.status,
+			rewardTier: "founding_chef_pro_3m",
+			proGrantedAt: existing.proGrantedAt ?? nowIso,
+			proExpiresAt: new Date(finalExpiryMs).toISOString(),
+		};
+		this.keys.set(normalized, updated);
+		return updated;
+	}
+
+	setGraceUnlocked(unlocked: boolean): boolean {
+		this.graceUnlocked = unlocked;
+		return this.graceUnlocked;
+	}
+
+	isGraceUnlocked(): boolean {
+		return this.graceUnlocked;
+	}
+
 	processPulse(
 		input: AlphaPulseInput,
 		nowIso = new Date().toISOString(),
-	): { status: AlphaPulseDecision } {
+	): AlphaPulseResult {
 		const normalizedKey = input.key.trim().toUpperCase();
 		const cleanDeviceId = input.deviceId.trim();
 
@@ -164,7 +216,10 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 		}
 
 		if (normalizedKey === ALPHA_MASTER_KEY) {
-			return { status: "active" };
+			return {
+				status: "active",
+				...(this.graceUnlocked ? { graceUnlocked: true } : {}),
+			};
 		}
 
 		const record = this.keys.get(normalizedKey);
@@ -204,7 +259,12 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 		};
 		this.keys.set(normalizedKey, updated);
 
-		return { status: "active" };
+		return {
+			status: "active",
+			...(updated.rewardTier ? { rewardTier: updated.rewardTier } : {}),
+			...(updated.proExpiresAt ? { expiresAt: updated.proExpiresAt } : {}),
+			...(this.graceUnlocked ? { graceUnlocked: true } : {}),
+		};
 	}
 
 	getSummary(nowMs = Date.now()): AlphaPoolSummary {
@@ -213,6 +273,7 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 		let available = 0;
 		let assigned = 0;
 		let revoked = 0;
+		let proGranted = 0;
 
 		const staleCutoffMs = INACTIVE_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
 
@@ -224,6 +285,9 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 			if (record.status === "available") available += 1;
 			else if (record.status === "assigned") {
 				assigned += 1;
+				if (record.rewardTier) {
+					proGranted += 1;
+				}
 				const referenceIso = record.lastPulseAt ?? record.assignedAt;
 				if (referenceIso) {
 					const refMs = Date.parse(referenceIso);
@@ -248,6 +312,8 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 			available,
 			assigned,
 			revoked,
+			proGranted,
+			graceUnlocked: this.graceUnlocked,
 			iosWaitlist,
 			staleKeys,
 			records,
@@ -263,7 +329,11 @@ export class InMemoryAlphaPoolStore implements AlphaPoolStore {
 		for (const [k, v] of this.applications.entries()) {
 			applications[String(k)] = v;
 		}
-		return { keys, applications };
+		return {
+			keys,
+			applications,
+			...(this.graceUnlocked ? { graceUnlocked: true } : {}),
+		};
 	}
 }
 
@@ -323,10 +393,26 @@ export class JsonFileAlphaPoolStore extends InMemoryAlphaPoolStore {
 		return result;
 	}
 
+	override grantProReward(
+		key: string,
+		days?: number,
+		nowIso?: string,
+	): AlphaKeyRecord | null {
+		const result = super.grantProReward(key, days, nowIso);
+		this.persist();
+		return result;
+	}
+
+	override setGraceUnlocked(unlocked: boolean): boolean {
+		const result = super.setGraceUnlocked(unlocked);
+		this.persist();
+		return result;
+	}
+
 	override processPulse(
 		input: AlphaPulseInput,
 		nowIso?: string,
-	): { status: AlphaPulseDecision } {
+	): AlphaPulseResult {
 		const result = super.processPulse(input, nowIso);
 		this.persist();
 		return result;

@@ -35,6 +35,9 @@ export const CALLBACK_ALPHA_RULES_DECLINE = "alpha:rules:decline";
 export const CALLBACK_ALPHA_APPROVE_PREFIX = "alpha:approve:";
 export const CALLBACK_ALPHA_REJECT_PREFIX = "alpha:reject:";
 export const CALLBACK_ALPHA_REVOKE_PREFIX = "alpha:revoke:";
+export const CALLBACK_ALPHA_GRANT_PRO_PREFIX = "alpha:grant_pro:";
+export const CALLBACK_ALPHA_GRACE_UNLOCK = "alpha:grace:unlock";
+export const CALLBACK_ALPHA_GRACE_LOCK = "alpha:grace:lock";
 
 const TOPIC_COLOR_TERRACOTTA = 16478047;
 const TOPIC_COLOR_SAGE = 9367192;
@@ -278,7 +281,7 @@ export class BakeCostFeedbackBot {
 			"🎉 Вы приняты в закрытый клуб «Founding Chefs» BakeCost Pro!",
 			"",
 			`🔑 Ваш персональный ключ шефа: ${key}`,
-			"В обмен на 3 реальных расчёта и обратную связь за вами закрепляется пожизненный PRO-доступ.",
+			"В обмен на 3 реальных расчёта за 14 дней и честный отзыв за вами закрепляются 3 месяца PRO бесплатно + персональная скидка на подписку навсегда (вся ваша база остаётся с вами).",
 			"",
 			"Что делать дальше:",
 		];
@@ -326,7 +329,8 @@ export class BakeCostFeedbackBot {
 			"📊 Пул закрытого альфа-теста BakeCost Pro",
 			"",
 			`Свободно мест: ${summary.available} из ${summary.total}`,
-			`Выдано: ${summary.assigned} | Отозвано: ${summary.revoked} | Лист ожидания iOS: ${summary.iosWaitlist}`,
+			`Выдано: ${summary.assigned} (🎁 PRO 3м: ${summary.proGranted}) | Отозвано: ${summary.revoked} | Лист ожидания iOS: ${summary.iosWaitlist}`,
+			`Режим без лимита времени («как есть»): ${summary.graceUnlocked ? "🔓 ВКЛ" : "🔒 ВЫКЛ"}`,
 		];
 
 		if (summary.staleKeys.length > 0) {
@@ -341,34 +345,85 @@ export class BakeCostFeedbackBot {
 			for (const rec of activeOrRevoked) {
 				const owner = rec.assignedUsername ?? "неизвестно";
 				const staleMark = summary.staleKeys.includes(rec.key) ? " ⚠️ >7д" : "";
+				const rewardMark = rec.rewardTier ? " 🎁 PRO 3м" : "";
 				const statusIcon = rec.status === "revoked" ? "🚫" : "✅";
 				const pulseInfo = rec.lastPulseAt
 					? `десертов: ${rec.dessertsCount}, заказов: ${rec.ordersCount}`
 					: "пульса ещё не было";
 				lines.push(
-					`${statusIcon} ${rec.key} (${owner}) — ${pulseInfo}${staleMark}`,
+					`${statusIcon} ${rec.key} (${owner}) — ${pulseInfo}${rewardMark}${staleMark}`,
 				);
 			}
 		}
 
-		const revokeButtons: InlineKeyboardButton[][] = summary.records
+		const keyboardRows: InlineKeyboardButton[][] = summary.records
 			.filter((r) => r.status === "assigned")
-			.map((r) => [
-				{
-					text: `🚫 Отозвать ${r.key} (${r.assignedFirstName ?? r.assignedUsername ?? ""})`.trim(),
-					callback_data: `${CALLBACK_ALPHA_REVOKE_PREFIX}${r.key}`,
-				},
-			]);
+			.map((r) => {
+				const row: InlineKeyboardButton[] = [
+					{
+						text: `🚫 Отозвать ${r.key} (${r.assignedFirstName ?? r.assignedUsername ?? ""})`.trim(),
+						callback_data: `${CALLBACK_ALPHA_REVOKE_PREFIX}${r.key}`,
+					},
+				];
+				if (!r.rewardTier) {
+					row.push({
+						text: `🎁 +3м PRO ${r.key}`,
+						callback_data: `${CALLBACK_ALPHA_GRANT_PRO_PREFIX}${r.key}`,
+					});
+				}
+				return row;
+			});
+
+		keyboardRows.push([
+			summary.graceUnlocked
+				? {
+						text: "🔒 Вернуть контроль срока 35 дн.",
+						callback_data: CALLBACK_ALPHA_GRACE_LOCK,
+					}
+				: {
+						text: "🔓 Оставить всем активным «как есть» (снять лимит)",
+						callback_data: CALLBACK_ALPHA_GRACE_UNLOCK,
+					},
+		]);
 
 		await this.transport.sendMessage({
 			chat_id: chatId,
 			message_thread_id: messageThreadId,
 			text: lines.join("\n"),
-			reply_markup:
-				revokeButtons.length > 0
-					? { inline_keyboard: revokeButtons }
-					: undefined,
+			reply_markup: { inline_keyboard: keyboardRows },
 		});
+	}
+
+	private async grantProRewardAndNotify(
+		key: string,
+	): Promise<{ granted: boolean; message: string }> {
+		const updated = this.alphaStore.grantProReward(key);
+		if (!updated) {
+			return {
+				granted: false,
+				message: `⚠️ Ключ "${key}" не найден или уже отозван.`,
+			};
+		}
+
+		if (updated.assignedToChatId) {
+			try {
+				await this.transport.sendMessage({
+					chat_id: updated.assignedToChatId,
+					text: [
+						`🎁 Поздравляем! По вашему ключу ${updated.key} начислены 3 месяца PRO бесплатно (+90 дней) и закреплена персональная скидка на подписку навсегда.`,
+						"",
+						"При следующем открытии BakeCost Pro с интернетом срок продлится автоматически — переустанавливать приложение не нужно, все рецепты и клиенты сохраняются.",
+					].join("\n"),
+				});
+			} catch {
+				// Не блокируем подтверждение админу, если пользователь закрыл диалог с ботом
+			}
+		}
+
+		return {
+			granted: true,
+			message: `🎁 По ключу ${updated.key} начислено +90 дней (3 мес PRO). При следующем онлайн-пульсе приложение продлится автоматически.`,
+		};
 	}
 
 	/**
@@ -593,7 +648,7 @@ export class BakeCostFeedbackBot {
 				text: [
 					"Вопрос 4 из 4: Условия закрытого пула «Founding Chefs»",
 					"",
-					"Доступ выдаётся в обмен на 3 реальных расчёта за 14 дней и честный отзыв (взамен — пожизненный PRO-доступ).",
+					"Доступ выдаётся в обмен на 3 реальных расчёта за 14 дней и честный отзыв (взамен — 3 месяца PRO бесплатно + персональная скидка на подписку навсегда, а вся ваша база остаётся с вами).",
 					"",
 					"⚠️ Правило пула: если приложение не используется или нет обратной связи 7 дней — ключ аннулируется системой, а место автоматически уходит следующему мастеру из очереди. Повторное восстановление в тестовый пул невозможно.",
 				].join("\n"),
@@ -848,6 +903,57 @@ export class BakeCostFeedbackBot {
 			return true;
 		}
 
+		if (data.startsWith(CALLBACK_ALPHA_GRANT_PRO_PREFIX)) {
+			if (!this.isAuthorizedAdmin(chatId, query.from.id)) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Недостаточно прав для начисления PRO.",
+				);
+				return true;
+			}
+
+			const key = data.slice(CALLBACK_ALPHA_GRANT_PRO_PREFIX.length).trim();
+			const result = await this.grantProRewardAndNotify(key);
+			await this.transport.answerCallbackQuery(
+				query.id,
+				result.granted ? "3 месяца PRO начислены" : "Ключ недоступен",
+			);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: query.message?.message_thread_id,
+				text: result.message,
+			});
+			return true;
+		}
+
+		if (
+			data === CALLBACK_ALPHA_GRACE_UNLOCK ||
+			data === CALLBACK_ALPHA_GRACE_LOCK
+		) {
+			if (!this.isAuthorizedAdmin(chatId, query.from.id)) {
+				await this.transport.answerCallbackQuery(
+					query.id,
+					"Недостаточно прав для изменения режима пула.",
+				);
+				return true;
+			}
+
+			const unlocked = data === CALLBACK_ALPHA_GRACE_UNLOCK;
+			this.alphaStore.setGraceUnlocked(unlocked);
+			await this.transport.answerCallbackQuery(
+				query.id,
+				unlocked ? "Лимит срока снят" : "Контроль срока включён",
+			);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: query.message?.message_thread_id,
+				text: unlocked
+					? "🔓 Режим «как есть» включён: все активные (не отозванные) участники смогут пользоваться своей базой без блокировки срока, пока ждут обновления релиза."
+					: "🔒 Возвращён стандартный контроль срока действия ключей.",
+			});
+			return true;
+		}
+
 		return false;
 	}
 
@@ -953,6 +1059,49 @@ export class BakeCostFeedbackBot {
 				text: revoked
 					? `🚫 Ключ ${revoked.key} аннулирован.`
 					: `⚠️ Ключ "${keyToRevoke}" не найден в пуле.`,
+			});
+			return;
+		}
+
+		if (rawText.startsWith("/grant_pro ")) {
+			if (!this.isAuthorizedAdmin(chatId, message.from?.id)) {
+				await this.transport.sendMessage({
+					chat_id: chatId,
+					text: "Команда доступна только организатору тестирования.",
+				});
+				return;
+			}
+			const keyToReward = rawText.slice("/grant_pro ".length).trim();
+			const result = await this.grantProRewardAndNotify(keyToReward);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: message.message_thread_id,
+				text: result.message,
+			});
+			return;
+		}
+
+		if (
+			rawText === "/unlock_pool" ||
+			rawText.startsWith(`/unlock_pool@${this.botUsername}`) ||
+			rawText === "/lock_pool" ||
+			rawText.startsWith(`/lock_pool@${this.botUsername}`)
+		) {
+			if (!this.isAuthorizedAdmin(chatId, message.from?.id)) {
+				await this.transport.sendMessage({
+					chat_id: chatId,
+					text: "Команда доступна только организатору тестирования.",
+				});
+				return;
+			}
+			const unlocked = rawText.startsWith("/unlock_pool");
+			this.alphaStore.setGraceUnlocked(unlocked);
+			await this.transport.sendMessage({
+				chat_id: chatId,
+				message_thread_id: message.message_thread_id,
+				text: unlocked
+					? "🔓 Бессрочный режим «как есть» включён для всех активных ключей."
+					: "🔒 Возвращён контроль срока действия ключей.",
 			});
 			return;
 		}

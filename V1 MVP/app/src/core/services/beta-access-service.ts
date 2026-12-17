@@ -45,12 +45,16 @@ export const BETA_REVOKED_MESSAGE = 'Участие в закрытом пуле
 export const BETA_REVOKED_ERROR_MESSAGE =
   'Ключ доступа аннулирован или уже активирован на другом устройстве.';
 
+export type BetaRewardTier = 'founding_chef_pro_3m';
+
 export interface BetaAccessRecord {
   isActivated: boolean;
   activatedKey: string;
   deviceId?: string;
   activatedAt: string; // ISO
   expiresAt: string; // ISO
+  rewardTier?: BetaRewardTier | null;
+  graceUnlocked?: boolean;
   isRevoked?: boolean;
   revokedAt?: string; // ISO
   lastPulseAt?: string; // ISO
@@ -64,6 +68,8 @@ export interface BetaAccessStatus {
   daysRemaining: number;
   activatedKey: string | null;
   expiresAt: string | null;
+  rewardTier?: BetaRewardTier | null;
+  graceUnlocked?: boolean;
   warningMessage: string | null;
 }
 
@@ -84,6 +90,9 @@ export type BetaPulseServerDecision = 'active' | 'revoked' | 'device_mismatch';
 
 export interface BetaPulseServerResponse {
   status: BetaPulseServerDecision;
+  rewardTier?: BetaRewardTier;
+  expiresAt?: string;
+  graceUnlocked?: boolean;
 }
 
 // In-memory кэш для синхронного доступа и оптимизации рендера
@@ -302,6 +311,48 @@ function isBetaPulseDecision(value: unknown): value is BetaPulseServerDecision {
   return value === 'active' || value === 'revoked' || value === 'device_mismatch';
 }
 
+function isBetaRewardTier(value: unknown): value is BetaRewardTier {
+  return value === 'founding_chef_pro_3m';
+}
+
+function resolveExtendedExpiry(currentExpiresAt: string, serverExpiresAt?: string): string {
+  if (!serverExpiresAt) return currentExpiresAt;
+  const serverMs = Date.parse(serverExpiresAt);
+  if (!Number.isFinite(serverMs)) return currentExpiresAt;
+  const currentMs = Date.parse(currentExpiresAt);
+  if (!Number.isFinite(currentMs) || serverMs > currentMs) {
+    return new Date(serverMs).toISOString();
+  }
+  return currentExpiresAt;
+}
+
+function applyServerPulseToRecord(
+  record: BetaAccessRecord,
+  pulse: BetaPulseServerResponse,
+  nowIso: string,
+): BetaAccessRecord {
+  if (pulse.status === 'revoked' || pulse.status === 'device_mismatch') {
+    return {
+      ...record,
+      isRevoked: true,
+      revokedAt: nowIso,
+      lastPulseAt: nowIso,
+    };
+  }
+
+  const nextRewardTier = isBetaRewardTier(pulse.rewardTier)
+    ? pulse.rewardTier
+    : (record.rewardTier ?? null);
+
+  return {
+    ...record,
+    expiresAt: resolveExtendedExpiry(record.expiresAt, pulse.expiresAt),
+    rewardTier: nextRewardTier,
+    graceUnlocked: pulse.graceUnlocked === true,
+    lastPulseAt: nowIso,
+  };
+}
+
 /**
  * Выполняет одиночный сетевой запрос проверки/пульса с жестким таймаутом.
  * При отсутствии сети или ошибке возвращает null (никогда не выбрасывает исключение).
@@ -309,7 +360,7 @@ function isBetaPulseDecision(value: unknown): value is BetaPulseServerDecision {
 async function sendBetaPulseRequest(
   endpoint: string,
   payload: BetaPulsePayload,
-): Promise<BetaPulseServerDecision | null> {
+): Promise<BetaPulseServerResponse | null> {
   if (typeof fetch !== 'function') {
     return null;
   }
@@ -332,7 +383,16 @@ async function sendBetaPulseRequest(
     }
 
     const data = (await response.json()) as Partial<BetaPulseServerResponse>;
-    return isBetaPulseDecision(data.status) ? data.status : null;
+    if (!isBetaPulseDecision(data.status)) {
+      return null;
+    }
+
+    return {
+      status: data.status,
+      ...(isBetaRewardTier(data.rewardTier) ? { rewardTier: data.rewardTier } : {}),
+      ...(typeof data.expiresAt === 'string' ? { expiresAt: data.expiresAt } : {}),
+      ...(typeof data.graceUnlocked === 'boolean' ? { graceUnlocked: data.graceUnlocked } : {}),
+    };
   } catch {
     return null;
   } finally {
@@ -353,45 +413,45 @@ export async function activateChefKey(rawKey: string): Promise<BetaAccessRecord>
   const normalized = rawKey.trim().toUpperCase();
   const deviceId = await getOrCreateDeviceId();
   const now = dayjs();
-  const expiresAt = now.add(BETA_EXPIRATION_DAYS, 'day').toISOString();
+  const nowIso = now.toISOString();
+  const baseRecord: BetaAccessRecord = {
+    isActivated: true,
+    activatedKey: normalized,
+    deviceId,
+    activatedAt: nowIso,
+    expiresAt: now.add(BETA_EXPIRATION_DAYS, 'day').toISOString(),
+    rewardTier: null,
+    graceUnlocked: false,
+    isRevoked: false,
+  };
 
-  let lastPulseAt: string | undefined;
+  let finalRecord = baseRecord;
   const endpoint = getBetaAccessEndpoint();
   if (endpoint) {
     const stats = await collectAnonymousBetaStats();
-    const decision = await sendBetaPulseRequest(endpoint, {
+    const pulseResponse = await sendBetaPulseRequest(endpoint, {
       key: normalized,
       deviceId,
       appVersion: '1.0.0',
       stats,
     });
 
-    if (decision === 'revoked' || decision === 'device_mismatch') {
-      throw new Error(BETA_REVOKED_ERROR_MESSAGE);
-    }
-
-    if (decision === 'active') {
-      lastPulseAt = now.toISOString();
+    if (pulseResponse) {
+      if (pulseResponse.status === 'revoked' || pulseResponse.status === 'device_mismatch') {
+        throw new Error(BETA_REVOKED_ERROR_MESSAGE);
+      }
+      finalRecord = applyServerPulseToRecord(baseRecord, pulseResponse, nowIso);
     }
   }
 
-  const record: BetaAccessRecord = {
-    isActivated: true,
-    activatedKey: normalized,
-    deviceId,
-    activatedAt: now.toISOString(),
-    expiresAt,
-    isRevoked: false,
-    ...(lastPulseAt ? { lastPulseAt } : {}),
-  };
-
-  await persistBetaRecord(record);
-  return record;
+  await persistBetaRecord(finalRecord);
+  return finalRecord;
 }
 
 /**
  * Фоновый анонимный пульс активности ключа при наличии интернета.
- * Не блокирует холодный старт, не ломает офлайн-работу, но фиксирует удаленный отзыв локально.
+ * Не блокирует холодный старт, не ломает офлайн-работу, но фиксирует удаленный отзыв,
+ * продление на 3 месяца PRO и снятие тайм-лимита локально.
  */
 export async function syncBetaPulse(): Promise<BetaAccessStatus> {
   const record = await getStoredBetaRecord();
@@ -406,28 +466,20 @@ export async function syncBetaPulse(): Promise<BetaAccessStatus> {
 
   const deviceId = record.deviceId ?? (await getOrCreateDeviceId());
   const stats = await collectAnonymousBetaStats();
-  const decision = await sendBetaPulseRequest(endpoint, {
+  const pulseResponse = await sendBetaPulseRequest(endpoint, {
     key: record.activatedKey,
     deviceId,
     appVersion: '1.0.0',
     stats,
   });
 
-  if (decision === 'revoked' || decision === 'device_mismatch') {
-    const nowIso = dayjs().toISOString();
-    await persistBetaRecord({
-      ...record,
-      deviceId,
-      isRevoked: true,
-      revokedAt: nowIso,
-      lastPulseAt: nowIso,
-    });
-  } else if (decision === 'active') {
-    await persistBetaRecord({
-      ...record,
-      deviceId,
-      lastPulseAt: dayjs().toISOString(),
-    });
+  if (pulseResponse) {
+    const updatedRecord = applyServerPulseToRecord(
+      { ...record, deviceId },
+      pulseResponse,
+      dayjs().toISOString(),
+    );
+    await persistBetaRecord(updatedRecord);
   }
 
   return getBetaAccessStatus();
@@ -446,6 +498,8 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
       daysRemaining: 0,
       activatedKey: null,
       expiresAt: null,
+      rewardTier: null,
+      graceUnlocked: false,
       warningMessage: null,
     };
   }
@@ -457,6 +511,8 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
       daysRemaining: 0,
       activatedKey: record.activatedKey,
       expiresAt: record.expiresAt,
+      rewardTier: record.rewardTier ?? null,
+      graceUnlocked: false,
       warningMessage: BETA_REVOKED_MESSAGE,
     };
   }
@@ -465,6 +521,21 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
   const expiresAt = dayjs(record.expiresAt);
   const diffHours = expiresAt.diff(now, 'hour');
   const daysRemaining = Math.max(0, Math.ceil(diffHours / 24));
+  const rewardTier = record.rewardTier ?? null;
+  const graceUnlocked = record.graceUnlocked === true;
+
+  if (graceUnlocked) {
+    return {
+      status: 'active',
+      isActivated: true,
+      daysRemaining,
+      activatedKey: record.activatedKey,
+      expiresAt: record.expiresAt,
+      rewardTier,
+      graceUnlocked: true,
+      warningMessage: null,
+    };
+  }
 
   if (diffHours <= 0) {
     return {
@@ -473,6 +544,8 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
       daysRemaining: 0,
       activatedKey: record.activatedKey,
       expiresAt: record.expiresAt,
+      rewardTier,
+      graceUnlocked: false,
       warningMessage: BETA_EXPIRATION_MESSAGE,
     };
   }
@@ -484,6 +557,8 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
       daysRemaining,
       activatedKey: record.activatedKey,
       expiresAt: record.expiresAt,
+      rewardTier,
+      graceUnlocked: false,
       warningMessage: BETA_EXPIRATION_MESSAGE,
     };
   }
@@ -494,6 +569,8 @@ export async function getBetaAccessStatus(): Promise<BetaAccessStatus> {
     daysRemaining,
     activatedKey: record.activatedKey,
     expiresAt: record.expiresAt,
+    rewardTier,
+    graceUnlocked: false,
     warningMessage: null,
   };
 }

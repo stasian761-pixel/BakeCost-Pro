@@ -104,4 +104,34 @@ describe('useBetaAccessStore (Управление доступом к бета-
     useBetaAccessStore.getState().dismissWarning();
     expect(useBetaAccessStore.getState().isWarningDismissed).toBe(true);
   });
+
+  it('syncPulse обновляет rewardTier и graceUnlocked в сторе', async () => {
+    const now = dayjs();
+    setCachedBetaRecord({
+      isActivated: true,
+      activatedKey: 'CHEF-2026-06',
+      deviceId: 'dev-6',
+      activatedAt: now.subtract(40, 'day').toISOString(),
+      expiresAt: now.subtract(5, 'day').toISOString(),
+    });
+
+    process.env.EXPO_PUBLIC_BETA_ACCESS_URL = 'https://example.test/api/beta/pulse';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: 'active',
+          rewardTier: 'founding_chef_pro_3m',
+          expiresAt: now.add(90, 'day').toISOString(),
+          graceUnlocked: true,
+        }),
+      }),
+    );
+
+    const updated = await useBetaAccessStore.getState().syncPulse();
+    expect(updated.status).toBe('active');
+    expect(useBetaAccessStore.getState().rewardTier).toBe('founding_chef_pro_3m');
+    expect(useBetaAccessStore.getState().graceUnlocked).toBe(true);
+  });
 });

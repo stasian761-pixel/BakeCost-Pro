@@ -145,7 +145,7 @@ const clubSteps: ClubStep[] = [
   },
   {
     title: "Шаг 3 • Ваш бонус",
-    text: "Прогоните 3 реальных заказа за 14 дней и поделитесь отзывом — пожизненный PRO-доступ закрепляется за вами.",
+    text: "Прогоните 3 реальных заказа за 14 дней и поделитесь отзывом — получите 3 месяца PRO бесплатно + персональную скидку на подписку навсегда. Все ваши рецепты и клиенты остаются с вами.",
     icon: BadgeCheck,
   },
 ];
@@ -534,7 +534,8 @@ export function BakeCostLanding() {
               <div className="relative z-10 grid items-center gap-8 lg:grid-cols-[1fr_auto]">
                 <div className="max-w-[650px]">
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.09em] text-primary">
-                    <Sparkles size={15} aria-hidden="true" />3 заказа • 14 дней • пожизненный PRO
+                    <Sparkles size={15} aria-hidden="true" />3 заказа • 14 дней • 3 месяца PRO +
+                    скидка навсегда
                   </div>
                   <h2 className="mt-4 font-display text-2xl font-semibold leading-[1.3] tracking-[-0.04em] sm:text-3xl">
                     Готовы узнать, сколько вы действительно зарабатываете?

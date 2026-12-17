@@ -12,7 +12,12 @@ export const BetaAppreciationCard: React.FC<BetaAppreciationCardProps> = ({
   className = '',
   testID = 'beta-appreciation-card',
 }) => {
-  const { activatedKey, daysRemaining } = useBetaAccessStore();
+  const { activatedKey, daysRemaining, rewardTier, graceUnlocked } = useBetaAccessStore();
+  const durationLabel = graceUnlocked
+    ? 'Без лимита'
+    : daysRemaining > 0
+      ? `${daysRemaining} дн.`
+      : '35 дн.';
 
   const handleFeedbackPress = async () => {
     const feedbackUrl = 'https://t.me/Bake_inform_bot?start=feedback';
@@ -81,12 +86,18 @@ export const BetaAppreciationCard: React.FC<BetaAppreciationCardProps> = ({
         <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.1)]">
           <Timer size={14} color="#C4552D" />
           <Text className="text-xs font-medium text-[#34302B] font-sans">
-            Осталось:{' '}
-            <Text className="font-bold text-[#C4552D] font-display">
-              {daysRemaining > 0 ? `${daysRemaining} дн.` : '35 дн.'}
-            </Text>
+            Осталось: <Text className="font-bold text-[#C4552D] font-display">{durationLabel}</Text>
           </Text>
         </View>
+
+        {rewardTier === 'founding_chef_pro_3m' && (
+          <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4E8657]/10 border border-[#4E8657]/25">
+            <Sparkles size={14} color="#4E8657" />
+            <Text className="text-xs font-bold text-[#4E8657] font-display">
+              PRO 3 мес + скидка
+            </Text>
+          </View>
+        )}
 
         <View className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[rgba(88,80,72,0.1)]">
           <KeyRound size={14} color="#526D4E" />

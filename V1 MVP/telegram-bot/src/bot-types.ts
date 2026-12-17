@@ -111,7 +111,16 @@ export interface ThreadMappingSnapshot {
 
 export type AlphaKeyStatus = "available" | "assigned" | "revoked";
 
+export type AlphaRewardTier = "founding_chef_pro_3m";
+
 export type AlphaPulseDecision = "active" | "revoked" | "device_mismatch";
+
+export interface AlphaPulseResult {
+	status: AlphaPulseDecision;
+	rewardTier?: AlphaRewardTier;
+	expiresAt?: string;
+	graceUnlocked?: boolean;
+}
 
 export interface AlphaPulseInput {
 	key: string;
@@ -136,6 +145,9 @@ export interface AlphaKeyRecord {
 	ordersCount: number;
 	lastActiveAt?: string;
 	lastPulseAt?: string;
+	proGrantedAt?: string;
+	proExpiresAt?: string;
+	rewardTier?: AlphaRewardTier;
 	revokedAt?: string;
 	revokeReason?: string;
 }
@@ -169,4 +181,5 @@ export interface AlphaApplicationRecord {
 export interface AlphaPoolSnapshot {
 	keys: Record<string, AlphaKeyRecord>;
 	applications: Record<string, AlphaApplicationRecord>;
+	graceUnlocked?: boolean;
 }

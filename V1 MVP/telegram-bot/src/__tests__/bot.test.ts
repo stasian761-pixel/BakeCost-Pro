@@ -3,6 +3,8 @@ import { InMemoryAlphaPoolStore } from "../alpha-store.js";
 import {
 	BakeCostFeedbackBot,
 	CALLBACK_ALPHA_APPROVE_PREFIX,
+	CALLBACK_ALPHA_GRACE_UNLOCK,
+	CALLBACK_ALPHA_GRANT_PRO_PREFIX,
 	CALLBACK_ALPHA_METH_EXCEL,
 	CALLBACK_ALPHA_METH_NOTEBOOK,
 	CALLBACK_ALPHA_PLAT_ANDROID,
@@ -693,17 +695,19 @@ describe("BakeCostFeedbackBot (@Bake_inform_bot)", () => {
 			expect(alphaStore.getApplication(8004)?.decision).toBe("approved");
 			expect(alphaStore.getApplication(8004)?.assignedKey).toBe("CHEF-2026-01");
 
-			// Кандидат получил ключ, ссылку на APK и чат Founding Chefs
+			// Кандидат получил ключ, обновлённую оферту (3 мес PRO + скидка), ссылку на APK и чат Founding Chefs
 			const onboardingMsg = mock.sendMessage.mock.calls
 				.filter((c) => c[0].chat_id === 8004)
 				.at(-1)?.[0];
 			expect(onboardingMsg?.text).toContain("CHEF-2026-01");
+			expect(onboardingMsg?.text).toContain("3 месяца PRO бесплатно");
+			expect(onboardingMsg?.text).not.toMatch(/пожизненный\s+PRO/i);
 			expect(onboardingMsg?.text).toContain("https://example.com/bakecost.apk");
 			expect(onboardingMsg?.text).toContain(
 				"https://t.me/+FoundingChefsInvite",
 			);
 
-			// Команда /pool показывает статус пула и кнопку отзыва
+			// Команда /pool показывает статус пула, кнопку отзыва и кнопку начисления 3 мес PRO
 			await bot.handleUpdate({
 				update_id: 47,
 				message: {
@@ -720,6 +724,47 @@ describe("BakeCostFeedbackBot (@Bake_inform_bot)", () => {
 			expect(
 				poolMsg?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data,
 			).toBe(`${CALLBACK_ALPHA_REVOKE_PREFIX}CHEF-2026-01`);
+			expect(
+				poolMsg?.reply_markup?.inline_keyboard[0]?.[1]?.callback_data,
+			).toBe(`${CALLBACK_ALPHA_GRANT_PRO_PREFIX}CHEF-2026-01`);
+
+			// Админ начисляет 3 мес PRO в 1 клик -> кандидат получает уведомление, pulse отдает +90д
+			await bot.handleUpdate({
+				update_id: 475,
+				callback_query: {
+					id: "cb-grant-pro",
+					from: { id: 999, first_name: "Основатель" },
+					message: {
+						message_id: 17,
+						date: 1733040207,
+						chat: { id: -100999, type: "supergroup" },
+					},
+					data: `${CALLBACK_ALPHA_GRANT_PRO_PREFIX}CHEF-2026-01`,
+				},
+			});
+			expect(alphaStore.getKeyRecord("CHEF-2026-01")?.rewardTier).toBe(
+				"founding_chef_pro_3m",
+			);
+			const rewardUserMsg = mock.sendMessage.mock.calls
+				.filter((c) => c[0].chat_id === 8004)
+				.at(-1)?.[0];
+			expect(rewardUserMsg?.text).toContain("3 месяца PRO бесплатно");
+
+			// Админ включает режим «оставить как есть» (graceUnlocked)
+			await bot.handleUpdate({
+				update_id: 476,
+				callback_query: {
+					id: "cb-grace-unlock",
+					from: { id: 999, first_name: "Основатель" },
+					message: {
+						message_id: 17,
+						date: 1733040207,
+						chat: { id: -100999, type: "supergroup" },
+					},
+					data: CALLBACK_ALPHA_GRACE_UNLOCK,
+				},
+			});
+			expect(alphaStore.isGraceUnlocked()).toBe(true);
 
 			// Админ нажимает кнопку отзыва в 1 клик
 			await bot.handleUpdate({

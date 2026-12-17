@@ -181,6 +181,44 @@ describe("AlphaPoolStore & HTTP Pulse API", () => {
 				body: JSON.stringify({ key: "" }),
 			});
 			expect(badReq.status).toBe(400);
+
+			// Начисление 3 месяцев PRO и снятие лимита (graceUnlocked) через пульс
+			const rewarded = store.grantProReward(
+				"CHEF-2026-01",
+				90,
+				"2026-12-17T00:00:00.000Z",
+			);
+			expect(rewarded?.rewardTier).toBe("founding_chef_pro_3m");
+			store.setGraceUnlocked(true);
+
+			const pulseRewarded = await fetch(`${baseUrl}/api/beta/pulse`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					key: "CHEF-2026-01",
+					deviceId: "pixel-7",
+				}),
+			});
+			expect(pulseRewarded.status).toBe(200);
+			expect(await pulseRewarded.json()).toEqual({
+				status: "active",
+				rewardTier: "founding_chef_pro_3m",
+				expiresAt: "2027-03-17T00:00:00.000Z",
+				graceUnlocked: true,
+			});
+
+			// Отозванный ключ остаётся revoked и не получает graceUnlocked / reward
+			store.revokeKey("CHEF-2026-01", "Тестовый отзыв");
+			const pulseRevoked = await fetch(`${baseUrl}/api/beta/pulse`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					key: "CHEF-2026-01",
+					deviceId: "pixel-7",
+				}),
+			});
+			expect(pulseRevoked.status).toBe(200);
+			expect(await pulseRevoked.json()).toEqual({ status: "revoked" });
 		} finally {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 		}

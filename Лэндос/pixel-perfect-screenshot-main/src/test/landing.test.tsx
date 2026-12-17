@@ -24,6 +24,9 @@ describe("BakeCostLanding", () => {
     }
 
     expect(screen.getByRole("status")).toHaveTextContent("15 из 15 свободно");
+    expect(container.textContent).not.toMatch(/пожизненный\s+PRO/i);
+    expect(container.textContent).toContain("3 месяца PRO бесплатно");
+    expect(container.textContent).toContain("персональную скидку на подписку навсегда");
   });
 
   it("updates remaining slots counter when GET /api/alpha/slots responds with JSON", async () => {

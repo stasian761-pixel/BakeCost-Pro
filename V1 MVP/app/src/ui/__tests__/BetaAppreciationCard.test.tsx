@@ -89,4 +89,22 @@ describe('BetaAppreciationCard Component', () => {
       expect.stringContaining('@Bake_inform_bot'),
     );
   });
+
+  it('отображает плашку PRO 3 мес и «Без лимита» при выдаче награды и graceUnlocked', () => {
+    useBetaAccessStore.setState({
+      rewardTier: 'founding_chef_pro_3m',
+      graceUnlocked: true,
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(<BetaAppreciationCard />);
+    });
+
+    const allTextNodes = renderer.root.findAll((node) => typeof node.props.children === 'string');
+    const textValues = allTextNodes.map((n) => n.props.children as string);
+
+    expect(textValues).toContain('Без лимита');
+    expect(textValues).toContain('PRO 3 мес + скидка');
+  });
 });

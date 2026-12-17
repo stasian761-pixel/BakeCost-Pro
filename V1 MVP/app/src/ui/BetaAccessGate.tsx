@@ -15,9 +15,11 @@ import {
 } from 'react-native';
 
 export function BetaAccessGate() {
-  const { status, isActivated, isLoading, errorMessage, activate } = useBetaAccessStore();
+  const { status, isActivated, isLoading, errorMessage, activate, syncPulse } =
+    useBetaAccessStore();
   const [code, setCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [isCheckingExtension, setIsCheckingExtension] = useState(false);
 
   // Если приложение активно или находится в режиме предупреждения (<= 5 дней), не блокируем экран
   if (status === 'active' || status === 'warning') {
@@ -80,6 +82,18 @@ export function BetaAccessGate() {
 
   // ЭКРАН 1: Тайм-лимит 35 дней истек (Expired Screen)
   if (status === 'expired') {
+    const handleCheckExtension = async () => {
+      setIsCheckingExtension(true);
+      try {
+        if (Platform.OS !== 'web') {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+        await syncPulse();
+      } finally {
+        setIsCheckingExtension(false);
+      }
+    };
+
     return (
       <Modal visible animationType="fade" transparent={false}>
         <View className="flex-1 bg-[#FAF7F2] justify-center items-center px-6">
@@ -97,10 +111,20 @@ export function BetaAccessGate() {
             </Text>
 
             <Text className="text-xs text-[#7F776E] font-sans text-center leading-relaxed mb-6">
-              Срок действия вашей персональной тестовой копии (35 дней) подошел к концу. Если вам
-              требуется продление доступа или вы хотите передать обратную связь автору проекта,
-              свяжитесь с организатором тестирования.
+              Все ваши рецепты, заказы и база клиентов надёжно сохранены в памяти телефона и
+              автоматически перенесутся в следующее обновление. Если вам начислены 3 месяца PRO или
+              снято ограничение срока, нажмите кнопку ниже при подключённом интернете.
             </Text>
+
+            <View className="w-full">
+              <KitchenButton
+                title={isCheckingExtension ? 'Проверяем доступ...' : 'Проверить продление доступа'}
+                variant="primary"
+                size="large"
+                onPress={handleCheckExtension}
+                disabled={isCheckingExtension}
+              />
+            </View>
           </KitchenCard>
         </View>
       </Modal>

@@ -1,6 +1,7 @@
 import {
   type BetaAccessStatus,
   type BetaAccessStatusType,
+  type BetaRewardTier,
   activateChefKey,
   getBetaAccessStatus,
   syncBetaPulse,
@@ -13,6 +14,8 @@ export interface BetaAccessState {
   daysRemaining: number;
   activatedKey: string | null;
   expiresAt: string | null;
+  rewardTier: BetaRewardTier | null;
+  graceUnlocked: boolean;
   warningMessage: string | null;
   isLoading: boolean;
   errorMessage: string | null;
@@ -23,12 +26,27 @@ export interface BetaAccessState {
   dismissWarning: () => void;
 }
 
+function mapStatusToFields(status: BetaAccessStatus) {
+  return {
+    status: status.status,
+    isActivated: status.isActivated,
+    daysRemaining: status.daysRemaining,
+    activatedKey: status.activatedKey,
+    expiresAt: status.expiresAt,
+    rewardTier: status.rewardTier ?? null,
+    graceUnlocked: status.graceUnlocked === true,
+    warningMessage: status.warningMessage,
+  };
+}
+
 export const useBetaAccessStore = create<BetaAccessState>((set, get) => ({
   status: 'unactivated',
   isActivated: false,
   daysRemaining: 0,
   activatedKey: null,
   expiresAt: null,
+  rewardTier: null,
+  graceUnlocked: false,
   warningMessage: null,
   isLoading: true,
   errorMessage: null,
@@ -38,12 +56,7 @@ export const useBetaAccessStore = create<BetaAccessState>((set, get) => ({
     try {
       const status = await getBetaAccessStatus();
       set({
-        status: status.status,
-        isActivated: status.isActivated,
-        daysRemaining: status.daysRemaining,
-        activatedKey: status.activatedKey,
-        expiresAt: status.expiresAt,
-        warningMessage: status.warningMessage,
+        ...mapStatusToFields(status),
         isLoading: false,
         errorMessage: null,
       });
@@ -64,14 +77,7 @@ export const useBetaAccessStore = create<BetaAccessState>((set, get) => ({
 
   syncPulse: async () => {
     const updated = await syncBetaPulse();
-    set({
-      status: updated.status,
-      isActivated: updated.isActivated,
-      daysRemaining: updated.daysRemaining,
-      activatedKey: updated.activatedKey,
-      expiresAt: updated.expiresAt,
-      warningMessage: updated.warningMessage,
-    });
+    set(mapStatusToFields(updated));
     return updated;
   },
 
@@ -81,12 +87,7 @@ export const useBetaAccessStore = create<BetaAccessState>((set, get) => ({
       await activateChefKey(rawKey);
       const status = await getBetaAccessStatus();
       set({
-        status: status.status,
-        isActivated: status.isActivated,
-        daysRemaining: status.daysRemaining,
-        activatedKey: status.activatedKey,
-        expiresAt: status.expiresAt,
-        warningMessage: status.warningMessage,
+        ...mapStatusToFields(status),
         isLoading: false,
         errorMessage: null,
       });
