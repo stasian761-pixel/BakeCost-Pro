@@ -1,0 +1,43 @@
+# Исключения для быстрой облачной сборки Expo EAS Build (только V1 MVP/app)
+**/node_modules/
+**/.expo/
+**/.git/
+.env
+.env*.local
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.apk
+*.aab
+*.ipa
+*.zip
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+coverage/
+.vitest/
+dist/
+web-build/
+.output/
+
+# Не включать в архив сборки несвязанные папки документации и смежных модулей
+/AI Docs/
+/MCP/
+/Лэндос/
+/Правила и скилы/
+/Промпты и инструкции/
+/V1 MVP/Design/
+/V1 MVP/Develop/
+/V1 MVP/Features/
+/V1 MVP/Rules/
+/V1 MVP/Screens/
+/V1 MVP/Skills/
+/V1 MVP/Subagents/
+/V1 MVP/Validation/
+/V1 MVP/deploy/
+/V1 MVP/landing/
+/V1 MVP/telegram-bot/
+/V1 MVP/app/.maestro/
+/V1 MVP/app/scripts/
