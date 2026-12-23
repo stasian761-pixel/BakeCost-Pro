@@ -658,4 +658,31 @@ describe('DessertsScreen (Screen 3: Каталог десертов и заго�
       }),
     );
   });
+
+  it('открывает форму создания заготовки с автоподстановкой prefillName при голосовом переходе', async () => {
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue(mockDesserts);
+    vi.spyOn(dessertsRepo, 'getCatalogSubRecipes').mockResolvedValue([]);
+    vi.mocked(useLocalSearchParams).mockReturnValue({
+      segment: 'prep',
+      openCreateSubRecipe: 'true',
+      voiceCategory: 'cream',
+      prefillName: 'Крем чиз на сливках',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<DessertsScreen />);
+    });
+
+    const modal = renderer.root.findByProps({ testID: 'sub-recipe-edit-modal' });
+    expect(modal).toBeDefined();
+    const nameInput = renderer.root.findByProps({ testID: 'new-sub-name-input' });
+    expect(nameInput.props.value).toBe('Крем чиз на сливках');
+    expect(router.setParams).toHaveBeenCalledWith(
+      expect.objectContaining({
+        openCreateSubRecipe: undefined,
+        prefillName: undefined,
+      }),
+    );
+  });
 });

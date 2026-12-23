@@ -3,7 +3,7 @@ import * as dessertsRepo from '@/core/repositories/desserts-repository';
 import * as ordersRepo from '@/core/repositories/orders-repository';
 import { DEFAULT_TEMPLATE_IDS, useOrderTemplatesStore } from '@/core/store/order-templates-store';
 import dayjs from 'dayjs';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +112,7 @@ const mockOrdersView: ordersRepo.OrderWithInflationView[] = [
 describe('OrdersScreen (Screen 4: Журнал заказов и Защита цены)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useLocalSearchParams).mockReturnValue({});
     useOrderTemplatesStore.setState({ templateIds: [...DEFAULT_TEMPLATE_IDS] });
     vi.spyOn(ordersRepo, 'getOrdersWithInflation').mockResolvedValue(mockOrdersView);
   });
@@ -525,5 +526,28 @@ describe('OrdersScreen (Screen 4: Журнал заказов и Защита ц
 
     const handoverBtns = renderer.root.findAllByProps({ testID: 'order-handover-button-#1041' });
     expect(handoverBtns.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('открывает окно нового заказа с автоподстановкой prefillName при голосовом переходе', async () => {
+    vi.spyOn(dessertsRepo, 'getCatalogDesserts').mockResolvedValue([]);
+    vi.mocked(useLocalSearchParams).mockReturnValue({
+      openCreate: 'true',
+      prefillName: 'Светлана Иванова',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<OrdersScreen />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const clientInput = renderer.root.findByProps({ testID: 'create-order-client-name' });
+    expect(clientInput.props.value).toBe('Светлана Иванова');
+    expect(router.setParams).toHaveBeenCalledWith({
+      openCreate: undefined,
+      prefillName: undefined,
+    });
   });
 });

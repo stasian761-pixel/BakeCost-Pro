@@ -131,49 +131,52 @@ export default function OrdersScreen() {
   const [createFormError, setCreateFormError] = useState<string | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
-  const handleOpenCreateModal = useCallback(async (initialDate?: string) => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    setCreateFormError(null);
-    setEditingOrderId(null);
-    setIsTemplatePickerOpen(false);
-    setNewClientName('');
-    setNewClientPhone('');
-    setSelectedDessertId(null);
-    setCustomDessertTitle('');
-    setNewCakeWeightKg('2.0');
-    setNewWeightBufferG(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
-    setNewAgreedPriceRub('4000');
-    setIsDepositPrepaid(false);
-    setNewDecorNotes('');
-    setNewDueDate(initialDate ?? dayjs().add(1, 'day').format('YYYY-MM-DD'));
-    setNewDueTime('15:00');
-    setIsCreateModalVisible(true);
-
-    try {
-      const desserts = await getCatalogDesserts();
-      setCatalogDesserts(desserts);
-      const currentTemplateIds = useOrderTemplatesStore.getState().templateIds;
-      const activeTemplates = desserts.filter((d) => currentTemplateIds.includes(d.id));
-      if (activeTemplates.length > 0) {
-        const first = activeTemplates[0];
-        setSelectedDessertId(first.id);
-        setCustomDessertTitle(first.name);
-        if (first.baseWeightKg) {
-          setNewCakeWeightKg(String(first.baseWeightKg));
-        }
-        if (first.recommendedSellingPriceRub) {
-          setNewAgreedPriceRub(String(Math.round(first.recommendedSellingPriceRub)));
-        }
-        if (first.flavorDescription) {
-          setNewDecorNotes(first.flavorDescription);
-        }
+  const handleOpenCreateModal = useCallback(
+    async (initialDate?: string, initialClientName?: string) => {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
-    } catch (e) {
-      console.warn('[OrdersScreen] Ошибка загрузки каталога десертов:', e);
-    }
-  }, []);
+      setCreateFormError(null);
+      setEditingOrderId(null);
+      setIsTemplatePickerOpen(false);
+      setNewClientName(initialClientName?.trim() ?? '');
+      setNewClientPhone('');
+      setSelectedDessertId(null);
+      setCustomDessertTitle('');
+      setNewCakeWeightKg('2.0');
+      setNewWeightBufferG(DEFAULT_WEIGHT_TOLERANCE_GRAMS);
+      setNewAgreedPriceRub('4000');
+      setIsDepositPrepaid(false);
+      setNewDecorNotes('');
+      setNewDueDate(initialDate ?? dayjs().add(1, 'day').format('YYYY-MM-DD'));
+      setNewDueTime('15:00');
+      setIsCreateModalVisible(true);
+
+      try {
+        const desserts = await getCatalogDesserts();
+        setCatalogDesserts(desserts);
+        const currentTemplateIds = useOrderTemplatesStore.getState().templateIds;
+        const activeTemplates = desserts.filter((d) => currentTemplateIds.includes(d.id));
+        if (activeTemplates.length > 0) {
+          const first = activeTemplates[0];
+          setSelectedDessertId(first.id);
+          setCustomDessertTitle(first.name);
+          if (first.baseWeightKg) {
+            setNewCakeWeightKg(String(first.baseWeightKg));
+          }
+          if (first.recommendedSellingPriceRub) {
+            setNewAgreedPriceRub(String(Math.round(first.recommendedSellingPriceRub)));
+          }
+          if (first.flavorDescription) {
+            setNewDecorNotes(first.flavorDescription);
+          }
+        }
+      } catch (e) {
+        console.warn('[OrdersScreen] Ошибка загрузки каталога десертов:', e);
+      }
+    },
+    [],
+  );
 
   const handleOpenEditModal = useCallback(async (item: OrderWithInflationView) => {
     if (Platform.OS !== 'web') {
@@ -391,16 +394,19 @@ export default function OrdersScreen() {
     openCreate?: string;
     orderId?: string;
     openHandover?: string;
+    prefillName?: string;
   }>();
 
   useEffect(() => {
     if (routeParams.openCreate === 'true') {
+      const prefill =
+        typeof routeParams.prefillName === 'string' ? routeParams.prefillName : undefined;
       if (typeof router.setParams === 'function') {
-        router.setParams({ openCreate: undefined });
+        router.setParams({ openCreate: undefined, prefillName: undefined });
       }
-      void handleOpenCreateModal();
+      void handleOpenCreateModal(undefined, prefill);
     }
-  }, [routeParams.openCreate, handleOpenCreateModal, router]);
+  }, [routeParams.openCreate, routeParams.prefillName, handleOpenCreateModal, router]);
 
   useEffect(() => {
     if (routeParams.openHandover && ordersList.length > 0) {

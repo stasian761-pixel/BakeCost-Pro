@@ -38,6 +38,7 @@ export default function PanScalerModal() {
   const params = useLocalSearchParams<{
     sourceDiameter?: string;
     dessertId?: string;
+    voiceSaveMode?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
 
@@ -69,6 +70,16 @@ export default function PanScalerModal() {
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const [isApplied, setIsApplied] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
+  const [voiceSaveMode, setVoiceSaveMode] = useState<'preview' | 'save' | null>(null);
+
+  useEffect(() => {
+    if (params.voiceSaveMode === 'preview' || params.voiceSaveMode === 'save') {
+      setVoiceSaveMode(params.voiceSaveMode);
+      if (typeof router.setParams === 'function') {
+        router.setParams({ voiceSaveMode: undefined });
+      }
+    }
+  }, [params.voiceSaveMode, router]);
 
   const handleSelectDessert = useCallback(
     async (dessertId: string) => {
@@ -216,6 +227,7 @@ export default function PanScalerModal() {
         scaledDiameter: targetD.toString(),
         scaledRatio: summary.ratio.toString(),
         ...(resolvedDessertId ? { dessertId: resolvedDessertId } : { mode: 'new' }),
+        ...(voiceSaveMode ? { voiceSaveMode } : {}),
       },
     });
   };
@@ -830,6 +842,21 @@ export default function PanScalerModal() {
             })
           )}
         </KitchenCard>
+
+        {/* Баннер голосового режима (черновик / сохранение в рецепт) */}
+        {voiceSaveMode && (
+          <View
+            testID="pan-scaler-voice-mode-banner"
+            className="mb-4 p-3 rounded-xl bg-[#FFF5EC] border border-[#E8CBB5] flex-row items-center gap-2"
+          >
+            <Scale size={18} color="#C4552D" />
+            <Text className="text-xs font-semibold text-[#9A3F1F] font-sans flex-1">
+              {voiceSaveMode === 'save'
+                ? 'Режим сохранения: примените пересчёт к выбранному десерту'
+                : 'Режим проверки: расчёт показан без сохранения в основной рецепт'}
+            </Text>
+          </View>
+        )}
 
         {/* Уведомление о копировании */}
         {copyToast && (

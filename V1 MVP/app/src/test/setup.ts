@@ -37,17 +37,19 @@ vi.mock('expo-router', () => {
   const pushMock = vi.fn();
   const replaceMock = vi.fn();
   const backMock = vi.fn();
+  const setParamsMock = vi.fn();
+  const routerMock = {
+    push: pushMock,
+    replace: replaceMock,
+    back: backMock,
+    setParams: setParamsMock,
+  };
   const ScreenMock = vi.fn(() => null);
   const ComponentWithScreen = <T extends (...args: unknown[]) => unknown>(mock: T) =>
     Object.assign(mock, { Screen: ScreenMock });
 
   return {
-    useRouter: () => ({
-      push: pushMock,
-      replace: replaceMock,
-      back: backMock,
-      setParams: vi.fn(),
-    }),
+    useRouter: () => routerMock,
     useLocalSearchParams: vi.fn(() => ({})),
     useFocusEffect: vi.fn((callback: () => void) => {
       React.useEffect(() => {
@@ -61,11 +63,7 @@ vi.mock('expo-router', () => {
     Redirect: vi.fn(() => null),
     Tabs: ComponentWithScreen(vi.fn(() => null)),
     Stack: ComponentWithScreen(vi.fn(() => null)),
-    router: {
-      push: pushMock,
-      replace: replaceMock,
-      back: backMock,
-    },
+    router: routerMock,
   };
 });
 

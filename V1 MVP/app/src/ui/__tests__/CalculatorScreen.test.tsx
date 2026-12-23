@@ -907,4 +907,23 @@ describe('CalculatorScreen (Экран калькулятора десерта, 
       }),
     );
   });
+
+  it('автоподставляет prefillName в название нового десерта при переходе от голосового помощника', async () => {
+    const mockRouter = useRouter();
+    vi.mocked(useLocalSearchParams).mockReturnValue({
+      mode: 'new',
+      prefillName: 'Медовик с вишней',
+    });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<CalculatorScreen />);
+    });
+
+    const nameInput = renderer.root.findByProps({ testID: 'calculator-dessert-name-input' });
+    expect(nameInput.props.value).toBe('Медовик с вишней');
+    if (typeof mockRouter.setParams === 'function') {
+      expect(mockRouter.setParams).toHaveBeenCalledWith({ prefillName: undefined });
+    }
+  });
 });

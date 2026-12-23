@@ -105,6 +105,7 @@ export default function DessertsScreen() {
     voiceCategory?: string;
     voiceBakeLoss?: string;
     voiceTrimLoss?: string;
+    prefillName?: string;
   }>();
   const routeSegment = typeof params.segment === 'string' ? params.segment : undefined;
   const routeEditSubRecipeId =
@@ -327,7 +328,12 @@ export default function DessertsScreen() {
   }, [routeEditSubRecipeId, routeOpenToken, subRecipesList, handleOpenSubModal]);
 
   const handleOpenNewSubModal = useCallback(
-    (initialCat: SubRecipeCategory = 'cream', bakePct?: number, trimPct?: number) => {
+    (
+      initialCat: SubRecipeCategory = 'cream',
+      bakePct?: number,
+      trimPct?: number,
+      initialName?: string,
+    ) => {
       if (Platform.OS !== 'web') {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
@@ -338,7 +344,7 @@ export default function DessertsScreen() {
         trimPct !== undefined && Number.isFinite(trimPct) ? trimPct : defaults.trimLossPct;
       setEditingSubRecipe(null);
       setIsCreatingSubRecipe(true);
-      setNewSubName('');
+      setNewSubName(initialName?.trim() ?? '');
       setModalIngredients([]);
       setIsPantryPickerOpen(false);
       setNewSubRawWeight('500');
@@ -364,13 +370,15 @@ export default function DessertsScreen() {
       ) as SubRecipeCategory;
       const bake = params.voiceBakeLoss ? Number.parseFloat(params.voiceBakeLoss) : undefined;
       const trim = params.voiceTrimLoss ? Number.parseFloat(params.voiceTrimLoss) : undefined;
-      handleOpenNewSubModal(cat, bake, trim);
+      const prefill = typeof params.prefillName === 'string' ? params.prefillName : undefined;
+      handleOpenNewSubModal(cat, bake, trim, prefill);
       if (typeof router.setParams === 'function') {
         router.setParams({
           openCreateSubRecipe: undefined,
           voiceCategory: undefined,
           voiceBakeLoss: undefined,
           voiceTrimLoss: undefined,
+          prefillName: undefined,
         });
       }
     }
@@ -379,6 +387,7 @@ export default function DessertsScreen() {
     params.voiceCategory,
     params.voiceBakeLoss,
     params.voiceTrimLoss,
+    params.prefillName,
     handleOpenNewSubModal,
     router,
   ]);

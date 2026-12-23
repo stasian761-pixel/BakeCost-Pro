@@ -152,6 +152,7 @@ export default function CalculatorScreen() {
     voiceMargin?: string;
     voiceSaveMode?: string;
     voiceFocus?: string;
+    prefillName?: string;
   }>();
   const routeDessertId = typeof params.dessertId === 'string' ? params.dessertId : undefined;
   const routeOrderId = typeof params.orderId === 'string' ? params.orderId : undefined;
@@ -562,6 +563,9 @@ export default function CalculatorScreen() {
     };
 
     async function hydrateCalculator() {
+      if (routeMode === 'new' && !routeDessertId && !routeOrderId && !routeSubRecipeId) {
+        isHydratingNewModeRef.current = true;
+      }
       let currentPresets = getAllPackagingPresets();
       try {
         const livePresets = await resolveDynamicPackagingPresets();
@@ -576,7 +580,12 @@ export default function CalculatorScreen() {
       if (routeMode === 'new' && !routeDessertId && !routeOrderId && !routeSubRecipeId) {
         if (mounted) {
           resetToNewDessertMode();
+          if (pendingVoicePrefillRef.current) {
+            setDessertName(pendingVoicePrefillRef.current);
+            pendingVoicePrefillRef.current = '';
+          }
         }
+        isHydratingNewModeRef.current = false;
         return;
       }
 
@@ -702,6 +711,7 @@ export default function CalculatorScreen() {
 
     return () => {
       mounted = false;
+      isHydratingNewModeRef.current = false;
     };
   }, [
     routeMode,
@@ -713,6 +723,24 @@ export default function CalculatorScreen() {
     applyDessertDetails,
     resetToNewDessertMode,
   ]);
+
+  const isHydratingNewModeRef = useRef<boolean>(false);
+  const pendingVoicePrefillRef = useRef<string>('');
+
+  useEffect(() => {
+    const prefill = typeof params.prefillName === 'string' ? params.prefillName.trim() : '';
+    if (prefill && !routeDessertId && !routeOrderId && !routeSubRecipeId) {
+      if (isHydratingNewModeRef.current) {
+        pendingVoicePrefillRef.current = prefill;
+      }
+      setIsCreateMode(true);
+      setIsEditingCard(true);
+      setDessertName(prefill);
+      if (typeof router.setParams === 'function') {
+        router.setParams({ prefillName: undefined });
+      }
+    }
+  }, [params.prefillName, routeDessertId, routeOrderId, routeSubRecipeId, router]);
 
   const hasMountedCalculatorRef = useRef<boolean>(false);
 

@@ -239,6 +239,61 @@ describe('PanScalerModal (Screen 5.1: Экспресс-скейлер форм P
     expect(extractText(copyToast)).toContain('Список ингредиентов скопирован');
   });
 
+  it('обрабатывает голосовой voiceSaveMode (preview и save): показывает баннер и пробрасывает режим в калькулятор', async () => {
+    const mockRouter = useRouter();
+    vi.mocked(useLocalSearchParams).mockReturnValue({ voiceSaveMode: 'preview' });
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<PanScalerModal />);
+    });
+
+    const banner = renderer.root.findByProps({ testID: 'pan-scaler-voice-mode-banner' });
+    expect(extractText(banner)).toContain(
+      'Режим проверки: расчёт показан без сохранения в основной рецепт',
+    );
+    if (typeof mockRouter.setParams === 'function') {
+      expect(mockRouter.setParams).toHaveBeenCalledWith({ voiceSaveMode: undefined });
+    }
+
+    const applyBtn = renderer.root.findByProps({ testID: 'pan-scaler-apply-btn' });
+    await act(async () => {
+      applyBtn.props.onPress();
+    });
+
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/calculator',
+      params: {
+        scaledDiameter: '22',
+        scaledRatio: '1.8906',
+        mode: 'new',
+        voiceSaveMode: 'preview',
+      },
+    });
+
+    // Проверяем также режим save
+    vi.clearAllMocks();
+    vi.mocked(useLocalSearchParams).mockReturnValue({ voiceSaveMode: 'save' });
+    let saveRenderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      saveRenderer = ReactTestRenderer.create(<PanScalerModal />);
+    });
+
+    const saveBanner = saveRenderer.root.findByProps({ testID: 'pan-scaler-voice-mode-banner' });
+    expect(extractText(saveBanner)).toContain(
+      'Режим сохранения: примените пересчёт к выбранному десерту',
+    );
+    await act(async () => {
+      saveRenderer.root.findByProps({ testID: 'pan-scaler-apply-btn' }).props.onPress();
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pathname: '/(tabs)/calculator',
+        params: expect.objectContaining({ voiceSaveMode: 'save' }),
+      }),
+    );
+  });
+
   it('не содержит запрещенного чистого черного цвета #000000', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
 
