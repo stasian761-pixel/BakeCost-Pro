@@ -35,7 +35,7 @@
     },
     "android": {
       "package": "com.bakecostpro.app",
-      "versionCode": 18,
+      "versionCode": 19,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.WAKE_LOCK",

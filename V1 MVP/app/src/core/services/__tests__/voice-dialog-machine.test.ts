@@ -257,4 +257,65 @@ describe('VoiceDialogMachine (Конечный автомат живого ди�
     expect(m3.nextState.missCount).toBe(3);
     expect(m3.shouldAutoListenAfterTts).toBe(false);
   });
+
+  it('выходит из confirm_save_or_preview и сразу выполняет явную команду «новый заказ» или отменяет на «отмена»', () => {
+    const stuckState = {
+      stage: 'confirm_save_or_preview' as const,
+      missCount: 0,
+      selectedSection: 'desserts' as const,
+      pendingCandidate: {
+        intent: 'NAVIGATE_PAN_RESCALE' as const,
+        confidence: 90,
+        label: 'Пересчитать диаметр формы',
+        icon: 'ruler' as const,
+        params: { targetDiameter: 22 },
+        requiresSaveConfirmation: true,
+      },
+    };
+
+    const newOrderParsed = parseKitchenVoiceCommand('новый заказ');
+    const outOrder = stepVoiceDialog({
+      state: stuckState,
+      rawTranscript: 'новый заказ',
+      parsedCommand: newOrderParsed,
+      gender: 'female',
+    });
+
+    expect(outOrder.nextState.stage).toBe('root');
+    expect(outOrder.executeCandidate?.intent).toBe('CREATE_ORDER');
+    expect(outOrder.shouldAutoListenAfterTts).toBe(false);
+
+    const outCancel = stepVoiceDialog({
+      state: stuckState,
+      rawTranscript: 'отмена',
+      parsedCommand: parseKitchenVoiceCommand('отмена'),
+      gender: 'female',
+    });
+    expect(outCancel.nextState.stage).toBe('root');
+    expect(outCancel.executeCandidate).toBeUndefined();
+    expect(outCancel.shouldAutoListenAfterTts).toBe(false);
+  });
+
+  it('выполняет прямую команду расчёта из промежуточных стадий clarify_add_category и choose_section', () => {
+    const mathParsed = parseKitchenVoiceCommand('сколько будет упёк 12% от 1 кг 50 г');
+
+    const fromCategory = stepVoiceDialog({
+      state: { stage: 'clarify_add_category', missCount: 0, pendingAddSubject: 'ваниль' },
+      rawTranscript: mathParsed.rawTranscript,
+      parsedCommand: mathParsed,
+      gender: 'female',
+    });
+    expect(fromCategory.nextState.stage).toBe('root');
+    expect(fromCategory.executeCandidate?.intent).toBe('ORAL_KITCHEN_MATH');
+    expect(fromCategory.executeCandidate?.params.result).toBe(924);
+
+    const fromSection = stepVoiceDialog({
+      state: { stage: 'choose_section', missCount: 0 },
+      rawTranscript: 'новый заказ',
+      parsedCommand: parseKitchenVoiceCommand('новый заказ'),
+      gender: 'female',
+    });
+    expect(fromSection.nextState.stage).toBe('root');
+    expect(fromSection.executeCandidate?.intent).toBe('CREATE_ORDER');
+  });
 });

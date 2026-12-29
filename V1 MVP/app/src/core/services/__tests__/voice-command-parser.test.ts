@@ -196,5 +196,86 @@ describe('VoiceCommandParser (VF-013: Алгоритмический голос�
       expect(res.shouldAutoExecute).toBe(false);
       expect(res.suggestions.length).toBe(3);
     });
+
+    it('корректно считает упёк, обрезку, уварку, усушку и потерю влаги с составным весом (1 кг 50 г)', () => {
+      const bake = parseKitchenVoiceCommand('сколько будет упёк 12% от 1 кг 50 г');
+      expect(bake.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(bake.shouldAutoExecute).toBe(true);
+      expect(bake.params.pct).toBe(12);
+      expect(bake.params.weight).toBe(1050);
+      expect(bake.params.lossGrams).toBe(126);
+      expect(bake.params.result).toBe(924);
+      expect(bake.ttsResponse).toContain('1050 грамм');
+      expect(bake.ttsResponse).toContain('126 грамм');
+      expect(bake.ttsResponse).toContain('924 грамм');
+
+      const trim = parseKitchenVoiceCommand('обрезка 12% от 1 кг 50 г');
+      expect(trim.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(trim.params.weight).toBe(1050);
+      expect(trim.params.result).toBe(924);
+      expect(trim.ttsResponse).toContain('обрезке');
+
+      const boilDown = parseKitchenVoiceCommand('уварка 15% с 2 кг');
+      expect(boilDown.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(boilDown.params.weight).toBe(2000);
+      expect(boilDown.params.lossGrams).toBe(300);
+      expect(boilDown.params.result).toBe(1700);
+      expect(boilDown.ttsResponse).toContain('уварке');
+
+      const moisture = parseKitchenVoiceCommand('испарение влаги 10% от 1.5 кг');
+      expect(moisture.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(moisture.params.weight).toBe(1500);
+      expect(moisture.params.result).toBe(1350);
+      expect(moisture.ttsResponse).toContain('испарении влаги');
+
+      const reversedOrder = parseKitchenVoiceCommand('усушка от 1 кг 200 г 20%');
+      expect(reversedOrder.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(reversedOrder.params.weight).toBe(1200);
+      expect(reversedOrder.params.lossGrams).toBe(240);
+      expect(reversedOrder.params.result).toBe(960);
+    });
+
+    it('корректно умножает и делит составной вес (1 кг 50 г и кг) и фиксирует вес с весов', () => {
+      const mulKgG = parseKitchenVoiceCommand('1 кг 50 г умножить на полтора');
+      expect(mulKgG.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(mulKgG.params.result).toBe(1575);
+      expect(mulKgG.ttsResponse).toContain('1575 грамм');
+
+      const divKg = parseKitchenVoiceCommand('2 кг разделить на 4');
+      expect(divKg.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(divKg.params.result).toBe(500);
+      expect(divKg.ttsResponse).toContain('500 грамм');
+
+      const weightRec = parseKitchenVoiceCommand('зафиксируй вес 1 кг 50 г');
+      expect(weightRec.primaryIntent).toBe('RECORD_WEIGHT');
+      expect(weightRec.params.grams).toBe(1050);
+      expect(weightRec.params.weightKg).toBe(1.05);
+    });
+
+    it('поддерживает все падежи и роды создания и не путает вес/проценты с формой или пресетом потерь', () => {
+      const newOrder = parseKitchenVoiceCommand('новый заказ');
+      expect(newOrder.primaryIntent).toBe('CREATE_ORDER');
+      expect(newOrder.shouldAutoExecute).toBe(true);
+
+      const newPantry = parseKitchenVoiceCommand('новое сырьё');
+      expect(newPantry.primaryIntent).toBe('CREATE_PANTRY_ITEM');
+      expect(newPantry.shouldAutoExecute).toBe(true);
+
+      const newSub = parseKitchenVoiceCommand('новую заготовку');
+      expect(newSub.primaryIntent).toBe('CREATE_SUBRECIPE');
+      expect(newSub.shouldAutoExecute).toBe(true);
+
+      const presetWithОбрезка = parseKitchenVoiceCommand('поставь упёк 10 и обрезку 12');
+      expect(presetWithОбрезка.primaryIntent).toBe('SET_LOSS_PRESET');
+      expect(presetWithОбрезка.params.bakeLossPct).toBe(10);
+      expect(presetWithОбрезка.params.trimLossPct).toBe(12);
+
+      const lossNoLeak = parseKitchenVoiceCommand('упёк 12% 500 г');
+      expect(lossNoLeak.primaryIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(lossNoLeak.params.result).toBe(440);
+
+      const weightNotPan = parseKitchenVoiceCommand('пересчитай торт на 10 кг');
+      expect(weightNotPan.primaryIntent).not.toBe('SCALE_DIAMETER');
+    });
   });
 });

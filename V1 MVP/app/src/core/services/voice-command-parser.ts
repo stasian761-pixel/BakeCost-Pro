@@ -351,6 +351,45 @@ function extractIngredientQuery(normalizedText: string): string {
 // 4. Устный кухонный калькулятор (без смены экрана)
 // =============================================================================
 
+function extractCompoundWeightGrams(text: string): number | null {
+  const kgPlusG = text.match(
+    /(?:^|\s)(\d+(?:\.\d+)?)\s*(?:кг|кило(?:грамм[а-яё]*)?)\s*(?:и\s*)?(\d+(?:\.\d+)?)\s*(?:гр?(?:ам[а-яё]*)?)(?=$|[\s.,!?])/i,
+  );
+  if (kgPlusG) {
+    return Math.round(Number.parseFloat(kgPlusG[1]) * 1000 + Number.parseFloat(kgPlusG[2]));
+  }
+
+  const kgPlusBareG = text.match(
+    /(?:^|\s)(\d+(?:\.\d+)?)\s*(?:кг|кило(?:грамм[а-яё]*)?)\s+(\d{1,3})(?=$|[\s.,!?])(?!\s*(?:%|процент|руб|₽|раз))/i,
+  );
+  if (kgPlusBareG) {
+    return Math.round(Number.parseFloat(kgPlusBareG[1]) * 1000 + Number.parseFloat(kgPlusBareG[2]));
+  }
+
+  const kgOnly = text.match(
+    /(?:^|\s)(\d+(?:\.\d+)?)\s*(?:кг|кило(?:грамм[а-яё]*)?)(?=$|[\s.,!?])/i,
+  );
+  if (kgOnly) {
+    return Math.round(Number.parseFloat(kgOnly[1]) * 1000);
+  }
+
+  const gOnly = text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:гр?(?:ам[а-яё]*)?)(?=$|[\s.,!?])/i);
+  if (gOnly) {
+    return Math.round(Number.parseFloat(gOnly[1]));
+  }
+
+  return null;
+}
+
+function resolveCulinaryLossPrepositional(normalizedText: string): string {
+  if (/(?:обрезк|срезк)/.test(normalizedText)) return 'обрезке';
+  if (/уварк/.test(normalizedText)) return 'уварке';
+  if (/усушк/.test(normalizedText)) return 'усушке';
+  if (/(?:влаг|испарен)/.test(normalizedText)) return 'испарении влаги';
+  if (/(?:упек|упёк)/.test(normalizedText)) return 'упёке';
+  return 'потере';
+}
+
 function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
   const nums = extractAllNumbers(normalizedText);
   if (nums.length < 2) return null;
@@ -361,14 +400,22 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
     /(?:сколько|будет|умнож|получится|равн|(?:^|\s)раз(?=$|\s)|коэффициент)/.test(normalizedText);
 
   if (isMultiply) {
-    const a = nums[0];
-    const b = nums[1];
+    const mulSplit = normalizedText.split(/(?:умнож[а-яё]*|увелич[а-яё]*\s+в|\s+на(?=\s))/i);
+    const leftText = mulSplit[0] ?? '';
+    const rightText = mulSplit.slice(1).join(' ');
+    const leftGrams = extractCompoundWeightGrams(leftText);
+    const rightNums = extractAllNumbers(rightText);
+
+    const hasWeightOperand = leftGrams !== null && rightNums.length >= 1;
+    const a = hasWeightOperand ? leftGrams : nums[0];
+    const b = hasWeightOperand ? rightNums[0] : nums[1];
     const res = roundCurrency(a * b);
-    const unit = /(?:грам|(?:^|\s)г(?=$|[\s.,!?]))/.test(normalizedText)
-      ? ' грамм'
-      : /кг|кило/.test(normalizedText)
-        ? ' килограмма'
-        : '';
+    const unit =
+      hasWeightOperand || /(?:грам|(?:^|\s)г(?=$|[\s.,!?]))/.test(normalizedText)
+        ? ' грамм'
+        : /кг|кило/.test(normalizedText)
+          ? ' килограмма'
+          : '';
     const ttsResponse = `${a} умножить на ${b}, будет ${res}${unit}`;
     return {
       rawTranscript: normalizedText,
@@ -391,58 +438,89 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
   }
 
   const isDivide = /(?:раздели|подели|делить)/.test(normalizedText);
-  if (isDivide && nums[1] !== 0) {
-    const a = nums[0];
-    const b = nums[1];
-    const res = Number((a / b).toFixed(2));
-    const ttsResponse = `${a} разделить на ${b}, будет ${res}`;
-    return {
-      rawTranscript: normalizedText,
-      normalizedTranscript: normalizedText,
-      primaryIntent: 'ORAL_KITCHEN_MATH',
-      confidence: 95,
-      shouldAutoExecute: true,
-      params: { operation: 'divide', a, b, result: res, voiceTtsReply: ttsResponse },
-      ttsResponse,
-      suggestions: [
-        {
-          intent: 'ORAL_KITCHEN_MATH',
-          confidence: 95,
-          label: `Результат: ${res}`,
-          icon: 'calculator',
-          params: { result: res, voiceTtsReply: ttsResponse },
-        },
-      ],
-    };
+  if (isDivide) {
+    const divSplit = normalizedText.split(/(?:раздел[а-яё]*|подел[а-яё]*|делит[а-яё]*)/i);
+    const leftText = divSplit[0] ?? '';
+    const rightText = divSplit.slice(1).join(' ');
+    const leftGrams = extractCompoundWeightGrams(leftText);
+    const rightNums = extractAllNumbers(rightText);
+
+    const hasWeightOperand = leftGrams !== null && rightNums.length >= 1;
+    const a = hasWeightOperand ? leftGrams : nums[0];
+    const b = hasWeightOperand ? rightNums[0] : nums[1];
+
+    if (b !== 0) {
+      const res = Number((a / b).toFixed(2));
+      const unit = hasWeightOperand ? ' грамм' : '';
+      const ttsResponse = `${a} разделить на ${b}, будет ${res}${unit}`;
+      return {
+        rawTranscript: normalizedText,
+        normalizedTranscript: normalizedText,
+        primaryIntent: 'ORAL_KITCHEN_MATH',
+        confidence: 95,
+        shouldAutoExecute: true,
+        params: { operation: 'divide', a, b, result: res, voiceTtsReply: ttsResponse },
+        ttsResponse,
+        suggestions: [
+          {
+            intent: 'ORAL_KITCHEN_MATH',
+            confidence: 95,
+            label: `Результат: ${res}${unit}`,
+            icon: 'calculator',
+            params: { result: res, voiceTtsReply: ttsResponse },
+          },
+        ],
+      };
+    }
   }
 
-  const isLossCalc =
-    /(?:упек|упёк|срезк|потер)/.test(normalizedText) &&
-    /процент|%/.test(normalizedText) &&
-    /от\s+\d/.test(normalizedText);
-  if (isLossCalc) {
-    const pct = Math.min(50, nums[0]);
-    const weight = nums[1];
-    const netWeight = Math.round(weight * (1 - pct / 100));
-    const ttsResponse = `При потере ${pct} процентов от ${weight} грамм, останется ${netWeight} грамм чистого веса`;
-    return {
-      rawTranscript: normalizedText,
-      normalizedTranscript: normalizedText,
-      primaryIntent: 'ORAL_KITCHEN_MATH',
-      confidence: 94,
-      shouldAutoExecute: true,
-      params: { operation: 'loss', pct, weight, result: netWeight, voiceTtsReply: ttsResponse },
-      ttsResponse,
-      suggestions: [
-        {
-          intent: 'ORAL_KITCHEN_MATH',
-          confidence: 94,
-          label: `Чистый выход: ${netWeight} г`,
-          icon: 'scale',
-          params: { result: netWeight, voiceTtsReply: ttsResponse },
+  const hasLossKeyword = /(?:упек|упёк|обрезк|срезк|уварк|усушк|влаг|испарен|потер)/.test(
+    normalizedText,
+  );
+  const pctMatch = normalizedText.match(/(\d+(?:\.\d+)?)\s*(?:%|процент[а-я]*)/i);
+  const hasWeightOrPrepCue =
+    /(?:от|с|из|на|для)\s+\d/.test(normalizedText) ||
+    /(?:грам|(?:^|\s)г(?=$|[\s.,!?])|кг|кило)/.test(normalizedText);
+
+  if (hasLossKeyword && pctMatch && hasWeightOrPrepCue) {
+    const rawPct = Number.parseFloat(pctMatch[1]);
+    const pct = Math.min(99, Math.max(0, rawPct));
+    const textWithoutPct = normalizedText.replace(pctMatch[0], ' ');
+    const compoundWeightGrams = extractCompoundWeightGrams(textWithoutPct);
+    const remainingNums = extractAllNumbers(textWithoutPct);
+    const weight = compoundWeightGrams ?? remainingNums[0] ?? 0;
+
+    if (weight > 0) {
+      const netWeight = Math.round(weight * (1 - pct / 100));
+      const lostGrams = Math.max(0, Math.round(weight - netWeight));
+      const lossLabel = resolveCulinaryLossPrepositional(normalizedText);
+      const ttsResponse = `При ${lossLabel} ${pct} процентов от ${weight} грамм потеря составит ${lostGrams} грамм, останется ${netWeight} грамм чистого веса`;
+      return {
+        rawTranscript: normalizedText,
+        normalizedTranscript: normalizedText,
+        primaryIntent: 'ORAL_KITCHEN_MATH',
+        confidence: 95,
+        shouldAutoExecute: true,
+        params: {
+          operation: 'loss',
+          pct,
+          weight,
+          lossGrams: lostGrams,
+          result: netWeight,
+          voiceTtsReply: ttsResponse,
         },
-      ],
-    };
+        ttsResponse,
+        suggestions: [
+          {
+            intent: 'ORAL_KITCHEN_MATH',
+            confidence: 95,
+            label: `Чистый выход: ${netWeight} г (потеря ${lostGrams} г)`,
+            icon: 'scale',
+            params: { result: netWeight, lossGrams: lostGrams, voiceTtsReply: ttsResponse },
+          },
+        ],
+      };
+    }
   }
 
   return null;
@@ -625,7 +703,7 @@ export function parseKitchenVoiceCommand(
   }
 
   if (
-    /^(?:создай|добавь|новый|новая|оформи)\s+(?:заказ|торт|десерт|заготовк|сырь|ингредиент)/.test(
+    /^(?:сделай\s+)?(?:создай|добавь|нов(?:ый|ая|ое|ую)|оформи)\s+(?:заказ|торт|десерт|заготовк|сырь|ингредиент)/.test(
       normalized,
     )
   ) {
@@ -805,11 +883,12 @@ export function parseKitchenVoiceCommand(
     /(?:зафиксируй|на весах|фактический вес|запиши вес|взвесила)/.test(normalized) &&
     nums.length >= 1
   ) {
+    const compoundGrams = extractCompoundWeightGrams(normalized);
     const rawVal = nums[0];
-    const isKg =
+    const isKgFallback =
       /кг|кило/.test(normalized) ||
       (rawVal < 20 && !/(?:грам|(?:^|\s)г(?=$|[\s.,!?]))/.test(normalized));
-    const grams = isKg ? Math.round(rawVal * 1000) : Math.round(rawVal);
+    const grams = compoundGrams ?? (isKgFallback ? Math.round(rawVal * 1000) : Math.round(rawVal));
 
     return {
       rawTranscript: trimmed,
@@ -859,7 +938,7 @@ export function parseKitchenVoiceCommand(
   if (
     /(?:форм|диаметр|кольц|пересчит|переведи|яиц)/.test(normalized) &&
     nums.length >= 1 &&
-    !/(?:противен|квадрат|прямоугольн)/.test(normalized)
+    !/(?:противен|квадрат|прямоугольн|%|процент|кг|кило|грам)/.test(normalized)
   ) {
     const fromToMatch = normalized.match(/с\s+(\d+(?:\.\d+)?)\s+на\s+(\d+(?:\.\d+)?)/);
     const insteadMatch = normalized.match(/(\d+(?:\.\d+)?)\s+вместо\s+(\d+(?:\.\d+)?)/);
@@ -910,11 +989,19 @@ export function parseKitchenVoiceCommand(
   }
 
   // 7. Параметры калькулятора: упёк / срезка / упаковка / маржа
-  if (/(?:упек|упёк|срезк)/.test(normalized) && nums.length >= 1) {
+  if (
+    /(?:упек|упёк|срезк|обрезк)/.test(normalized) &&
+    nums.length >= 1 &&
+    !/(?:сколько|какой|от\s+\d|грамм|(?:^|\s)г(?=$|[\s.,!?])|кг|кило|уварк|усушк|влаг|испарен)/.test(
+      normalized,
+    )
+  ) {
     const bakeMatch = normalized.match(/(?:упек|упёк)\s+(\d+)/);
-    const trimMatch = normalized.match(/срезк\w*\s+(\d+)/);
-    const bake = bakeMatch ? Number(bakeMatch[1]) : nums[0];
-    const trim = trimMatch ? Number(trimMatch[1]) : (nums[1] ?? 12);
+    const trimMatch = normalized.match(/(?:срезк|обрезк)[а-яё]*\s+(\d+)/);
+    const rawBake = bakeMatch ? Number(bakeMatch[1]) : nums[0];
+    const rawTrim = trimMatch ? Number(trimMatch[1]) : (nums[1] ?? 12);
+    const bake = Math.min(30, Math.max(0, Math.round(rawBake)));
+    const trim = Math.min(30, Math.max(0, Math.round(rawTrim)));
 
     return {
       rawTranscript: trimmed,

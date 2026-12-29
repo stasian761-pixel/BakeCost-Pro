@@ -347,6 +347,49 @@ function handleGoalPhrase(
   };
 }
 
+function buildAutoExecuteDialogStep(parsedCommand: ParsedVoiceCommand): VoiceDialogStepOutput {
+  if (parsedCommand.requiresSaveConfirmation) {
+    const candidate: VoiceSuggestionCandidate = {
+      intent: parsedCommand.primaryIntent,
+      confidence: parsedCommand.confidence,
+      label: parsedCommand.suggestions[0]?.label ?? parsedCommand.ttsResponse,
+      icon: parsedCommand.suggestions[0]?.icon ?? 'calculator',
+      params: parsedCommand.params,
+      requiresSaveConfirmation: true,
+    };
+    return {
+      nextState: {
+        stage: 'confirm_save_or_preview',
+        missCount: 0,
+        pendingCandidate: candidate,
+      },
+      ttsMessage:
+        'Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?',
+      shouldAutoListenAfterTts: true,
+      suggestions: buildSaveOrPreviewButtons(candidate),
+    };
+  }
+
+  return {
+    nextState: INITIAL_VOICE_DIALOG_STATE,
+    ttsMessage: parsedCommand.ttsResponse,
+    shouldAutoListenAfterTts: false,
+    suggestions: parsedCommand.suggestions,
+    executeCandidate: {
+      intent: parsedCommand.primaryIntent,
+      confidence: parsedCommand.confidence,
+      label: parsedCommand.suggestions[0]?.label ?? parsedCommand.ttsResponse,
+      icon: parsedCommand.suggestions[0]?.icon ?? 'calculator',
+      params: {
+        ...parsedCommand.params,
+        ...(parsedCommand.ttsResponse && !parsedCommand.params.voiceTtsReply
+          ? { voiceTtsReply: parsedCommand.ttsResponse }
+          : {}),
+      },
+    },
+  };
+}
+
 /**
  * Чистый конечный автомат многошагового диалога голосового помощника (VF-013).
  * Обрабатывает прямые команды, сбои (1-й «повторить» -> 2-й «варианты / какой результат»),
@@ -386,6 +429,10 @@ export function stepVoiceDialog(params: {
         shouldAutoListenAfterTts: false,
         suggestions: [],
       };
+    }
+
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
     }
 
     const subject = state.pendingAddSubject ?? '';
@@ -491,6 +538,10 @@ export function stepVoiceDialog(params: {
       };
     }
 
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
+    }
+
     return {
       nextState: state,
       ttsMessage: buildConfirmCreateOrEditPrompt(category, subject, matchedName),
@@ -528,6 +579,19 @@ export function stepVoiceDialog(params: {
         executeCandidate: updatedCandidate,
         resolvedSaveMode: saveMode,
       };
+    }
+
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, оставляю рецепт без изменений',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
     }
 
     return {
@@ -596,6 +660,19 @@ export function stepVoiceDialog(params: {
       };
     }
 
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, отменяю',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
+    }
+
     return {
       nextState: state,
       ttsMessage: 'Подскажите раздел: Заказы, Десерты или Кладовая?',
@@ -633,6 +710,19 @@ export function stepVoiceDialog(params: {
         shouldAutoListenAfterTts: true,
         suggestions: getSectionSuggestions(state.selectedSection, 'edit'),
       };
+    }
+
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, отменяю',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
     }
 
     return {
@@ -684,6 +774,19 @@ export function stepVoiceDialog(params: {
       return handleGoalPhrase(rawTranscript, state, gender, goalSnapshot);
     }
 
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, отменяю',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
+
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
+    }
+
     return {
       nextState: state,
       ttsMessage: getParamPromptForSection(state.selectedSection),
@@ -710,12 +813,23 @@ export function stepVoiceDialog(params: {
         suggestions: [],
       };
     }
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
+    }
     if (meaningful) {
       return handleGoalPhrase(rawTranscript, state, gender, goalSnapshot);
     }
   }
 
   if (state.stage === 'ask_goal') {
+    if (isNegativeReply(cleaned)) {
+      return {
+        nextState: INITIAL_VOICE_DIALOG_STATE,
+        ttsMessage: 'Хорошо, если понадоблюсь — нажмите на микрофон',
+        shouldAutoListenAfterTts: false,
+        suggestions: [],
+      };
+    }
     if (/(?:вариант|вкладк|предлож)/.test(cleaned) || isAffirmativeReply(cleaned)) {
       return {
         nextState: { stage: 'choose_section', missCount: 0 },
@@ -723,6 +837,9 @@ export function stepVoiceDialog(params: {
         shouldAutoListenAfterTts: true,
         suggestions: buildSectionButtons(),
       };
+    }
+    if (parsedCommand?.shouldAutoExecute) {
+      return buildAutoExecuteDialogStep(parsedCommand);
     }
     if (meaningful) {
       return handleGoalPhrase(rawTranscript, state, gender, goalSnapshot);
@@ -783,46 +900,7 @@ export function stepVoiceDialog(params: {
   }
 
   if (parsedCommand?.shouldAutoExecute) {
-    if (parsedCommand.requiresSaveConfirmation) {
-      const candidate: VoiceSuggestionCandidate = {
-        intent: parsedCommand.primaryIntent,
-        confidence: parsedCommand.confidence,
-        label: parsedCommand.suggestions[0]?.label ?? parsedCommand.ttsResponse,
-        icon: parsedCommand.suggestions[0]?.icon ?? 'calculator',
-        params: parsedCommand.params,
-        requiresSaveConfirmation: true,
-      };
-      return {
-        nextState: {
-          stage: 'confirm_save_or_preview',
-          missCount: 0,
-          pendingCandidate: candidate,
-        },
-        ttsMessage:
-          'Перезаполнить поля с сохранением в основной рецепт или просто заполнить поля для проверки?',
-        shouldAutoListenAfterTts: true,
-        suggestions: buildSaveOrPreviewButtons(candidate),
-      };
-    }
-
-    return {
-      nextState: INITIAL_VOICE_DIALOG_STATE,
-      ttsMessage: parsedCommand.ttsResponse,
-      shouldAutoListenAfterTts: false,
-      suggestions: parsedCommand.suggestions,
-      executeCandidate: {
-        intent: parsedCommand.primaryIntent,
-        confidence: parsedCommand.confidence,
-        label: parsedCommand.suggestions[0]?.label ?? parsedCommand.ttsResponse,
-        icon: parsedCommand.suggestions[0]?.icon ?? 'calculator',
-        params: {
-          ...parsedCommand.params,
-          ...(parsedCommand.ttsResponse && !parsedCommand.params.voiceTtsReply
-            ? { voiceTtsReply: parsedCommand.ttsResponse }
-            : {}),
-        },
-      },
-    };
+    return buildAutoExecuteDialogStep(parsedCommand);
   }
 
   // Если фраза сложная составная с двумя действиями («Нужно торт сделать больше и поменять слои») -> сразу Сценарий 5

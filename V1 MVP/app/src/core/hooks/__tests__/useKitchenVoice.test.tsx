@@ -339,4 +339,28 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     expect(getHook().errorMessage).toContain('интернет или голосовой пакет');
     unmount();
   });
+
+  it('не застревает в confirm_save_or_preview при явной новой команде «новый заказ»', async () => {
+    const { getHook, unmount } = renderKitchenVoiceHook();
+
+    await act(async () => {
+      await getHook().openAndListen();
+    });
+
+    await act(async () => {
+      await getHook().submitManualTranscript('Слушай, нужно поменять слои и увеличить торт');
+    });
+
+    expect(getHook().dialogStage).toBe('confirm_save_or_preview');
+
+    await act(async () => {
+      await getHook().submitManualTranscript('новый заказ');
+    });
+
+    expect(getHook().dialogStage).toBe('root');
+    expect(getHook().executedIntent).toBe('CREATE_ORDER');
+    expect(getHook().status).toBe('executed');
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/orders?openCreate=true');
+    unmount();
+  });
 });
