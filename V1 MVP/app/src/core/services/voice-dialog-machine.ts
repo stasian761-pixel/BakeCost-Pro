@@ -846,12 +846,17 @@ export function stepVoiceDialog(params: {
     };
   }
 
-  // 2-й сбой: разветвляем Вариант 1 (тишина/шум) vs Вариант 2 (слова есть, но цель неясна)
+  // 2-й и последующие сбои: разветвляем Вариант 1 (тишина/шум) vs Вариант 2 (слова есть, но цель неясна)
+  // После 3+ сбоев подряд отключаем авто-перезапуск микрофона, чтобы избежать бесконечного цикла.
+  const canAutoListen = nextMissCount < 3;
+
   if (!meaningful) {
     return {
       nextState: { stage: 'offer_variants', missCount: nextMissCount },
-      ttsMessage: `Я не ${inflectByGender(gender, 'смог', 'смогла')} распознать фразу. Предложить вам варианты?`,
-      shouldAutoListenAfterTts: true,
+      ttsMessage: canAutoListen
+        ? `Я не ${inflectByGender(gender, 'смог', 'смогла')} распознать фразу. Предложить вам варианты?`
+        : 'Выберите подходящий раздел кнопкой ниже или нажмите на микрофон снова.',
+      shouldAutoListenAfterTts: canAutoListen,
       suggestions: [
         {
           intent: 'NAVIGATE_HOME',
@@ -868,8 +873,10 @@ export function stepVoiceDialog(params: {
 
   return {
     nextState: { stage: 'ask_goal', missCount: nextMissCount },
-    ttsMessage: 'Какой результат должен быть?',
-    shouldAutoListenAfterTts: true,
+    ttsMessage: canAutoListen
+      ? 'Какой результат должен быть?'
+      : 'Выберите действие из списка ниже или нажмите на микрофон снова.',
+    shouldAutoListenAfterTts: canAutoListen,
     suggestions: parsedCommand?.suggestions.length
       ? parsedCommand.suggestions
       : buildSectionButtons(),

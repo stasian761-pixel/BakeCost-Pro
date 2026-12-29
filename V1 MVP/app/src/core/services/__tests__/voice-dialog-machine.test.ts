@@ -232,4 +232,29 @@ describe('VoiceDialogMachine (Конечный автомат живого ди�
     expect(out.executeCandidate?.intent).toBe('ORAL_KITCHEN_MATH');
     expect(out.executeCandidate?.params.voiceTtsReply).toBe('250 умножить на 1.5, будет 375 грамм');
   });
+
+  it('останавливает авто-перезапуск микрофона после 3 последовательных сбоев без бесконечного цикла', () => {
+    const m1 = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: '',
+      parsedCommand: null,
+      gender: 'female',
+    });
+    const m2 = stepVoiceDialog({
+      state: m1.nextState,
+      rawTranscript: '',
+      parsedCommand: null,
+      gender: 'female',
+    });
+    expect(m2.shouldAutoListenAfterTts).toBe(true);
+
+    const m3 = stepVoiceDialog({
+      state: m2.nextState,
+      rawTranscript: '',
+      parsedCommand: null,
+      gender: 'female',
+    });
+    expect(m3.nextState.missCount).toBe(3);
+    expect(m3.shouldAutoListenAfterTts).toBe(false);
+  });
 });

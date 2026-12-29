@@ -1,5 +1,6 @@
 import * as kitchenVoiceService from '@/core/services/kitchen-voice-service';
 import * as voiceSearch from '@/core/services/voice-semantic-search';
+import * as Haptics from 'expo-haptics';
 import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import React from 'react';
 import { View } from 'react-native';
@@ -319,6 +320,7 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     expect(getHook().status).toBe('listening');
     expect(getHook().isMicReady).toBe(false);
 
+    vi.mocked(Haptics.impactAsync).mockClear();
     act(() => {
       handlers.start?.();
       handlers.volumechange?.({ value: 5 });
@@ -326,6 +328,8 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
 
     expect(getHook().isMicReady).toBe(true);
     expect(getHook().volumeLevel).toBeGreaterThan(0.5);
+    // Вибромотор не должен срабатывать при открытом микрофоне
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
 
     act(() => {
       handlers.error?.({ error: 'network', message: 'Network failed' });

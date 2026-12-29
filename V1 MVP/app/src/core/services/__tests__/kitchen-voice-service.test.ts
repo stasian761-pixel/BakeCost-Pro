@@ -95,7 +95,7 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
         interimResults: true,
         maxAlternatives: 5,
         contextualStrings: expect.arrayContaining(['Пересчитай форму на 22']),
-        volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 150 },
       }),
     );
 
@@ -381,5 +381,26 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
     expect(result.spokenMessage).toBe('250 умножить на 1.5, будет 375 грамм');
     expect(previewCalls[0]).toBe('250 умножить на 1.5, будет 375 грамм');
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('на Android выставляет безопасные таймауты речи (>= 3500 мс) без преждевременного обрыва', async () => {
+    const { Platform } = await import('react-native');
+    const originalOs = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      await startVoiceListening();
+      expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          androidIntentOptions: expect.objectContaining({
+            EXTRA_PREFER_OFFLINE: false,
+            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 4500,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2500,
+          }),
+        }),
+      );
+    } finally {
+      Platform.OS = originalOs;
+    }
   });
 });

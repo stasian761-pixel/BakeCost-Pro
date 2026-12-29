@@ -272,7 +272,7 @@ export async function requestVoicePermissions(): Promise<boolean> {
  * и подсказками кондитерской лексики для снижения числа срывов на кухне.
  */
 export async function startVoiceListening(): Promise<void> {
-  void stopKitchenReply();
+  await stopKitchenReply();
   const fallbackAndroidPackage = resolveFallbackAndroidSpeechPackage();
   ExpoSpeechRecognitionModule.start({
     lang: 'ru-RU',
@@ -283,15 +283,16 @@ export async function startVoiceListening(): Promise<void> {
     contextualStrings: [...KITCHEN_CONTEXT_STRINGS],
     volumeChangeEventOptions: {
       enabled: true,
-      intervalMillis: 100,
+      intervalMillis: 150,
     },
     ...(Platform.OS === 'android'
       ? {
           androidIntentOptions: {
             EXTRA_LANGUAGE_MODEL: 'free_form',
-            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 900,
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1800,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1200,
+            EXTRA_PREFER_OFFLINE: false,
+            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 4500,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3500,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2500,
           },
         }
       : {}),

@@ -59,7 +59,7 @@ export interface UseKitchenVoiceReturn {
   closeOverlay: () => void;
 }
 
-const ANTI_ECHO_TAIL_MS = 230;
+const ANTI_ECHO_TAIL_MS = 350;
 const MIC_CONNECT_HINT_MS = 2500;
 const MIC_COLD_START_RETRY_MS = 6500;
 
@@ -182,7 +182,6 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       clearTimeout(connectWatchdogTimerRef.current);
       connectWatchdogTimerRef.current = null;
     }
-    void KitchenHaptics.lightTap();
   }, []);
 
   const beginMicCapture = useCallback(async () => {
