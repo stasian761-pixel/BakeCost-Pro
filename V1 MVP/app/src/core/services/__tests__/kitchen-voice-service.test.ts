@@ -49,7 +49,7 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       expect.objectContaining({
         language: 'ru-RU',
         voice: 'ru-ru-x-ruf-network',
-        pitch: 0.96,
+        pitch: 0.91,
       }),
     );
   });
@@ -76,8 +76,8 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       expect.objectContaining({
         language: 'ru-RU',
         voice: 'ru-ru-x-dfc-network',
-        rate: 0.96,
-        pitch: 1.03,
+        rate: 0.92,
+        pitch: 0.97,
       }),
     );
   });
@@ -95,7 +95,7 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
         interimResults: true,
         maxAlternatives: 5,
         contextualStrings: expect.arrayContaining(['Пересчитай форму на 22']),
-        volumeChangeEventOptions: { enabled: true, intervalMillis: 250 },
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
       }),
     );
 
@@ -301,8 +301,8 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
         'Перехожу в создание десерта',
         expect.objectContaining({
           voice: 'ru-ru-x-rud-network',
-          pitch: 0.96,
-          rate: 0.95,
+          pitch: 0.91,
+          rate: 0.92,
         }),
       );
 
@@ -352,5 +352,34 @@ describe('KitchenVoiceService (VF-013: STT, TTS и диспетчер дейст
       '/(tabs)/calculator?mode=new&prefillName=%D0%9D%D0%B0%D0%BF%D0%BE%D0%BB%D0%B5%D0%BE%D0%BD',
     );
     expect(Speech.speak).toHaveBeenCalledWith('Перехожу в создание десерта', expect.any(Object));
+  });
+
+  it('сохраняет устный расчёт (375 грамм) при запуске через executeCandidate и не откатывается к «Команда выполнена»', async () => {
+    const router = { push: vi.fn() };
+    const parsed = parseKitchenVoiceCommand(
+      'Сколько будет двести пятьдесят грамм умножить на полтора?',
+    );
+    const previewCalls: string[] = [];
+
+    const result = await executeParsedVoiceAction(
+      {
+        intent: parsed.primaryIntent,
+        confidence: parsed.confidence,
+        label: parsed.suggestions[0].label,
+        icon: 'calculator',
+        params: { ...parsed.params, voiceTtsReply: parsed.ttsResponse },
+      },
+      router,
+      {
+        onBeforeSpeak: (preview) => {
+          previewCalls.push(preview.spokenMessage);
+        },
+      },
+    );
+
+    expect(result.executed).toBe(true);
+    expect(result.spokenMessage).toBe('250 умножить на 1.5, будет 375 грамм');
+    expect(previewCalls[0]).toBe('250 умножить на 1.5, будет 375 грамм');
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

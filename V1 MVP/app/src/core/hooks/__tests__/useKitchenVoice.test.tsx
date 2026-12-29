@@ -1,5 +1,6 @@
 import * as kitchenVoiceService from '@/core/services/kitchen-voice-service';
 import * as voiceSearch from '@/core/services/voice-semantic-search';
+import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import React from 'react';
 import { View } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
@@ -268,6 +269,70 @@ describe('useKitchenVoice (VF-013: Хук голосового оверлея и
     expect(mockPush).toHaveBeenCalledWith(
       '/(tabs)/calculator?mode=new&prefillName=%D0%BF%D0%BE%D0%B7%D0%B8%D1%82%D0%B8%D0%B2%D1%87%D0%B8%D0%BA',
     );
+    unmount();
+  });
+
+  it('показывает результат устного расчёта «375 грамм» сразу на экране и не закрывает окно автоматически', async () => {
+    vi.useFakeTimers();
+    try {
+      const { getHook, unmount } = renderKitchenVoiceHook();
+
+      await act(async () => {
+        await getHook().openAndListen();
+      });
+
+      await act(async () => {
+        await getHook().submitManualTranscript(
+          'Сколько будет двести пятьдесят грамм умножить на полтора?',
+        );
+      });
+
+      expect(getHook().status).toBe('executed');
+      expect(getHook().executedIntent).toBe('ORAL_KITCHEN_MATH');
+      expect(getHook().spokenResponse).toBe('250 умножить на 1.5, будет 375 грамм');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+      expect(getHook().isOpen).toBe(true);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('отслеживает готовность микрофона (isMicReady), живой уровень громкости и ошибку сети без зацикливания', async () => {
+    const handlers: Record<string, (payload?: unknown) => void> = {};
+    vi.mocked(useSpeechRecognitionEvent).mockImplementation(((
+      eventName: string,
+      cb: (payload?: unknown) => void,
+    ) => {
+      handlers[eventName] = cb;
+    }) as never);
+
+    const { getHook, unmount } = renderKitchenVoiceHook();
+
+    await act(async () => {
+      await getHook().openAndListen();
+    });
+
+    expect(getHook().status).toBe('listening');
+    expect(getHook().isMicReady).toBe(false);
+
+    act(() => {
+      handlers.start?.();
+      handlers.volumechange?.({ value: 5 });
+    });
+
+    expect(getHook().isMicReady).toBe(true);
+    expect(getHook().volumeLevel).toBeGreaterThan(0.5);
+
+    act(() => {
+      handlers.error?.({ error: 'network', message: 'Network failed' });
+    });
+
+    expect(getHook().status).toBe('error');
+    expect(getHook().errorMessage).toContain('интернет или голосовой пакет');
     unmount();
   });
 });

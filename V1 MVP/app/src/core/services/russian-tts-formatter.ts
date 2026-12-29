@@ -112,13 +112,13 @@ export function selectBestRussianVoiceWithMeta(
     let score = 0;
 
     if (isEnhanced) {
-      score += 300;
+      score += 350;
     }
     if (isNeural) {
-      score += 180;
+      score += 260;
     }
     if (isLegacyLocal) {
-      score -= 120;
+      score -= 140;
     }
     if (voice.language.toLowerCase() === 'ru-ru') {
       score += 10;
@@ -126,11 +126,14 @@ export function selectBestRussianVoiceWithMeta(
 
     const matchesTargetGender = gender === 'male' ? isMale : isFemale;
     if (gender === 'male') {
-      if (isMale) score += 220;
-      if (isFemale) score -= 450;
+      if (isMale) score += 260;
+      if (isFemale) score -= 500;
     } else {
-      if (isFemale) score += 220;
-      if (isMale) score -= 450;
+      if (isFemale) score += 260;
+      if (['ruc', 'alena', 'milena', 'irina', 'svetlana'].some((h) => idLower.includes(h))) {
+        score += 60;
+      }
+      if (isMale) score -= 500;
     }
 
     if (score > bestScore) {
@@ -156,13 +159,13 @@ export function resolveNaturalVoiceTuning(
 ): VoiceSpeechTuning {
   if (gender === 'male') {
     return {
-      pitch: hasDedicatedGenderVoice ? 0.96 : 0.89,
-      rate: 0.95,
+      pitch: hasDedicatedGenderVoice ? 0.91 : 0.85,
+      rate: 0.92,
     };
   }
   return {
-    pitch: 1.03,
-    rate: 0.96,
+    pitch: hasDedicatedGenderVoice ? 0.97 : 0.96,
+    rate: 0.92,
   };
 }
 

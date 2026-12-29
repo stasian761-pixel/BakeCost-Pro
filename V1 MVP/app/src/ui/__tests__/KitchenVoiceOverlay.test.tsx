@@ -161,4 +161,49 @@ describe('KitchenVoiceOverlay Component (VF-013: Чисто голосовой �
     });
     expect(onStop).toHaveBeenCalledTimes(1);
   });
+
+  it('показывает «Подключаю микрофон...» до готовности записи и заголовок «Результат расчёта» для устной математики', () => {
+    let connectingRenderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      connectingRenderer = ReactTestRenderer.create(
+        <KitchenVoiceOverlay
+          visible
+          status="listening"
+          isMicReady={false}
+          liveTranscript=""
+          volumeLevel={0}
+          spokenResponse={null}
+          errorMessage={null}
+          suggestions={[]}
+          onClose={vi.fn()}
+          onStopListening={vi.fn()}
+          onRetryListening={vi.fn()}
+          onSelectSuggestion={vi.fn()}
+        />,
+      );
+    });
+    expect(extractText(connectingRenderer.root)).toContain('Подключаю микрофон...');
+
+    let resultRenderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      resultRenderer = ReactTestRenderer.create(
+        <KitchenVoiceOverlay
+          visible
+          status="executed"
+          executedIntent="ORAL_KITCHEN_MATH"
+          liveTranscript="Сколько будет двести пятьдесят грамм умножить на полтора?"
+          spokenResponse="250 умножить на 1.5, будет 375 грамм"
+          errorMessage={null}
+          suggestions={[]}
+          onClose={vi.fn()}
+          onStopListening={vi.fn()}
+          onRetryListening={vi.fn()}
+          onSelectSuggestion={vi.fn()}
+        />,
+      );
+    });
+    const text = extractText(resultRenderer.root);
+    expect(text).toContain('Результат расчёта');
+    expect(text).toContain('250 умножить на 1.5, будет 375 грамм');
+  });
 });

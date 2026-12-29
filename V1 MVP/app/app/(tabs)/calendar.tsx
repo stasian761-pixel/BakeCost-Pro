@@ -107,7 +107,7 @@ export default function CalendarScreen() {
     <KitchenScreen>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 112 }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -119,12 +119,15 @@ export default function CalendarScreen() {
       >
         {/* Шапка календаря */}
         <View className="mb-4 pt-2">
-          <View className="flex-row items-center justify-between">
-            <View>
+          <View className="flex-row items-center justify-between gap-2.5">
+            <View className="flex-1 min-w-0">
               <Text className="text-xs font-bold text-kitchen-textSecondary uppercase tracking-wider">
-                Производственный план · VF-011
+                Производственный план
               </Text>
-              <Text className="text-2xl font-extrabold text-kitchen-textPrimary mt-0.5 font-display">
+              <Text
+                className="text-[21px] font-extrabold text-kitchen-textPrimary mt-0.5 font-display"
+                numberOfLines={2}
+              >
                 Календарь дедлайнов
               </Text>
             </View>
@@ -135,7 +138,7 @@ export default function CalendarScreen() {
               size="base"
               icon={<Plus size={16} color="#FFFFFF" />}
               onPress={() => router.push('/(tabs)/orders?openCreate=true')}
-              className="px-3.5"
+              className="shrink-0 px-3"
               testID="calendar-add-order-btn"
             />
           </View>
@@ -168,7 +171,7 @@ export default function CalendarScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           className="mb-4"
-          contentContainerStyle={{ gap: 8 }}
+          contentContainerStyle={{ gap: 8, paddingRight: 16 }}
         >
           <Pressable
             testID="calendar-filter-all"

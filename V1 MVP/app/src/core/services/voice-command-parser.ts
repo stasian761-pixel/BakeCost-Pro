@@ -369,14 +369,14 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
       : /кг|кило/.test(normalizedText)
         ? ' килограмма'
         : '';
-    const ttsResponse = `${a} умножить на ${b} будет ${res}${unit}`;
+    const ttsResponse = `${a} умножить на ${b}, будет ${res}${unit}`;
     return {
       rawTranscript: normalizedText,
       normalizedTranscript: normalizedText,
       primaryIntent: 'ORAL_KITCHEN_MATH',
       confidence: 95,
       shouldAutoExecute: true,
-      params: { operation: 'multiply', a, b, result: res },
+      params: { operation: 'multiply', a, b, result: res, voiceTtsReply: ttsResponse },
       ttsResponse,
       suggestions: [
         {
@@ -384,7 +384,7 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
           confidence: 95,
           label: `Результат: ${res}${unit}`,
           icon: 'calculator',
-          params: { result: res },
+          params: { result: res, voiceTtsReply: ttsResponse },
         },
       ],
     };
@@ -395,14 +395,14 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
     const a = nums[0];
     const b = nums[1];
     const res = Number((a / b).toFixed(2));
-    const ttsResponse = `${a} разделить на ${b} будет ${res}`;
+    const ttsResponse = `${a} разделить на ${b}, будет ${res}`;
     return {
       rawTranscript: normalizedText,
       normalizedTranscript: normalizedText,
       primaryIntent: 'ORAL_KITCHEN_MATH',
       confidence: 95,
       shouldAutoExecute: true,
-      params: { operation: 'divide', a, b, result: res },
+      params: { operation: 'divide', a, b, result: res, voiceTtsReply: ttsResponse },
       ttsResponse,
       suggestions: [
         {
@@ -410,7 +410,7 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
           confidence: 95,
           label: `Результат: ${res}`,
           icon: 'calculator',
-          params: { result: res },
+          params: { result: res, voiceTtsReply: ttsResponse },
         },
       ],
     };
@@ -424,14 +424,14 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
     const pct = Math.min(50, nums[0]);
     const weight = nums[1];
     const netWeight = Math.round(weight * (1 - pct / 100));
-    const ttsResponse = `При потере ${pct} процентов от ${weight} грамм останется ${netWeight} грамм чистого веса`;
+    const ttsResponse = `При потере ${pct} процентов от ${weight} грамм, останется ${netWeight} грамм чистого веса`;
     return {
       rawTranscript: normalizedText,
       normalizedTranscript: normalizedText,
       primaryIntent: 'ORAL_KITCHEN_MATH',
       confidence: 94,
       shouldAutoExecute: true,
-      params: { operation: 'loss', pct, weight, result: netWeight },
+      params: { operation: 'loss', pct, weight, result: netWeight, voiceTtsReply: ttsResponse },
       ttsResponse,
       suggestions: [
         {
@@ -439,7 +439,7 @@ function tryParseOralMath(normalizedText: string): ParsedVoiceCommand | null {
           confidence: 94,
           label: `Чистый выход: ${netWeight} г`,
           icon: 'scale',
-          params: { result: netWeight },
+          params: { result: netWeight, voiceTtsReply: ttsResponse },
         },
       ],
     };

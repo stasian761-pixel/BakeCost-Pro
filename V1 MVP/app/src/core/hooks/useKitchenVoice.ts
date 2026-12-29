@@ -27,7 +27,7 @@ import {
   getVoiceSearchSnapshot,
 } from '@/core/services/voice-semantic-search';
 import { getCachedVoiceGender, loadVoiceGender } from '@/core/services/voice-settings-storage';
-import type { VoiceSectionId } from '@/core/services/voice-types';
+import type { VoiceIntentType, VoiceSectionId } from '@/core/services/voice-types';
 import { useRouter } from 'expo-router';
 import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,6 +43,8 @@ export type KitchenVoiceStatus =
 export interface UseKitchenVoiceReturn {
   isOpen: boolean;
   status: KitchenVoiceStatus;
+  isMicReady: boolean;
+  executedIntent: VoiceIntentType | null;
   dialogStage: VoiceDialogStage;
   liveTranscript: string;
   volumeLevel: number;
@@ -58,6 +60,18 @@ export interface UseKitchenVoiceReturn {
 }
 
 const ANTI_ECHO_TAIL_MS = 230;
+const MIC_CONNECT_HINT_MS = 2500;
+const MIC_COLD_START_RETRY_MS = 6500;
+
+function isInformationalVoiceIntent(intent: VoiceIntentType): boolean {
+  return (
+    intent === 'ORAL_KITCHEN_MATH' ||
+    intent === 'QUERY_PRICE' ||
+    intent === 'QUERY_INFLATION' ||
+    intent === 'QUERY_TODAY_ORDERS' ||
+    intent === 'QUERY_DASHBOARD_SUMMARY'
+  );
+}
 
 /**
  * Выбирает наиболее подходящую по смыслу альтернативу среди до 5 вариантов распознавания речи.
@@ -96,6 +110,8 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [status, setStatus] = useState<KitchenVoiceStatus>('idle');
+  const [isMicReady, setIsMicReady] = useState(false);
+  const [executedIntent, setExecutedIntent] = useState<VoiceIntentType | null>(null);
   const [dialogStage, setDialogStage] = useState<VoiceDialogStage>('root');
   const [liveTranscript, setLiveTranscript] = useState('');
   const [volumeLevel, setVolumeLevel] = useState(0);
@@ -106,12 +122,18 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
 
   const isOverlayOpenRef = useRef(false);
   const isActiveSessionRef = useRef(false);
+  const isMicReadyRef = useRef(false);
+  const activeSessionIdRef = useRef(0);
+  const busyRetryUsedRef = useRef(false);
+  const coldRetryUsedRef = useRef(false);
   const latestTranscriptRef = useRef('');
   const statusRef = useRef<KitchenVoiceStatus>('idle');
   const dialogStateRef = useRef<VoiceDialogState>(INITIAL_VOICE_DIALOG_STATE);
   const lastVolumeStepRef = useRef(-1);
   const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const connectHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const connectWatchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     statusRef.current = status;
@@ -126,6 +148,14 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       clearTimeout(autoListenTimerRef.current);
       autoListenTimerRef.current = null;
     }
+    if (connectHintTimerRef.current) {
+      clearTimeout(connectHintTimerRef.current);
+      connectHintTimerRef.current = null;
+    }
+    if (connectWatchdogTimerRef.current) {
+      clearTimeout(connectWatchdogTimerRef.current);
+      connectWatchdogTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -139,6 +169,22 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     };
   }, [clearTimers]);
 
+  const markMicReady = useCallback(() => {
+    if (isMicReadyRef.current) return;
+    isMicReadyRef.current = true;
+    setIsMicReady(true);
+    setErrorMessage(null);
+    if (connectHintTimerRef.current) {
+      clearTimeout(connectHintTimerRef.current);
+      connectHintTimerRef.current = null;
+    }
+    if (connectWatchdogTimerRef.current) {
+      clearTimeout(connectWatchdogTimerRef.current);
+      connectWatchdogTimerRef.current = null;
+    }
+    void KitchenHaptics.lightTap();
+  }, []);
+
   const beginMicCapture = useCallback(async () => {
     if (!isOverlayOpenRef.current) return;
 
@@ -148,6 +194,8 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     if (!available) {
       setStatus('suggesting');
       statusRef.current = 'suggesting';
+      setIsMicReady(false);
+      isMicReadyRef.current = false;
       setErrorMessage(
         'На этом устройстве недоступен голосовой ввод (Google Speech Services). Выберите нужное действие кнопкой:',
       );
@@ -159,6 +207,8 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     if (!granted) {
       setStatus('error');
       statusRef.current = 'error';
+      setIsMicReady(false);
+      isMicReadyRef.current = false;
       setErrorMessage(
         'Разрешите доступ к микрофону в настройках устройства или выберите действие:',
       );
@@ -168,22 +218,77 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     }
 
     try {
+      clearTimers();
+      activeSessionIdRef.current += 1;
+      const capturedSessionId = activeSessionIdRef.current;
       latestTranscriptRef.current = '';
       lastVolumeStepRef.current = -1;
+      isMicReadyRef.current = false;
+      setIsMicReady(false);
       setLiveTranscript('');
       setVolumeLevel(0);
+      setErrorMessage(null);
       isActiveSessionRef.current = true;
       setStatus('listening');
       statusRef.current = 'listening';
       await startVoiceListening();
+
+      const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
+      if (
+        !isTestEnv &&
+        isOverlayOpenRef.current &&
+        activeSessionIdRef.current === capturedSessionId
+      ) {
+        connectHintTimerRef.current = setTimeout(() => {
+          if (
+            isOverlayOpenRef.current &&
+            isActiveSessionRef.current &&
+            activeSessionIdRef.current === capturedSessionId &&
+            !isMicReadyRef.current
+          ) {
+            setErrorMessage('Микрофон подключается, подождите секунду...');
+          }
+        }, MIC_CONNECT_HINT_MS);
+
+        connectWatchdogTimerRef.current = setTimeout(() => {
+          if (
+            isOverlayOpenRef.current &&
+            isActiveSessionRef.current &&
+            activeSessionIdRef.current === capturedSessionId &&
+            !isMicReadyRef.current
+          ) {
+            if (!coldRetryUsedRef.current) {
+              coldRetryUsedRef.current = true;
+              isActiveSessionRef.current = false;
+              abortVoiceListening();
+              autoListenTimerRef.current = setTimeout(() => {
+                if (isOverlayOpenRef.current) {
+                  void beginMicCapture();
+                }
+              }, 250);
+            } else {
+              isActiveSessionRef.current = false;
+              abortVoiceListening();
+              setStatus('error');
+              statusRef.current = 'error';
+              setErrorMessage(
+                'Микрофон на устройстве долго запускается. Нажмите «Сказать команду голосом» или выберите действие:',
+              );
+              setSuggestions(parseKitchenVoiceCommand('').suggestions);
+            }
+          }
+        }, MIC_COLD_START_RETRY_MS);
+      }
     } catch {
       isActiveSessionRef.current = false;
+      isMicReadyRef.current = false;
+      setIsMicReady(false);
       setStatus('error');
       statusRef.current = 'error';
       setErrorMessage('Не удалось запустить микрофон. Выберите действие или повторите:');
       setSuggestions(parseKitchenVoiceCommand('').suggestions);
     }
-  }, []);
+  }, [clearTimers]);
 
   const waitForTtsAndResumeMic = useCallback(
     async (attempt = 0) => {
@@ -225,18 +330,27 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       if (outcome.executeCandidate) {
         const execResult = await executeParsedVoiceAction(outcome.executeCandidate, router, {
           speak: true,
+          onBeforeSpeak: (preview) => {
+            setExecutedIntent(preview.intent);
+            setSpokenResponse(preview.spokenMessage);
+            setStatus('executed');
+            statusRef.current = 'executed';
+          },
         });
+        setExecutedIntent(execResult.intent);
         setSpokenResponse(execResult.spokenMessage);
         setStatus('executed');
         statusRef.current = 'executed';
 
         clearTimers();
-        autoCloseTimerRef.current = setTimeout(() => {
-          isOverlayOpenRef.current = false;
-          setIsOpen(false);
-          setStatus('idle');
-          statusRef.current = 'idle';
-        }, 1600);
+        if (!isInformationalVoiceIntent(execResult.intent)) {
+          autoCloseTimerRef.current = setTimeout(() => {
+            isOverlayOpenRef.current = false;
+            setIsOpen(false);
+            setStatus('idle');
+            statusRef.current = 'idle';
+          }, 1600);
+        }
         return;
       }
 
@@ -306,22 +420,28 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     if (!isActiveSessionRef.current) return;
     setStatus('listening');
     statusRef.current = 'listening';
-    setErrorMessage(null);
+    markMicReady();
+  });
+
+  useSpeechRecognitionEvent('speechstart', () => {
+    if (!isActiveSessionRef.current) return;
+    markMicReady();
   });
 
   useSpeechRecognitionEvent('volumechange', (event) => {
     if (!isActiveSessionRef.current) return;
-    const normalizedVolume = Math.min(1, Math.max(0, (event.value + 2) / 12));
-    // Квантуем в 5 ступеней, чтобы не перерисовывать слабый телефон на каждый шум
-    const quantizedStep = Math.round(normalizedVolume * 5);
+    markMicReady();
+    const normalizedVolume = Math.min(1, Math.max(0, (event.value + 2) / 10));
+    const quantizedStep = Math.round(normalizedVolume * 10);
     if (quantizedStep !== lastVolumeStepRef.current) {
       lastVolumeStepRef.current = quantizedStep;
-      setVolumeLevel(quantizedStep / 5);
+      setVolumeLevel(quantizedStep / 10);
     }
   });
 
   useSpeechRecognitionEvent('result', (event) => {
     if (!isActiveSessionRef.current) return;
+    markMicReady();
     const rawAlternatives = event.results
       .map((item) => item?.transcript ?? '')
       .filter((t) => t.trim().length > 0);
@@ -338,6 +458,7 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
 
     if (event.isFinal && bestTranscript) {
       isActiveSessionRef.current = false;
+      clearTimers();
       setVolumeLevel(0);
       void processTranscript(bestTranscript);
     }
@@ -346,6 +467,9 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
   useSpeechRecognitionEvent('error', (event) => {
     if (!isActiveSessionRef.current) return;
     isActiveSessionRef.current = false;
+    clearTimers();
+    isMicReadyRef.current = false;
+    setIsMicReady(false);
     setVolumeLevel(0);
 
     if (event.error === 'not-allowed') {
@@ -357,15 +481,49 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
       return;
     }
 
-    // Спасаем промежуточную расшифровку или запускаем диалог «повторить» -> «варианты»
     const rescuedTranscript = latestTranscriptRef.current.trim();
-    void processTranscript(rescuedTranscript);
+    if (rescuedTranscript) {
+      void processTranscript(rescuedTranscript);
+      return;
+    }
+
+    if (event.error === 'busy' && !busyRetryUsedRef.current && isOverlayOpenRef.current) {
+      busyRetryUsedRef.current = true;
+      autoListenTimerRef.current = setTimeout(() => {
+        if (isOverlayOpenRef.current) {
+          void beginMicCapture();
+        }
+      }, 350);
+      return;
+    }
+
+    if (
+      event.error === 'audio-capture' ||
+      event.error === 'service-not-allowed' ||
+      event.error === 'language-not-supported' ||
+      event.error === 'network'
+    ) {
+      setStatus('error');
+      statusRef.current = 'error';
+      setErrorMessage(
+        event.error === 'network'
+          ? 'Для распознавания речи нужен интернет или голосовой пакет на телефоне. Выберите действие:'
+          : 'Микрофон временно недоступен на устройстве. Повторите попытку или выберите действие:',
+      );
+      setSuggestions(parseKitchenVoiceCommand('').suggestions);
+      void KitchenHaptics.warning();
+      return;
+    }
+
+    // При отсутствии речи («no-speech» / «speech-timeout») запускаем диалог «повторить» -> «варианты»
+    void processTranscript('');
   });
 
   useSpeechRecognitionEvent('end', () => {
     setVolumeLevel(0);
     if (isActiveSessionRef.current && statusRef.current === 'listening') {
       isActiveSessionRef.current = false;
+      clearTimers();
       const captured = latestTranscriptRef.current.trim();
       void processTranscript(captured);
     }
@@ -375,8 +533,11 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
     clearTimers();
     void KitchenHaptics.tap();
     isOverlayOpenRef.current = true;
+    busyRetryUsedRef.current = false;
+    coldRetryUsedRef.current = false;
     dialogStateRef.current = INITIAL_VOICE_DIALOG_STATE;
     setDialogStage('root');
+    setExecutedIntent(null);
     setIsOpen(true);
     setSpokenResponse(null);
     setErrorMessage(null);
@@ -510,27 +671,42 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
         return;
       }
 
-      const execResult = await executeParsedVoiceAction(candidate, router, { speak: true });
+      const execResult = await executeParsedVoiceAction(candidate, router, {
+        speak: true,
+        onBeforeSpeak: (preview) => {
+          setExecutedIntent(preview.intent);
+          setSpokenResponse(preview.spokenMessage);
+          setStatus('executed');
+          statusRef.current = 'executed';
+        },
+      });
+      setExecutedIntent(execResult.intent);
       setSpokenResponse(execResult.spokenMessage);
       setStatus('executed');
       statusRef.current = 'executed';
       dialogStateRef.current = INITIAL_VOICE_DIALOG_STATE;
       setDialogStage('root');
 
-      autoCloseTimerRef.current = setTimeout(() => {
-        isOverlayOpenRef.current = false;
-        setIsOpen(false);
-        setStatus('idle');
-        statusRef.current = 'idle';
-      }, 1200);
+      if (!isInformationalVoiceIntent(execResult.intent)) {
+        autoCloseTimerRef.current = setTimeout(() => {
+          isOverlayOpenRef.current = false;
+          setIsOpen(false);
+          setStatus('idle');
+          statusRef.current = 'idle';
+        }, 1200);
+      }
     },
     [applyDialogOutcome, router, clearTimers],
   );
 
   const closeOverlay = useCallback(() => {
     clearTimers();
+    activeSessionIdRef.current += 1;
     isOverlayOpenRef.current = false;
     isActiveSessionRef.current = false;
+    isMicReadyRef.current = false;
+    setIsMicReady(false);
+    setExecutedIntent(null);
     dialogStateRef.current = INITIAL_VOICE_DIALOG_STATE;
     setDialogStage('root');
     setVolumeLevel(0);
@@ -545,6 +721,8 @@ export function useKitchenVoice(): UseKitchenVoiceReturn {
   return {
     isOpen,
     status,
+    isMicReady,
+    executedIntent,
     dialogStage,
     liveTranscript,
     volumeLevel,

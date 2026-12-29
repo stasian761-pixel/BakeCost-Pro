@@ -1,6 +1,7 @@
 import { type KitchenVoiceStatus, useKitchenVoice } from '@/core/hooks/useKitchenVoice';
 import type {
   VoiceActionIcon,
+  VoiceIntentType,
   VoiceSuggestionCandidate,
 } from '@/core/services/voice-command-parser';
 import type { VoiceDialogStage } from '@/core/services/voice-dialog-machine';
@@ -31,6 +32,8 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 export interface KitchenVoiceOverlayProps {
   visible: boolean;
   status: KitchenVoiceStatus;
+  isMicReady?: boolean;
+  executedIntent?: VoiceIntentType | null;
   dialogStage?: VoiceDialogStage;
   liveTranscript: string;
   volumeLevel?: number;
@@ -75,6 +78,8 @@ function renderVoiceIcon(icon: VoiceActionIcon, color: string): React.ReactNode 
 function getStatusHeadline(
   status: KitchenVoiceStatus,
   dialogStage: VoiceDialogStage = 'root',
+  isMicReady = true,
+  executedIntent: VoiceIntentType | null = null,
 ): string {
   if (dialogStage === 'clarify_add_category' && status === 'suggesting') {
     return 'К какому разделу отнести?';
@@ -98,10 +103,19 @@ function getStatusHeadline(
 
   switch (status) {
     case 'listening':
-      return 'Слушаю вашу команду...';
+      return isMicReady ? 'Слушаю вашу команду...' : 'Подключаю микрофон...';
     case 'processing':
       return 'Подбираю действие...';
     case 'executed':
+      if (executedIntent === 'ORAL_KITCHEN_MATH') return 'Результат расчёта';
+      if (
+        executedIntent === 'QUERY_PRICE' ||
+        executedIntent === 'QUERY_INFLATION' ||
+        executedIntent === 'QUERY_TODAY_ORDERS' ||
+        executedIntent === 'QUERY_DASHBOARD_SUMMARY'
+      ) {
+        return 'Ответ помощника';
+      }
       return 'Команда выполнена';
     case 'suggesting':
       return 'Уточните, что именно открыть?';
@@ -112,17 +126,21 @@ function getStatusHeadline(
   }
 }
 
-const VoiceLevelMeter = memo<{ volumeLevel: number }>(({ volumeLevel }) => (
-  <View
-    testID="voice-volume-meter"
-    className="mt-1.5 h-1.5 w-full rounded-full bg-[#E8CBB5]/50 overflow-hidden"
-  >
+const VoiceLevelMeter = memo<{ volumeLevel: number; isMicReady: boolean }>(
+  ({ volumeLevel, isMicReady }) => (
     <View
-      style={{ width: `${Math.max(12, Math.round(volumeLevel * 100))}%` }}
-      className="h-full rounded-full bg-[#C4552D]"
-    />
-  </View>
-));
+      testID="voice-volume-meter"
+      className="mt-1.5 h-1.5 w-full rounded-full bg-[#E8CBB5]/50 overflow-hidden"
+    >
+      <View
+        style={{
+          width: isMicReady ? `${Math.max(6, Math.round(volumeLevel * 100))}%` : '22%',
+        }}
+        className={`h-full rounded-full ${isMicReady ? 'bg-[#C4552D]' : 'bg-[#D6A684]'}`}
+      />
+    </View>
+  ),
+);
 VoiceLevelMeter.displayName = 'VoiceLevelMeter';
 
 /**
@@ -133,6 +151,8 @@ VoiceLevelMeter.displayName = 'VoiceLevelMeter';
 export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
   visible,
   status,
+  isMicReady = true,
+  executedIntent = null,
   dialogStage = 'root',
   liveTranscript,
   volumeLevel = 0,
@@ -172,10 +192,16 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
               </View>
               <View className="flex-1">
                 <Text className="text-base font-bold text-[#34302B] font-display">
-                  {getStatusHeadline(status, dialogStage)}
+                  {getStatusHeadline(status, dialogStage, isMicReady, executedIntent)}
                 </Text>
-                <Text className="text-xs text-[#7F776E] font-sans">Голосовой помощник без рук</Text>
-                {status === 'listening' && <VoiceLevelMeter volumeLevel={volumeLevel} />}
+                <Text className="text-xs text-[#7F776E] font-sans">
+                  {status === 'listening' && !isMicReady
+                    ? 'Подождите секунду, готовлю запись'
+                    : 'Голосовой помощник без рук'}
+                </Text>
+                {status === 'listening' && (
+                  <VoiceLevelMeter volumeLevel={volumeLevel} isMicReady={isMicReady} />
+                )}
               </View>
             </View>
 
@@ -217,7 +243,11 @@ export const KitchenVoiceOverlay: React.FC<KitchenVoiceOverlayProps> = ({
                 className="rounded-2xl bg-[#EAF5EC] border border-[#4E8657]/35 p-3.5 flex-row items-start gap-2.5"
               >
                 <Volume2 size={18} color="#2A5932" />
-                <Text className="text-xs font-semibold text-[#2A5932] flex-1 leading-snug">
+                <Text
+                  className={`${
+                    status === 'executed' ? 'text-base font-bold' : 'text-xs font-semibold'
+                  } text-[#2A5932] flex-1 leading-snug`}
+                >
                   {spokenResponse}
                 </Text>
               </View>
@@ -354,6 +384,8 @@ export const GlobalKitchenVoiceLauncher: React.FC<{
       <KitchenVoiceOverlay
         visible={voice.isOpen}
         status={voice.status}
+        isMicReady={voice.isMicReady}
+        executedIntent={voice.executedIntent}
         dialogStage={voice.dialogStage}
         liveTranscript={voice.liveTranscript}
         volumeLevel={voice.volumeLevel}

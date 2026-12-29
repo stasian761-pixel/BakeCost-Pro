@@ -272,7 +272,7 @@ export async function requestVoicePermissions(): Promise<boolean> {
  * и подсказками кондитерской лексики для снижения числа срывов на кухне.
  */
 export async function startVoiceListening(): Promise<void> {
-  await stopKitchenReply();
+  void stopKitchenReply();
   const fallbackAndroidPackage = resolveFallbackAndroidSpeechPackage();
   ExpoSpeechRecognitionModule.start({
     lang: 'ru-RU',
@@ -283,16 +283,15 @@ export async function startVoiceListening(): Promise<void> {
     contextualStrings: [...KITCHEN_CONTEXT_STRINGS],
     volumeChangeEventOptions: {
       enabled: true,
-      intervalMillis: 250,
+      intervalMillis: 100,
     },
     ...(Platform.OS === 'android'
       ? {
           androidIntentOptions: {
             EXTRA_LANGUAGE_MODEL: 'free_form',
-            EXTRA_PREFER_OFFLINE: false,
-            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 4500,
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3000,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2200,
+            EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 900,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1800,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1200,
           },
         }
       : {}),
@@ -366,7 +365,14 @@ function resolveDefaultActionAck(intent: VoiceIntentType): string {
 export async function executeParsedVoiceAction(
   command: ParsedVoiceCommand | VoiceSuggestionCandidate,
   router: VoiceRouterLike,
-  options: { speak?: boolean } = {},
+  options: {
+    speak?: boolean;
+    onBeforeSpeak?: (preview: {
+      intent: VoiceIntentType;
+      spokenMessage: string;
+      navigatedTo?: string;
+    }) => void;
+  } = {},
 ): Promise<VoiceExecutionResult> {
   const shouldSpeak = options.speak !== false;
   const intent: VoiceIntentType =
@@ -723,7 +729,13 @@ export async function executeParsedVoiceAction(
     }
 
     case 'ORAL_KITCHEN_MATH':
-      // Результат уже сформирован в ttsResponse и не требует навигации
+      if (!customAck && !('ttsResponse' in command && command.ttsResponse)) {
+        if ('label' in command && command.label) {
+          spokenMessage = command.label;
+        } else if (typeof params.result === 'number') {
+          spokenMessage = `Результат: ${params.result}`;
+        }
+      }
       break;
 
     default:
@@ -736,6 +748,8 @@ export async function executeParsedVoiceAction(
   } else {
     void KitchenHaptics.warning();
   }
+
+  options.onBeforeSpeak?.({ intent, spokenMessage, navigatedTo });
 
   if (shouldSpeak) {
     await speakKitchenReply(spokenMessage);

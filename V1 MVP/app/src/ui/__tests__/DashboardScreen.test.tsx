@@ -408,7 +408,7 @@ describe('DashboardScreen (Screen 1: Главная / Кухня)', () => {
 
     const overlay = root.findByProps({ testID: 'kitchen-voice-overlay' });
     expect(overlay).toBeDefined();
-    expect(extractText(overlay)).toContain('Слушаю вашу команду');
+    expect(extractText(overlay)).toContain('Подключаю микрофон');
     expect(root.findAllByProps({ testID: 'voice-manual-input' })).toHaveLength(0);
 
     // Закрываем оверлей

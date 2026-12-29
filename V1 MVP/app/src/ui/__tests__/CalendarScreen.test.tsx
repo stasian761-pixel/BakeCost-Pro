@@ -133,6 +133,8 @@ describe('CalendarScreen (Screen 4 / VF-011: Хронологический ка
     const root = renderer.root;
     const fullText = extractText(root);
 
+    expect(fullText).toContain('Производственный план');
+    expect(fullText).not.toContain('VF-011');
     expect(fullText).toContain('Календарь дедлайнов');
     expect(fullText).toContain('4 шт'); // 1 + 2 + 1 = 4 торта
     expect(fullText).toContain('17 000'); // 3500 + 9000 + 4500 = 17 000 ₽

@@ -815,7 +815,12 @@ export function stepVoiceDialog(params: {
         confidence: parsedCommand.confidence,
         label: parsedCommand.suggestions[0]?.label ?? parsedCommand.ttsResponse,
         icon: parsedCommand.suggestions[0]?.icon ?? 'calculator',
-        params: parsedCommand.params,
+        params: {
+          ...parsedCommand.params,
+          ...(parsedCommand.ttsResponse && !parsedCommand.params.voiceTtsReply
+            ? { voiceTtsReply: parsedCommand.ttsResponse }
+            : {}),
+        },
       },
     };
   }

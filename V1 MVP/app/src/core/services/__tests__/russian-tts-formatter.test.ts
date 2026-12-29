@@ -93,8 +93,8 @@ describe('Russian TTS Formatter (интонация, ударения и выб�
     expect(neutralMale.voice?.identifier).toBe('ru-RU-language');
     expect(neutralMale.hasDedicatedGenderVoice).toBe(false);
 
-    expect(resolveNaturalVoiceTuning('male', false)).toEqual({ pitch: 0.89, rate: 0.95 });
-    expect(resolveNaturalVoiceTuning('male', true)).toEqual({ pitch: 0.96, rate: 0.95 });
-    expect(resolveNaturalVoiceTuning('female', true)).toEqual({ pitch: 1.03, rate: 0.96 });
+    expect(resolveNaturalVoiceTuning('male', false)).toEqual({ pitch: 0.85, rate: 0.92 });
+    expect(resolveNaturalVoiceTuning('male', true)).toEqual({ pitch: 0.91, rate: 0.92 });
+    expect(resolveNaturalVoiceTuning('female', true)).toEqual({ pitch: 0.97, rate: 0.92 });
   });
 });

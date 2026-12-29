@@ -217,4 +217,19 @@ describe('VoiceDialogMachine (Конечный автомат живого ди�
     expect(fastBox.nextState.stage).toBe('root');
     expect(fastBox.executeCandidate?.intent).toBe('SET_PACKAGING');
   });
+
+  it('передаёт voiceTtsReply с вычисленным ответом в executeCandidate для ORAL_KITCHEN_MATH', () => {
+    const parsed = parseKitchenVoiceCommand(
+      'Сколько будет двести пятьдесят грамм умножить на полтора?',
+    );
+    const out = stepVoiceDialog({
+      state: INITIAL_VOICE_DIALOG_STATE,
+      rawTranscript: parsed.rawTranscript,
+      parsedCommand: parsed,
+      gender: 'female',
+    });
+
+    expect(out.executeCandidate?.intent).toBe('ORAL_KITCHEN_MATH');
+    expect(out.executeCandidate?.params.voiceTtsReply).toBe('250 умножить на 1.5, будет 375 грамм');
+  });
 });
